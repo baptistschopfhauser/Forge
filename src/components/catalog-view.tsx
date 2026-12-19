@@ -6,7 +6,8 @@ import { CATEGORY_LABEL, CATEGORY_ORDER, getPart, PARTS, PARTS_BY } from "@/lib/
 import { previewFit } from "@/lib/hardware/compatibility";
 import { facetGroups, partWatts, passesFacets } from "@/lib/hardware/facets";
 import { PRICE_DATE } from "@/lib/hardware/market";
-import { isMulti } from "@/lib/hardware/mutate";
+import { ALL, isMulti } from "@/lib/hardware/mutate";
+import { resolve } from "@/lib/hardware/resolve";
 import { searchHardware } from "@/lib/hardware/search";
 import { fuzzyAll, numbersMatch } from "@/lib/hardware/search-text";
 import { blurb, eur } from "@/lib/hardware/specs";
@@ -187,8 +188,12 @@ function PartSheet({ part, build }: { part: Part; build: Build }) {
   const navigate = useNavigate();
   const [message, setMessage] = useState("");
   const slot = slotFor(part.category);
-  const current = isMulti(slot) ? undefined : getPart(build.parts[slot]);
-  const fit = useMemo(() => previewFit(build, slot, part.id), [build, slot, part.id]);
+  // Ein neues Kit ersetzt die vorhandenen, dazustecken geht als zweite Wahl.
+  const held = slot === "memory" ? resolve(build).memory : undefined;
+  const from = held && ALL;
+  const current = held ?? (isMulti(slot) ? undefined : getPart(build.parts[slot]));
+  const fit = useMemo(() => previewFit(build, slot, part.id, from), [build, slot, part.id, from]);
+  const add = (id?: string) => { installPart(slot, part.id, id); void navigate({ to: "/bauen" }); };
   const copy = () => navigator.clipboard.writeText(window.location.href).then(() => setMessage("Link kopiert."), () => setMessage("Der Link steht in der Adresszeile."));
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -199,9 +204,10 @@ function PartSheet({ part, build }: { part: Part; build: Build }) {
             <div><FitLine fit={fit} />{fit.detail && <p className="mt-1 text-sm text-muted">{fit.detail}</p>}</div>
             <p className="font-mono text-2xl">{eur(part.price)}</p>
           </div>
-          <SwapPreview build={build} slot={slot} part={part} />
+          <SwapPreview build={build} slot={slot} part={part} from={from} />
           <div className="flex flex-wrap gap-2">
-            {current?.id !== part.id && <button type="button" className="btn btn-primary flex-1" onClick={() => { installPart(slot, part.id); void navigate({ to: "/bauen" }); }}>{current ? `Statt ${current.name} einbauen` : "Einbauen"}</button>}
+            {current?.id !== part.id && <button type="button" className="btn btn-primary flex-1" onClick={() => add(from)}>{current ? `Statt ${current.name} einbauen` : "Einbauen"}</button>}
+            {held && <button type="button" className="btn" onClick={() => add()}>Als weiteres Kit dazu</button>}
             <button type="button" className="btn" onClick={() => void copy()}><Link2 className="size-4" />Link kopieren</button>
           </div>
           <p role="status" className="text-sm text-muted empty:hidden">{message}</p>

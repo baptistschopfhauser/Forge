@@ -16,6 +16,7 @@ import { Sheet, StatusIcon } from "./ui";
 
 const slotParts = (slot: SlotKey): Part[] => PARTS_BY[slot === "fans" ? "fan" : slot];
 const PAGE = 40;
+const NONE: string[] = [];
 
 const SORTS = [["fit", "Passung"], ["asc", "Preis aufsteigend"], ["desc", "Preis absteigend"], ["power", "Leistung"], ["watt", "Verbrauch"], ["name", "Name"]] as const;
 type Sort = (typeof SORTS)[number][0];
@@ -48,15 +49,17 @@ export function FitLine({ fit }: { fit: Fit }) {
   );
 }
 
-export function Picker({ slot, onClose }: { slot: SlotKey | null; onClose: () => void }) {
+/** `from` nennt in einem Mehrfach-Steckplatz das Teil, das getauscht wird. Ohne kommt das gewählte Teil dazu. */
+export function Picker({ slot, from, onClose }: { slot?: SlotKey; from?: string; onClose: () => void }) {
+  const old = getPart(from);
   return (
-    <Sheet open={!!slot} onClose={onClose} wide kicker={slot && isMulti(slot) ? "Hinzufügen" : "Auswählen"} title={slot ? SLOT_LABEL[slot] : ""}>
-      {slot && <Choice key={slot} slot={slot} onClose={onClose} />}
+    <Sheet open={!!slot} onClose={onClose} wide kicker={old ? `Statt ${old.name}` : slot && isMulti(slot) ? "Hinzufügen" : "Auswählen"} title={slot ? SLOT_LABEL[slot] : ""}>
+      {slot && <Choice key={`${slot}${from}`} slot={slot} from={from} onClose={onClose} />}
     </Sheet>
   );
 }
 
-function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
+function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose: () => void }) {
   const build = useActiveBuild();
   const installPart = useForge((state) => state.installPart);
   const [query, setQuery] = useState("");
@@ -69,8 +72,9 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
   const [filters, setFilters] = useState(false);
   const [added, setAdded] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const multi = isMulti(slot);
-  const current = multi ? undefined : getPart(build.parts[slot]);
+  const multi = isMulti(slot) && !from;
+  const installed = isMulti(slot) ? build.parts[slot] : NONE;
+  const current = getPart(isMulti(slot) ? from : build.parts[slot]);
   const term = useDeferredValue(query.trim().toLowerCase());
 
   useEffect(() => {
@@ -79,9 +83,11 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
   }, []);
 
   // Die Passform hängt nur am Build, nicht an Suche oder Filter.
-  const ranked = useMemo(() => slotParts(slot).map((part) => ({ part, fit: previewFit(build, slot, part.id) })), [slot, build]);
+  const ranked = useMemo(() => slotParts(slot).map((part) => ({ part, fit: previewFit(build, slot, part.id, from) })), [slot, build, from]);
   const rows = useMemo(() => {
-    const score = (fit: Fit) => (fit.severity === "ok" ? 0 : fit.severity === "warn" ? 1 : 2);
+    // Beim Dazukaufen steht vorn, was schon im Build steckt, danach zählt die Anzahl der Einwände.
+    const score = ({ part, fit }: { part: Part; fit: Fit }) =>
+      (fit.severity === "block" ? 100 : multi && installed.includes(part.id) ? -1 : (fit.warnings ?? 0));
     return ranked
       .filter(({ part, fit }) =>
         (!onlyFit || fit.severity !== "block") && (brand === "alle" || part.brand === brand) && passesFacets(part, slot, facets) &&
@@ -92,16 +98,16 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
         if (sort === "name") return a.part.name.localeCompare(b.part.name, "de");
         if (sort === "watt") return partWatts(a.part) - partWatts(b.part);
         if (sort === "power") return strength(b.part) - strength(a.part) || a.part.price - b.part.price;
-        return score(a.fit) - score(b.fit) || a.part.price - b.part.price;
+        return score(a) - score(b) || a.part.price - b.part.price;
       });
-  }, [ranked, term, brand, onlyFit, sort, facets, slot]);
+  }, [ranked, term, brand, onlyFit, sort, facets, slot, multi, installed]);
   const brands = useMemo(() => [...new Set(slotParts(slot).map((part) => part.brand))].sort((a, b) => a.localeCompare(b, "de")), [slot]);
   const groups = facetGroups(slot);
   const active = Number(brand !== "alle") + Object.values(facets).filter((value) => value !== "alle").length;
   const picked = rows.find((row) => row.part.id === focusId) ?? (current && !focusId ? ranked.find((row) => row.part.id === current.id) : undefined);
 
   const choose = (part: Part) => {
-    installPart(slot, part.id);
+    installPart(slot, part.id, from);
     if (multi) setAdded(`${part.name} hinzugefügt`);
     else onClose();
   };
@@ -153,7 +159,7 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
                     onClick={() => setFocusId(open && focusId ? undefined : part.id)}>
                     <PartPhoto part={part} className="size-16 shrink-0 rounded-md" />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-xs text-muted">{part.brand}{part.id === current?.id ? ", eingebaut" : ""}</span>
+                      <span className="block text-xs text-muted">{part.brand}{part.id === current?.id || installed.includes(part.id) ? ", eingebaut" : ""}</span>
                       <span className="block leading-snug">{part.name}</span>
                       <span className="block text-sm text-muted">{blurb(part)}</span>
                       <FitLine fit={fit} />
@@ -164,7 +170,7 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
                 </div>
                 {focusId === part.id && (
                   <div className="space-y-4 border-t border-line bg-canvas p-4 md:hidden">
-                    <Details build={build} slot={slot} part={part} current={current} fit={fit} onChoose={() => choose(part)} multi={multi} />
+                    <Details build={build} slot={slot} part={part} from={from} current={current} fit={fit} onChoose={() => choose(part)} multi={multi} />
                   </div>
                 )}
               </li>
@@ -172,7 +178,7 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
           })}
           {rows.length === 0 && (
             <li className="space-y-3 p-6 text-sm text-muted">
-              <p>Für diese Auswahl gibt es nichts.</p>
+              <p>{slot === "memory" && multi && build.parts.memory.length > 0 ? "Kein weiteres Kit passt dazu. Tausche das vorhandene in der Teileliste gegen ein größeres." : "Für diese Auswahl gibt es nichts."}</p>
               {onlyFit && <button type="button" className="btn" onClick={() => setOnlyFit(false)}>Auch Unpassendes zeigen</button>}
             </li>
           )}
@@ -186,7 +192,7 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
           <div className="space-y-5">
             <div className="tile h-56 rounded-lg p-4"><PartImage part={picked.part} className="h-full w-full object-contain" /></div>
             <div><p className="text-sm text-muted">{picked.part.brand}</p><h3 className="text-xl font-medium">{picked.part.name}</h3></div>
-            <Details build={build} slot={slot} part={picked.part} current={current} fit={picked.fit} onChoose={() => choose(picked.part)} multi={multi} />
+            <Details build={build} slot={slot} part={picked.part} from={from} current={current} fit={picked.fit} onChoose={() => choose(picked.part)} multi={multi} />
           </div>
         ) : (
           <p className="grid h-full place-items-center text-center text-sm text-muted">Wähle links ein Teil, dann siehst du hier,<br />was es am Build ändert.</p>
@@ -196,13 +202,13 @@ function Choice({ slot, onClose }: { slot: SlotKey; onClose: () => void }) {
   );
 }
 
-function Details({ build, slot, part, current, fit, multi, onChoose }: {
-  build: ReturnType<typeof useActiveBuild>; slot: SlotKey; part: Part; current?: Part; fit: Fit; multi: boolean; onChoose: () => void;
+function Details({ build, slot, part, from, current, fit, multi, onChoose }: {
+  build: ReturnType<typeof useActiveBuild>; slot: SlotKey; part: Part; from?: string; current?: Part; fit: Fit; multi: boolean; onChoose: () => void;
 }) {
   return (
     <>
       <div><FitLine fit={fit} />{fit.detail && <p className="mt-1 text-sm text-muted">{fit.detail}</p>}</div>
-      <SwapPreview build={build} slot={slot} part={part} />
+      <SwapPreview build={build} slot={slot} part={part} from={from} />
       {part.id !== current?.id && <button type="button" className="btn btn-primary w-full" onClick={onChoose}>{multi ? "Hinzufügen" : current ? "Tauschen" : "Einbauen"}</button>}
       <SpecTable part={part} against={current} />
     </>

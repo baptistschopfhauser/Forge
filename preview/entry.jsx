@@ -5,10 +5,11 @@ import { createHashHistory, createRootRoute, createRouter, Outlet, RouterProvide
 import { Route as Home } from "@/routes/index";
 import { Route as Catalog } from "@/routes/katalog";
 import { Route as Builder } from "@/routes/bauen";
+import { Route as Rack } from "@/routes/rack";
 import "@/styles.css";
 
 const root = createRootRoute({ component: Outlet });
-const pages = Object.entries({ "/": Home, "/katalog": Catalog, "/bauen": Builder }).map(([path, route]) =>
+const pages = Object.entries({ "/": Home, "/katalog": Catalog, "/bauen": Builder, "/rack": Rack }).map(([path, route]) =>
   route.update({ id: path, path, getParentRoute: () => root }),
 );
 const router = createRouter({ routeTree: root.addChildren(pages), history: createHashHistory() });

@@ -26,11 +26,12 @@ function RotorMesh({ rotor, offset }: { rotor: Rotor; offset: number }) {
 const TONE = {
   warn: new THREE.MeshBasicMaterial({ color: "#e6b15a", transparent: true, opacity: 0.1, depthWrite: false }),
   bad: new THREE.MeshBasicMaterial({ color: "#ff6b5a", transparent: true, opacity: 0.2, depthWrite: false }),
+  pick: new THREE.MeshBasicMaterial({ color: "#c6f54e", transparent: true, opacity: 0.1, depthWrite: false }),
 };
-const LINE = { warn: new THREE.LineBasicMaterial({ color: "#e6b15a" }), bad: new THREE.LineBasicMaterial({ color: "#ff6b5a" }) };
+const LINE = { warn: new THREE.LineBasicMaterial({ color: "#e6b15a" }), bad: new THREE.LineBasicMaterial({ color: "#ff6b5a" }), pick: new THREE.LineBasicMaterial({ color: "#c6f54e" }) };
 
 /** Markiert ein Teil mit Befund, ohne seine Oberfläche zu überdecken. */
-function Marker({ bounds, tone }: { bounds: THREE.Box3; tone: "warn" | "bad" }) {
+function Marker({ bounds, tone }: { bounds: THREE.Box3; tone: keyof typeof TONE }) {
   const { box, edges, centre } = useMemo(() => {
     const size = bounds.getSize(new THREE.Vector3()).addScalar(3);
     const geometry = new THREE.BoxGeometry(size.x, size.y, size.z);
@@ -46,7 +47,7 @@ function Marker({ bounds, tone }: { bounds: THREE.Box3; tone: "warn" | "bad" }) 
 
 const GHOST = new THREE.MeshStandardMaterial({ color: "#5b666e", transparent: true, opacity: 0.16, depthWrite: false });
 
-export function KitModel({ spec, tone = "ok", ghost = false, shadows = true }: { spec: Spec; tone?: "ok" | "warn" | "bad"; ghost?: boolean; shadows?: boolean }) {
+export function KitModel({ spec, tone = "ok", ghost = false, shadows = true }: { spec: Spec; tone?: "ok" | keyof typeof TONE; ghost?: boolean; shadows?: boolean }) {
   const key = JSON.stringify(spec);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- der Schlüssel beschreibt die Bauanleitung vollständig.
   const model = useMemo(() => modelOf(spec), [key]);

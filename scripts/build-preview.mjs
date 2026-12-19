@@ -28,7 +28,7 @@ const patches = {
     ["await response.json()", 'await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json()'],
   ],
   "src/components/home-view.tsx": [
-    ['"/hardware/builds/" + template.id + ".webp"', 'window.FORGE_MODELS[template.id + ".webp"]'],
+    ['"/hardware/builds/" + id + ".webp"', 'window.FORGE_MODELS[id + ".webp"]'],
   ],
   "src/components/shopping-panel.tsx": [
     ["url.search = `?b=", "url.hash = `/bauen?b="],

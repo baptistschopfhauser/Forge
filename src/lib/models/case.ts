@@ -21,9 +21,13 @@ export type CaseSpec = {
   psu?: { y: number; z: number; h: number; w: number; l: number };
   /** Höhe der Netzteilabdeckung über dem Boden. */
   shroud?: number;
-  /** Feste Seitenwand statt Glas, nur für die Außenansicht. */
+  /** Wo die Abdeckung vor einem Laufwerkskäfig endet. */
+  shroudTo?: number;
+  /** Mitte des Käfigs unter der Abdeckung, dort ist sie ausgeschnitten. */
+  cageX?: number;
   /** Höhe des Zwischenbodens über den Laufwerken. */
   shelf?: number;
+  /** Feste Seitenwand statt Glas, nur für die Außenansicht. */
   closed?: boolean;
   bays?: { columns: number; rows: number; cell: [number, number]; base: number; standing: boolean; used: number };
 };
@@ -38,12 +42,12 @@ const light = (hex: string) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 })
 const TURN_X: V3 = [0, -Math.PI / 2, 0];
 
 /** Blech mit Lochfeld: Rahmen außen, gelochte Fläche innen. Liegt in der xy-Ebene. */
-function grille(kit: Kit, paint: string, w: number, h: number, pos: V3, rot: V3, rim = 8, radius = 4) {
+function grille(kit: Kit, paint: string, w: number, h: number, pos: V3, rot: V3, rim = 8, radius = 4, mesh = paint) {
   const frame = roundedRect(w, h, radius);
   frame.holes.push(new THREE.Path(roundedRect(w - rim * 2, h - rim * 2, Math.max(1, radius - 1)).getPoints(6).reverse()));
   kit.at(pos, rot, () => {
     kit.plate(M.paint(paint), frame, 3, [0, 0, -3], [0, 0, 0], 0.6);
-    kit.add(M.perforated(paint), new THREE.PlaneGeometry(w - rim * 2 + 1, h - rim * 2 + 1), [0, 0, -1.6]);
+    kit.add(M.perforated(mesh), new THREE.PlaneGeometry(w - rim * 2 + 1, h - rim * 2 + 1), [0, 0, -1.6]);
   });
 }
 
@@ -55,11 +59,13 @@ function rearPanel(kit: Kit, spec: CaseSpec) {
   const x = -D / 2 + 1.4;
   const { board, psu } = spec;
   if (board) {
+    const cover = Math.min(100, W / 2 - 6 - (board.z + 8));
+    const coverZ = board.z + 8 + cover / 2;
     const ioY = board.top - 84 - mid;
     slot(panel, board.z + 21, ioY, 46, 160);
-    for (let index = 0; index < board.slots; index++) slot(panel, board.z + 58, board.top - 170 - index * 20.32 - mid, 100, 13);
+    for (let index = 0; index < board.slots; index++) slot(panel, coverZ, board.top - 170 - index * 20.32 - mid, cover, 13);
     for (let index = 0; index < board.slots; index++) {
-      if (index >= board.covered) kit.box(M.perforated("#3a4046"), [0.6, 13, 100], [x - 0.4, board.top - 170 - index * 20.32, board.z + 58]);
+      if (index >= board.covered) kit.box(M.perforated("#3a4046"), [0.6, 13, cover], [x - 0.4, board.top - 170 - index * 20.32, coverZ]);
     }
     kit.box(M.metal("#8c949a", 0.4), [0.8, 158, 44], [x + 0.6, board.top - 84, board.z + 21]);
     const fanZ = Math.min(board.z + 106, W / 2 - 66);
@@ -108,9 +114,13 @@ function drawFront(kit: Kit, spec: CaseSpec) {
       kit.box(M.plastic("#16191c"), [deep - 2, h, w], [D / 2 - deep / 2, py, px], 1.2);
       kit.box(M.perforated("#4a5258"), [0.4, standing ? h * 0.55 : h - 8, standing ? w - 8 : w * 0.55], [D / 2 - 0.8, standing ? py - h * 0.12 : py, standing ? px : px - w * 0.12]);
       kit.box(M.metal("#8f989e", 0.35), standing ? [3, 10, w - 8] : [3, h - 8, 9], standing ? [D / 2, py + h * 0.38, px] : [D / 2, py, px + w * 0.4], 1);
-      kit.box(M.glow(index < used ? "#7fe08a" : "#2b3136", index < used ? 1.6 : 0.1), [0.8, 2, 2], standing ? [D / 2 - 0.6, py - h / 2 + 7, px] : [D / 2 - 0.6, py + h * 0.2, px - w * 0.44]);
+      // Stehende Einschübe füllen sich von der Fensterseite her.
+      const order = standing ? index - (index % columns) + columns - 1 - (index % columns) : index;
+      kit.box(M.glow(order < used ? "#7fe08a" : "#2b3136", order < used ? 1.6 : 0.1), [0.8, 2, 2], standing ? [D / 2 - 0.6, py - h / 2 + 7, px] : [D / 2 - 0.6, py + h * 0.2, px - w * 0.44]);
     }
     const above = base + rows * cell[1];
+    const cheek = (W - columns * cell[0]) / 2;
+    if (cheek > 8 && spec.shape !== "rack") for (const side of [-1, 1]) kit.box(paint, [deep, above + H / 2 - FOOT, cheek], [D / 2 - deep / 2, (above - H / 2 + FOOT) / 2, side * (W / 2 - cheek / 2)], 1.2);
     const free = H / 2 - above - 4;
     if (free > 24) {
       if (spec.wood) for (let index = 0; index < Math.floor((W - 8) / 12); index++) kit.box(M.wood(), [9, free - 4, 9], [D / 2 - 4, above + free / 2 + 1, -W / 2 + 10 + index * 12], 1.6);
@@ -140,8 +150,13 @@ function drawFront(kit: Kit, spec: CaseSpec) {
     if (spec.wood) kit.box(M.wood(), [5, 16, W - 1], [D / 2 - 2, -H / 2 + FOOT + height * 0.24, 0], 1.4);
     else for (const side of [-1, 1]) kit.box(M.perforated("#101214"), [12, height - 30, 0.6], [D / 2 - 14, y, side * (W / 2 + 0.2)]);
   } else {
-    grille(kit, spec.paint, W, height, [D / 2, y, 0], face, 9, 5);
+    grille(kit, spec.paint, W, height, [D / 2, y, 0], face, 9, 5, light(spec.paint) ? spec.paint : "#59636a");
     kit.box(M.filter(), [0.6, height - 16, W - 16], [D / 2 - 7, y, 0]);
+  }
+  if (spec.shape === "console") {
+    // Wohnzimmergehäuse: Blende in zwei Feldern, Tasten und Buchsen an der Vorderseite.
+    kit.box(M.plastic("#050607"), [0.6, 1.2, W - 24], [D / 2 + 0.1, y + height * 0.16, 0]);
+    frontIo(kit, spec, [D / 2 + 0.2, y - height * 0.2, W / 2 - 74], [0, 0, -Math.PI / 2]);
   }
   if (height > 200) kit.print(lettering(spec.name, text, { ratio: 8, weight: 600 }), 56, 7, [D / 2 + 0.2, -H / 2 + FOOT + 5, 0], face);
 }
@@ -225,14 +240,19 @@ function drawBody(kit: Kit, spec: CaseSpec) {
   if (!spec.shroud) return;
   /* Netzteilabdeckung */
   const top = floor + spec.shroud;
-  const span = inner + D / 2 - 8;
+  const span = (spec.shroudTo ?? inner) + D / 2 - 8;
   const px = -D / 2 + 4 + span / 2;
   kit.box(paint, [span, 1.6, W - 8], [px, top, 0], 0.6);
   for (let index = 0; index < 9; index++) kit.box(M.plastic("#050607"), [span * 0.3, 0.4, 3], [px + span * 0.24, top + 0.9, W * 0.1 + index * 7 - 28], 0.2);
   const side = roundedRect(span, spec.shroud - 2, 2);
   if (spec.psu) slot(side, -span / 2 + spec.psu.l / 2 + 18, 0, spec.psu.l + 24, spec.shroud - 34);
+  if (spec.cageX !== undefined) slot(side, spec.cageX - px, 0, 116, spec.shroud - 12);
   kit.plate(paint, side, 1.4, [px, floor + spec.shroud / 2, W / 2 - 9], [0, 0, 0]);
-  kit.print(lettering(spec.name, light(spec.paint) ? "#4a5258" : "#788187", { ratio: 8, weight: 600 }), 88, 11, [px + span * 0.26, floor + spec.shroud / 2, W / 2 - 7.4]);
+  // Der Schriftzug sitzt im freien Stück zwischen Netzteil und Käfig.
+  const from = spec.psu ? -D / 2 + spec.psu.l + 50 : -D / 2 + 20;
+  const to = spec.cageX !== undefined ? spec.cageX - 64 : px + span / 2 - 10;
+  const wide = Math.min(88, to - from);
+  if (wide > 40) kit.print(lettering(spec.name, light(spec.paint) ? "#4a5258" : "#788187", { ratio: 8, weight: 600 }), wide, wide / 8, [(from + to) / 2, floor + spec.shroud / 2, W / 2 - 7.4]);
 }
 
 function standoffs(kit: Kit, spec: CaseSpec) {

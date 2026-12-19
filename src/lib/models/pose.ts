@@ -18,7 +18,7 @@ export function partPose(part: Part): V3 {
     case "storage": return [0.45, 0.95, 0.85];
     case "cooler": return part.kind === "aio" ? [0.15, 0.55, 1] : [0.9, 0.55, 0.75];
     case "case": return [0.95, 0.4, 0.75];
-    case "psu": return [0.55, -0.42, 0.9];
+    case "psu": return part.form === "CRPS" ? [-0.75, 0.7, 0.8] : [0.55, -0.42, 0.9];
     case "fan": return [0.45, 0.25, 1];
   }
 }

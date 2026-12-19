@@ -115,13 +115,13 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
           <h3 className="font-medium">{eur(squeeze.saved)} sparen, ohne neuen Hinweis</h3>
           <ul className="mt-3 space-y-2 text-sm">
             {squeeze.swaps.map((swap) => (
-              <li key={swap.slot} className="flex justify-between gap-3">
-                <span className="min-w-0"><span className="text-muted">{swap.from.name} →</span> {swap.to.brand} {swap.to.name}</span>
-                <span className="shrink-0 font-mono text-ok">−{eur(swap.from.price - swap.to.price)}</span>
+              <li key={swap.from.id} className="flex justify-between gap-3">
+                <span className="min-w-0"><span className="text-muted">{swap.count > 1 ? `${swap.count}× ` : ""}{swap.from.name} →</span> {swap.to.brand} {swap.to.name}</span>
+                <span className="shrink-0 font-mono text-ok">−{eur((swap.from.price - swap.to.price) * swap.count)}</span>
               </li>
             ))}
           </ul>
-          <button type="button" className="btn mt-4" onClick={() => applySwaps(squeeze.swaps.map((swap) => ({ slot: swap.slot, id: swap.to.id })))}>Alle tauschen</button>
+          <button type="button" className="btn mt-4" onClick={() => applySwaps(squeeze.swaps.map((swap) => ({ slot: swap.slot, id: swap.to.id, from: swap.from.id })))}>Alle tauschen</button>
         </section>
       )}
     </div>

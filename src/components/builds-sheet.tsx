@@ -8,11 +8,19 @@ import { PROFILES, SLOT_LABEL } from "@/lib/hardware/profiles";
 import { resolve } from "@/lib/hardware/resolve";
 import { eur } from "@/lib/hardware/specs";
 import { useActiveBuild, useForge } from "@/lib/hardware/store";
-import type { Build, SingleSlot } from "@/lib/hardware/types";
+import type { Build, SlotKey } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
 import { Sheet, StatusIcon } from "./ui";
 
-const SLOTS: SingleSlot[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "case", "psu"];
+const SLOTS: SlotKey[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "storage", "case", "fans", "psu", "expansion"];
+
+function contents(build: Build, slot: SlotKey) {
+  const ids = [build.parts[slot] ?? []].flat();
+  return [...new Set(ids)].map((id) => {
+    const count = ids.filter((item) => item === id).length;
+    return `${count > 1 ? `${count}× ` : ""}${getPart(id)?.name ?? "unbekannt"}`;
+  }).join(", ") || "nichts";
+}
 
 /** Gespeicherte Builds verwalten und zwei davon gegenüberstellen. */
 export function BuildsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -99,10 +107,10 @@ function Compare({ left, right }: { left: Build; right: Build }) {
             <td className={lead && lead > 0 ? "text-ok" : undefined}>{x}</td><td className={lead && lead < 0 ? "text-ok" : undefined}>{y}</td>
           </tr>
         ))}
-        {SLOTS.filter((slot) => left.parts[slot] !== right.parts[slot]).map((slot) => (
+        {SLOTS.filter((slot) => contents(left, slot) !== contents(right, slot)).map((slot) => (
           <tr key={slot} className="border-t border-line align-top [&>td]:py-2 [&>td]:pr-3">
             <th scope="row" className="py-2 pr-3 text-left font-normal text-muted">{SLOT_LABEL[slot]}</th>
-            <td>{getPart(left.parts[slot])?.name ?? "fehlt"}</td><td>{getPart(right.parts[slot])?.name ?? "fehlt"}</td>
+            <td>{contents(left, slot)}</td><td>{contents(right, slot)}</td>
           </tr>
         ))}
       </tbody>

@@ -16,6 +16,24 @@ import { StatusIcon, type Severity } from "./ui";
 
 const ORDER: SlotKey[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "storage", "case", "fans", "psu", "expansion"];
 const WORST: Severity[] = ["block", "warn", "open"];
+const MORE: Record<MultiSlot, string> = { memory: "Weiteres Kit", storage: "Weiteres Laufwerk", fans: "Weitere Lüfter", expansion: "Weitere Karte" };
+type Pick = (slot: SlotKey, from?: string) => void;
+
+/** Wie voll ein Mehrfach-Steckplatz ist, soweit Board und Gehäuse es verraten. */
+function occupancy(build: Build, slot: MultiSlot): { text: string; full: boolean } {
+  const { board, box, memory, storage, expansion } = resolve(build);
+  if (slot === "memory" && board && memory) return { text: `${memory.sizeGb} GB, ${memory.sticks} von ${board.memorySlots} Plätzen belegt`, full: memory.sticks >= board.memorySlots };
+  const count = (test: (drive: (typeof storage)[number]) => boolean) => storage.filter(test).length;
+  const m2 = count((drive) => drive.form === "M.2");
+  const wired = count((drive) => drive.iface !== "NVMe");
+  const disks = count((drive) => drive.form === "3.5");
+  const text = slot !== "storage" ? [] : [
+    board && m2 > 0 && `${m2} von ${board.m2} M.2`,
+    board && wired > 0 && `${wired} von ${board.sata + expansion.reduce((sum, card) => sum + card.extraSata, 0)} Anschlüssen`,
+    box && disks > 0 && `${disks} von ${box.drive35} Schächten`,
+  ].filter(Boolean);
+  return { text: text.length ? `${text.join(", ")} belegt` : "", full: build.parts[slot].length >= MAX_MULTI[slot] };
+}
 
 function worst(checks: Check[], slot: SlotKey): Check | undefined {
   const own = checks.filter((check) => check.slots.includes(slot));
@@ -26,11 +44,11 @@ function worst(checks: Check[], slot: SlotKey): Check | undefined {
   return undefined;
 }
 
-export function SlotList({ build, checks, onPick, onShow }: { build: Build; checks: Check[]; onPick: (slot: SlotKey) => void; onShow: (slot: SlotKey) => void }) {
+export function SlotList({ build, checks, onPick, onShow }: { build: Build; checks: Check[]; onPick: Pick; onShow: (slot: SlotKey) => void }) {
   return (
     <ul className="panel divide-y divide-line overflow-hidden">
       {ORDER.map((slot) => isMulti(slot)
-        ? <MultiRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} />
+        ? <MultiRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} onShow={onShow} />
         : <SingleRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} onShow={onShow} />)}
     </ul>
   );
@@ -45,7 +63,7 @@ function Issue({ issue, filled }: { issue?: Check; filled: boolean }) {
   );
 }
 
-function EmptyRow({ slot, needed, onPick }: { slot: SlotKey; needed: boolean; onPick: (slot: SlotKey) => void }) {
+function EmptyRow({ slot, needed, onPick }: { slot: SlotKey; needed: boolean; onPick: Pick }) {
   return (
     <li>
       <button type="button" className="flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left hover:bg-surface-2 sm:px-4" onClick={() => onPick(slot)}>
@@ -56,7 +74,7 @@ function EmptyRow({ slot, needed, onPick }: { slot: SlotKey; needed: boolean; on
   );
 }
 
-function SingleRow({ slot, build, issue, onPick, onShow }: { slot: SingleSlot; build: Build; issue?: Check; onPick: (slot: SlotKey) => void; onShow: (slot: SlotKey) => void }) {
+function SingleRow({ slot, build, issue, onPick, onShow }: { slot: SingleSlot; build: Build; issue?: Check; onPick: Pick; onShow: (slot: SlotKey) => void }) {
   const removePart = useForge((state) => state.removePart);
   const [open, setOpen] = useState(false);
   const part = getPart(build.parts[slot]);
@@ -101,7 +119,7 @@ function SingleRow({ slot, build, issue, onPick, onShow }: { slot: SingleSlot; b
 function PartDetails({ part, slot, build, children }: { part: Part; slot: SlotKey; build: Build; children: React.ReactNode }) {
   const installPart = useForge((state) => state.installPart);
   const toggleOwned = useForge((state) => state.toggleOwned);
-  const deals = isMulti(slot) ? [] : closerDeals(part);
+  const deals = isMulti(slot) && slot !== "memory" ? [] : closerDeals(part);
   return (
     <div className="space-y-4 border-t border-line bg-canvas p-4">
       {part.category === "cooler" && <RadiatorControl build={build} />}
@@ -119,7 +137,7 @@ function PartDetails({ part, slot, build, children }: { part: Part; slot: SlotKe
             {deals.map((deal) => (
               <li key={deal.id} className="flex items-center justify-between gap-3 py-1 text-sm">
                 <span className="min-w-0">{deal.brand} {deal.name}</span>
-                <button type="button" className="btn shrink-0 font-mono" onClick={() => installPart(slot, deal.id)}>−{eur(part.price - deal.price)}</button>
+                <button type="button" className="btn shrink-0 font-mono" onClick={() => installPart(slot, deal.id, part.id)}>−{eur(part.price - deal.price)}</button>
               </li>
             ))}
           </ul>
@@ -129,13 +147,13 @@ function PartDetails({ part, slot, build, children }: { part: Part; slot: SlotKe
   );
 }
 
-function MultiRow({ slot, build, issue, onPick }: { slot: MultiSlot; build: Build; issue?: Check; onPick: (slot: SlotKey) => void }) {
+function MultiRow({ slot, build, issue, onPick, onShow }: { slot: MultiSlot; build: Build; issue?: Check; onPick: Pick; onShow: (slot: SlotKey) => void }) {
   const installPart = useForge((state) => state.installPart);
   const removePart = useForge((state) => state.removePart);
   const [open, setOpen] = useState<string>();
   const ids = build.parts[slot];
   if (!ids.length) return <EmptyRow slot={slot} needed={!!issue} onPick={onPick} />;
-  const full = ids.length >= MAX_MULTI[slot];
+  const { text, full } = occupancy(build, slot);
   return (
     <li>
       {[...new Set(ids)].map((id, index) => {
@@ -163,13 +181,21 @@ function MultiRow({ slot, build, issue, onPick }: { slot: MultiSlot; build: Buil
                 <button type="button" className="grid size-11 place-items-center text-muted hover:text-fg disabled:opacity-40" disabled={full} aria-label="Eins mehr" onClick={() => installPart(slot, id)}><Plus className="size-4" /></button>
               </div>
             </div>
-            {open === id && <PartDetails part={part} slot={slot} build={build}><button type="button" className="btn" onClick={() => onPick(slot)}>Anderes Teil dazu</button></PartDetails>}
+            {open === id && (
+              <PartDetails part={part} slot={slot} build={build}>
+                <button type="button" className="btn btn-primary" onClick={() => onPick(slot, id)}>Tauschen</button>
+                <button type="button" className="btn" onClick={() => onShow(slot)}>Im Modell zeigen</button>
+              </PartDetails>
+            )}
           </div>
         );
       })}
-      <button type="button" disabled={full} className="flex min-h-11 w-full items-center gap-2 border-t border-line px-4 text-sm text-muted hover:text-fg disabled:opacity-40" onClick={() => onPick(slot)}>
-        <Plus className="size-4" />{full ? `Höchstens ${MAX_MULTI[slot]}` : "Weiteres Teil"}
-      </button>
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 border-t border-line px-4 text-sm text-muted">
+        <button type="button" disabled={full} className="flex min-h-11 items-center gap-2 hover:text-fg disabled:opacity-40" onClick={() => onPick(slot)}>
+          <Plus className="size-4" />{MORE[slot]}
+        </button>
+        {text && <span>{text}</span>}
+      </div>
     </li>
   );
 }

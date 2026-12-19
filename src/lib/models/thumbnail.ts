@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { resolve } from "@/lib/hardware/resolve";
 import { layoutPart, layoutRig, type RigItem } from "@/lib/hardware/rig-layout";
+import { layoutRackPlan, layoutUnit } from "@/lib/hardware/rack-layout";
+import { fromTemplate, resolveRack } from "@/lib/hardware/rack-plan";
+import type { RackTemplate, RackUnit } from "@/lib/hardware/racks";
 import type { Build, Part } from "@/lib/hardware/types";
 import { modelOf } from ".";
 import { rotorGeometry, type V3 } from "./kit";
@@ -63,7 +66,7 @@ function frame(camera: THREE.PerspectiveCamera, stage: THREE.Group, box: THREE.B
   camera.updateProjectionMatrix();
 }
 
-function shoot(items: RigItem[], pose: V3, width = SIZE, height = SIZE): HTMLCanvasElement | null {
+function shoot(items: Pick<RigItem, "spec" | "matrix">[], pose: V3, width = SIZE, height = SIZE): HTMLCanvasElement | null {
   const open = openStudio();
   if (!open) return null;
   const { renderer, scene, camera, stage } = open;
@@ -108,8 +111,13 @@ export function renderBuild(build: Build, width: number, height: number) {
   return image;
 }
 
+/** Das Rack ohne Tür und Seitenwand, ebenfalls vorab gerendert. */
+export function renderRack(template: RackTemplate, width: number, height: number) {
+  return shoot(layoutRackPlan(resolveRack(fromTemplate(template), []), [], true).pieces.filter((item) => !item.piece), [1, 0.28, 0.62], width, height);
+}
+
 const images = new Map<string, HTMLCanvasElement>();
-const waiting: { part: Part; done: (image: HTMLCanvasElement | null) => void }[] = [];
+const waiting: { part: Part | RackUnit; done: (image: HTMLCanvasElement | null) => void }[] = [];
 let busy = false;
 
 function work() {
@@ -117,7 +125,7 @@ function work() {
   if (!job) { busy = false; return; }
   let image: HTMLCanvasElement | null = null;
   try {
-    image = images.get(job.part.id) ?? shoot(layoutPart(job.part), partPose(job.part));
+    image = images.get(job.part.id) ?? ("category" in job.part ? shoot(layoutPart(job.part), partPose(job.part)) : shoot(layoutUnit(job.part), [1, 0.42, 0.34], 480, 180));
   } catch (error) {
     console.warn(`Vorschaubild für ${job.part.id} fehlgeschlagen`, error);
   }
@@ -131,7 +139,7 @@ function work() {
 }
 
 /** Vorschaubild eines Teils. Die Rückgabe bricht den Auftrag ab. */
-export function requestThumbnail(part: Part, done: (image: HTMLCanvasElement | null) => void): () => void {
+export function requestThumbnail(part: Part | RackUnit, done: (image: HTMLCanvasElement | null) => void): () => void {
   const known = images.get(part.id);
   if (known) { done(known); return () => {}; }
   const job = { part, done };

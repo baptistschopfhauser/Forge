@@ -19,7 +19,7 @@ import { Picker } from "./picker";
 import { PowerPanel } from "./power-panel";
 import { ShoppingPanel } from "./shopping-panel";
 import { SlotList } from "./slot-list";
-import { Segmented, STATUS } from "./ui";
+import { Segmented, STATUS, TabList } from "./ui";
 
 const TABS = [["teile", "Teile"], ["pruefung", "Prüfung"], ["strom", "Strom"], ["leistung", "Leistung"], ["einkauf", "Einkauf"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -34,7 +34,7 @@ export function BuilderView() {
   const count = useForge((state) => state.builds.length);
   const canUndo = useForge((state) => state.history.length > 0);
   const { setProfile, setResolution, rename, undo, setBudget } = useForge.getState();
-  const [slot, setSlot] = useState<SlotKey | null>(null);
+  const [choice, setChoice] = useState<{ slot: SlotKey; from?: string }>();
   const [tab, setTab] = useState<Tab>("teile");
   const [focus, setFocus] = useState<RigFocus>("all");
   const [showBuilds, setShowBuilds] = useState(false);
@@ -47,7 +47,7 @@ export function BuilderView() {
   const next = checks.find((check) => check.severity === "open" && check.id.startsWith("missing:"))?.slots[0];
   const problems = result.counts.block + result.counts.warn;
 
-  const pick = useCallback((key: SlotKey) => setSlot(key), []);
+  const pick = useCallback((slot: SlotKey, from?: string) => setChoice({ slot, from }), []);
   const show = useCallback((key: SlotKey) => {
     setFocus(FOCUS[key]);
     document.getElementById("modell")?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -58,7 +58,7 @@ export function BuilderView() {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [role=dialog]")) return;
       event.preventDefault();
-      setSlot(next ?? "gpu");
+      setChoice({ slot: next ?? "gpu" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -66,7 +66,7 @@ export function BuilderView() {
 
   const { icon: Icon, text } = STATUS[result.severity];
   return (
-    <main className="mx-auto max-w-[96rem] px-3 pt-4 pb-28 sm:px-5 lg:pb-12">
+    <main className="mx-auto max-w-[96rem] px-3 pt-4 sm:px-5">
       <div className="no-print mb-4 flex flex-wrap items-end gap-x-3 gap-y-3">
         <input value={build.name} maxLength={60} onChange={(event) => rename(event.target.value)} aria-label="Name des Builds"
           className="min-w-0 flex-1 basis-56 rounded-md bg-transparent py-1.5 text-2xl font-medium outline-none hover:bg-surface focus:bg-surface" />
@@ -112,18 +112,12 @@ export function BuilderView() {
             </div>
             <div className="no-print mt-3 flex flex-wrap gap-2 empty:hidden">
               {problems > 0 && tab !== "pruefung" && <button type="button" className={cn("btn", result.counts.block > 0 && "btn-primary")} onClick={() => setTab("pruefung")}>{result.counts.block ? "Konflikt lösen" : "Hinweise ansehen"}</button>}
-              {next && <button type="button" className={cn("btn", !result.counts.block && "btn-primary")} onClick={() => setSlot(next)}><Plus className="size-4" />{SLOT_LABEL[next]} wählen</button>}
+              {next && <button type="button" className={cn("btn", !result.counts.block && "btn-primary")} onClick={() => setChoice({ slot: next })}><Plus className="size-4" />{SLOT_LABEL[next]} wählen</button>}
             </div>
           </section>
 
           <Tabs.Root value={tab} onValueChange={(value) => setTab(value as Tab)}>
-            <Tabs.List aria-label="Bereiche" className="no-print scroll-x sticky top-16 z-30 -mx-3 flex gap-1 border-b border-line bg-canvas/95 px-3 backdrop-blur sm:mx-0 sm:px-0">
-              {TABS.map(([id, label]) => (
-                <Tabs.Trigger key={id} value={id} className="min-h-12 shrink-0 border-b-2 border-transparent px-2.5 text-sm text-muted hover:text-fg data-[state=active]:border-accent data-[state=active]:text-fg focus-visible:-outline-offset-2 sm:px-4">
-                  {label}{id === "pruefung" && problems > 0 && <span className={cn("ml-1.5", result.counts.block ? "text-bad" : "text-warn")}>{problems}</span>}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
+            <TabList tabs={TABS} badge={problems > 0 ? { id: "pruefung", count: problems, severity: result.counts.block ? "block" : "warn" } : undefined} />
             <Tabs.Content value="teile" className="pt-4 outline-none"><SlotList key={build.id} build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
             <Tabs.Content value="pruefung" className="pt-4 outline-none"><CheckPanel build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
             <Tabs.Content value="strom" className="pt-4 outline-none"><PowerPanel build={build} /></Tabs.Content>
@@ -141,7 +135,7 @@ export function BuilderView() {
         <span className="font-mono tabular-nums">{eur(price)}</span>
       </button>
 
-      <Picker slot={slot} onClose={() => setSlot(null)} />
+      <Picker slot={choice?.slot} from={choice?.from} onClose={() => setChoice(undefined)} />
       <BuildsSheet open={showBuilds} onClose={() => setShowBuilds(false)} />
     </main>
   );

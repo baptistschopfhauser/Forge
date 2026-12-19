@@ -26,8 +26,8 @@ export type SlotKey =
   | "fans"
   | "expansion";
 
-export type SingleSlot = Exclude<SlotKey, "storage" | "fans" | "expansion">;
-export type MultiSlot = Extract<SlotKey, "storage" | "fans" | "expansion">;
+export type MultiSlot = Extract<SlotKey, "memory" | "storage" | "fans" | "expansion">;
+export type SingleSlot = Exclude<SlotKey, MultiSlot>;
 
 type Base = {
   id: string;
@@ -171,6 +171,8 @@ export type CasePart = Base & {
   mounts: { size: 80 | 92 | 100 | 120 | 140; spots: number }[];
   style: CaseStyle;
   volumeL: number;
+  /** Leergewicht, sonst aus dem Volumen geschätzt. */
+  kg?: number;
   silhouette?: CaseShell;
   face?: CaseFace;
   trim?: "none" | "wood";
@@ -216,7 +218,8 @@ export type Category = Part["category"];
 export type BuildParts = {
   cpu?: string;
   motherboard?: string;
-  memory?: string;
+  /** Jedes Kit einzeln, zwei gleiche Kits stehen zweimal drin. */
+  memory: string[];
   gpu?: string;
   cooler?: string;
   case?: string;

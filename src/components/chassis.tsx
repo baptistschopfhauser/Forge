@@ -1,10 +1,10 @@
 import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
-import { partGrams } from "@/lib/hardware/facts";
+import { rigGrams } from "@/lib/hardware/facts";
 import { rackGrid } from "@/lib/hardware/rack";
 import { resolve } from "@/lib/hardware/resolve";
 import type { RigFocus } from "@/lib/hardware/rig-layout";
 import { tb } from "@/lib/hardware/specs";
-import type { Build, Check, Finding } from "@/lib/hardware/types";
+import type { Build, Check, Finding, Storage } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
 import { Meter, Segmented } from "./ui";
 
@@ -26,7 +26,7 @@ export function Chassis({ build, checks, focus, onFocus }: { build: Build; check
   const views: { id: View; label: string }[] = [
     { id: "inside", label: "Innen" },
     ...(box ? [{ id: "outside" as const, label: "Außen" }, { id: "room" as const, label: "Platz" }] : []),
-    ...(box && (box.style === "rack" || box.style === "nas" || box.drive35 >= 6) ? [{ id: "bays" as const, label: "Schächte" }] : []),
+    ...(box && box.drive35 + box.drive25 > 0 ? [{ id: "bays" as const, label: "Schächte" }] : []),
   ];
   const active = views.some((item) => item.id === view) ? view : "inside";
   const loading = <p role="status" className={cn("stage grid place-items-center text-sm text-muted", HEIGHT)}>3D-Modell lädt</p>;
@@ -37,7 +37,7 @@ export function Chassis({ build, checks, focus, onFocus }: { build: Build; check
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
         <div className="min-w-0 pl-1">
           <p className="truncate">{box ? `${box.brand} ${box.name}` : "Noch ohne Gehäuse"}</p>
-          {box && <p className="text-sm text-muted">{box.volumeL.toLocaleString("de")} Liter, etwa {rigKg(resolved)} kg</p>}
+          {box && <p className="text-sm text-muted">{box.volumeL.toLocaleString("de")} Liter, etwa {Math.round(rigGrams(resolved) / 1000)} kg</p>}
         </div>
         {views.length > 1 && <Segmented label="Ansicht" value={active} options={views} onChange={setView} />}
       </figcaption>
@@ -71,32 +71,35 @@ function Room({ checks }: { checks: Check[] }) {
 function DriveBays({ resolved: { box, storage } }: { resolved: ReturnType<typeof resolve> }) {
   if (!box) return null;
   const ssds = storage.filter((drive) => drive.form === "2.5");
-  const packed = [...storage.filter((drive) => drive.form === "3.5"), ...ssds.slice(box.drive25)];
-  const columns = box.style === "rack" && box.outerMm
-    ? rackGrid(box.drive35, box.outerMm[2], box.outerMm[0]).columns
-    : Math.min(6, Math.max(3, box.drive35));
+  const big = [...storage.filter((drive) => drive.form === "3.5"), ...ssds.slice(box.drive25)];
+  const columns = box.style === "rack" && box.outerMm ? rackGrid(box.drive35, box.outerMm[2], box.outerMm[0]).columns : Math.min(6, Math.max(3, box.drive35));
   return (
-    <div className="space-y-4 p-4">
-      <p className="text-sm text-muted">{packed.length} von {box.drive35} Schächten für 3,5 Zoll belegt{box.drive25 > 0 ? `, dazu ${Math.min(ssds.length, box.drive25)} von ${box.drive25} Plätzen für 2,5 Zoll` : ""}</p>
-      <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {Array.from({ length: box.drive35 }, (_, index) => {
-          const drive = packed[index];
+    <div className="space-y-6 p-4">
+      {box.drive35 > 0 && <Bays title="3,5 Zoll" total={box.drive35} drives={big} columns={columns} />}
+      {box.drive25 > 0 && <Bays title="2,5 Zoll" total={box.drive25} drives={ssds.slice(0, box.drive25)} columns={Math.min(6, Math.max(3, box.drive25))} />}
+      {big.length > box.drive35 && <p className="text-sm text-bad">{big.length - box.drive35 === 1 ? "Ein Laufwerk findet" : `${big.length - box.drive35} Laufwerke finden`} keinen Schacht.</p>}
+      <p className="text-sm text-muted">M.2-Module stecken auf dem Mainboard und brauchen keinen Schacht.</p>
+    </div>
+  );
+}
+
+function Bays({ title, total, drives, columns }: { title: string; total: number; drives: Storage[]; columns: number }) {
+  return (
+    <section>
+      <h3 className="text-sm">{title}<span className="text-muted">, {Math.min(drives.length, total)} von {total} belegt</span></h3>
+      <ol className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {Array.from({ length: total }, (_, index) => {
+          const drive = drives[index];
           return (
             <li key={index} title={drive ? `${drive.brand} ${drive.name}` : "Frei"} className={cn("min-w-0 rounded-sm border p-2 text-xs", drive ? "border-muted bg-surface-2" : "border-dashed border-line text-muted")}>
-              <span className="block font-mono text-muted">{index + 1}</span>
+              <span className="block truncate text-muted"><span className="font-mono">{index + 1}</span>{drive ? ` ${drive.brand}` : ""}</span>
               <span className="block truncate">{drive ? tb(drive.capacityGb) : "frei"}</span>
             </li>
           );
         })}
       </ol>
-      {packed.length > box.drive35 && <p className="text-sm text-bad">{packed.length - box.drive35} Laufwerke finden keinen Schacht.</p>}
-    </div>
+    </section>
   );
-}
-
-function rigKg({ cpu, board, memory, gpu, cooler, box, psu, storage, fans, expansion }: ReturnType<typeof resolve>) {
-  const grams = [cpu, board, memory, gpu, cooler, box, psu, ...storage, ...fans, ...expansion].reduce((sum, part) => sum + (part ? partGrams(part) : 0), 0);
-  return Math.round(grams / 1000);
 }
 
 class StageBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {

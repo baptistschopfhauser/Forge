@@ -70,7 +70,8 @@ function sanitize(raw: Partial<BuildParts>): BuildParts | undefined {
   return {
     cpu: one(raw.cpu),
     motherboard: one(raw.motherboard),
-    memory: one(raw.memory),
+    // Bis Dezember 2026 trug ein Build genau ein Kit als Text.
+    memory: ids([raw.memory].flat(), MAX_MULTI.memory),
     gpu: one(raw.gpu),
     cooler: one(raw.cooler),
     case: one(raw.case),

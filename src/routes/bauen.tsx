@@ -51,5 +51,5 @@ function Page() {
     void navigate({ to: "/bauen", search: {}, replace: true });
   }, [ready, b, vorlage, profil, ziel, budget, demo, neu, navigate]);
 
-  return <Shell>{broken && <p role="alert" className="border-b border-line bg-surface px-4 py-3 text-center text-sm text-warn">Dieser Link ist unvollständig oder beschädigt. Du siehst deinen letzten Build.</p>}{ready ? <BuilderView /> : <p className="mx-auto max-w-6xl px-4 py-10 text-sm text-muted">Build wird geladen …</p>}</Shell>;
+  return <Shell bar>{broken && <p role="alert" className="border-b border-line bg-surface px-4 py-3 text-center text-sm text-warn">Dieser Link ist unvollständig oder beschädigt. Du siehst deinen letzten Build.</p>}{ready ? <BuilderView /> : <p className="mx-auto max-w-6xl px-4 py-10 text-sm text-muted">Build wird geladen …</p>}</Shell>;
 }

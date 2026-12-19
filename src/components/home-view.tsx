@@ -5,6 +5,8 @@ import { auditBuild, verdict } from "@/lib/hardware/compatibility";
 import { totalPrice } from "@/lib/hardware/estimate";
 import { PRICE_DATE } from "@/lib/hardware/market";
 import { isHeadlessProfile, isProfile, PROFILES } from "@/lib/hardware/profiles";
+import { fromTemplate, rackTotals, resolveRack } from "@/lib/hardware/rack-plan";
+import { RACK_TEMPLATES } from "@/lib/hardware/racks";
 import type { RigFocus } from "@/lib/hardware/rig-layout";
 import { encodeBuild } from "@/lib/hardware/share";
 import { eur } from "@/lib/hardware/specs";
@@ -15,6 +17,8 @@ import { Chassis } from "./chassis";
 import { RESOLUTIONS } from "./performance-panel";
 import { Segmented, StatusIcon } from "./ui";
 
+/** Vorab gerendert mit scripts/render-builds.mjs. */
+const imageOf = (id: string) => "/hardware/builds/" + id + ".webp";
 const asBuild = (template: Template): Build => ({ ...template, updatedAt: 0 });
 const EXAMPLE = asBuild(TEMPLATES[0]);
 /** Vergleiche, an denen die meisten Fehlkäufe hängen. */
@@ -69,10 +73,33 @@ export function HomeView() {
             <li key={template.id}>
               <Link to="/bauen" search={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">
                 <span className="stage block overflow-hidden">
-                  <img src={"/hardware/builds/" + template.id + ".webp"} alt="" width={640} height={400} loading="lazy" className="aspect-[8/5] w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]" />
+                  <img src={imageOf(template.id)} alt="" width={640} height={400} loading="lazy" className="aspect-[8/5] w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]" />
                 </span>
                 <span className="flex flex-1 flex-col p-4">
                   <span className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium">{template.name}</span><span className="font-mono text-sm">{eur(totalPrice(asBuild(template)))}</span></span>
+                  <span className="mt-1 text-sm text-muted">{template.blurb}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-14 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-medium">Ein ganzes Rack planen</h2>
+            <p className="mt-2 max-w-2xl text-muted">Setz Server, Switch, NAS und USV in einen Schrank. Forge prüft Höheneinheiten, Einbautiefe, Gewicht, Steckdosen und ob die USV reicht.</p>
+          </div>
+          <Link to="/rack" className="btn">Rackplaner öffnen</Link>
+        </div>
+        <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {RACK_TEMPLATES.map((template) => (
+            <li key={template.id}>
+              <Link to="/rack" search={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">
+                <span className="stage block overflow-hidden">
+                  <img src={imageOf(`rack-${template.id}`)} alt="" width={640} height={400} loading="lazy" className="aspect-[8/5] w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]" />
+                </span>
+                <span className="flex flex-1 flex-col p-4">
+                  <span className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium">{template.name}</span><span className="font-mono text-sm">{eur(rackTotals(resolveRack(fromTemplate(template), [])).price)}</span></span>
                   <span className="mt-1 text-sm text-muted">{template.blurb}</span>
                 </span>
               </Link>

@@ -1,6 +1,7 @@
 import { chipset } from "./chips";
 import { measuredModel } from "./part-visuals";
-import type { CasePart, Check, Gpu, Motherboard, Part, Psu } from "./types";
+import type { Resolved } from "./resolve";
+import type { CasePart, Check, Expansion, Gpu, Motherboard, Part, Psu, Storage } from "./types";
 
 export type Basis = NonNullable<Check["basis"]>;
 export const BASIS_LABEL: Record<Basis, string> = {
@@ -58,6 +59,26 @@ export function caseUsbC(box: CasePart): boolean {
   return box.volumeL >= 18;
 }
 
+/**
+ * Wofür der Hersteller eine Festplatte baut. `bays`: größtes NAS laut Datenblatt, offen bei Rechenzentrumsplatten.
+ * Überlappende Spuren (SMR): Seagate nennt sie für alle Barracuda bis 8 TB, WD für einen Teil der Blue.
+ * https://www.seagate.com/products/cmr-smr-list/
+ */
+export function diskLine(drive: Storage): { label: string; desktop: boolean; bays?: number; smr?: "immer" | "je nach Modell" } {
+  if (/barracuda/i.test(drive.name)) return { label: "Desktop", desktop: true, smr: "immer" };
+  if (/\bblue\b/i.test(drive.name)) return { label: "Desktop", desktop: true, smr: "je nach Modell" };
+  if (/\bblack\b/i.test(drive.name)) return { label: "Desktop", desktop: true };
+  if (/ironwolf pro|red pro/i.test(drive.name)) return { label: "NAS", desktop: false, bays: 24 };
+  if (/ironwolf|red plus/i.test(drive.name)) return { label: "NAS", desktop: false, bays: 8 };
+  return { label: /n300/i.test(drive.name) ? "NAS" : "Rechenzentrum", desktop: false };
+}
+
+/** Interner Anschluss eines HBA und wie viele Laufwerke ein Verteilerkabel daran versorgt. */
+export function hbaPlug(card: Expansion): { plug: string; drives: number } {
+  if (/^9[56]/.test(card.name)) return { plug: "SFF-8654", drives: 8 };
+  return { plug: /^92/.test(card.name) ? "SFF-8087" : "SFF-8643", drives: 4 };
+}
+
 /** Nutzbare Bandbreite in GB/s. */
 export function pcieSpeed(gen: 3 | 4 | 5, lanes: number) {
   return Math.round({ 3: 0.985, 4: 1.969, 5: 3.938 }[gen] * lanes);
@@ -79,7 +100,7 @@ export function partGrams(part: Part): number {
       return part.kind === "aio" ? 1100 : 700;
     case "case":
       // Rackgehäuse: dickeres Blech, Schienenaufnahme und Backplanes.
-      return Math.round(part.volumeL * (part.style === "rack" ? 280 : 140));
+      return Math.round(part.kg ? part.kg * 1000 : part.volumeL * (part.style === "rack" ? 280 : 140));
     case "psu":
       return part.form === "ATX" ? 1600 : part.form === "CRPS" ? 900 : 800;
     case "fan":
@@ -87,4 +108,9 @@ export function partGrams(part: Part): number {
     case "expansion":
       return 80;
   }
+}
+
+/** Gewicht des fertigen Rechners. */
+export function rigGrams({ cpu, board, memory, gpu, cooler, box, psu, storage, fans, expansion }: Resolved): number {
+  return [cpu, board, memory, gpu, cooler, box, psu, ...storage, ...fans, ...expansion].reduce((sum, part) => sum + (part ? partGrams(part) : 0), 0);
 }

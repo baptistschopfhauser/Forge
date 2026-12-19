@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BauenRouteImport } from './routes/bauen'
 import { Route as KatalogRouteImport } from './routes/katalog'
+import { Route as RackRouteImport } from './routes/rack'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,44 @@ const KatalogRoute = KatalogRouteImport.update({
   path: '/katalog',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RackRoute = RackRouteImport.update({
+  id: '/rack',
+  path: '/rack',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/bauen': typeof BauenRoute
   '/katalog': typeof KatalogRoute
+  '/rack': typeof RackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bauen': typeof BauenRoute
   '/katalog': typeof KatalogRoute
+  '/rack': typeof RackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/bauen': typeof BauenRoute
   '/katalog': typeof KatalogRoute
+  '/rack': typeof RackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/bauen' | '/katalog'
+  fullPaths: '/' | '/bauen' | '/katalog' | '/rack'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/bauen' | '/katalog'
-  id: '__root__' | '/' | '/bauen' | '/katalog'
+  to: '/' | '/bauen' | '/katalog' | '/rack'
+  id: '__root__' | '/' | '/bauen' | '/katalog' | '/rack'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BauenRoute: typeof BauenRoute
   KatalogRoute: typeof KatalogRoute
+  RackRoute: typeof RackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +92,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rack': {
+      id: '/rack'
+      path: '/rack'
+      fullPath: '/rack'
+      preLoaderRoute: typeof RackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +106,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BauenRoute: BauenRoute,
   KatalogRoute: KatalogRoute,
+  RackRoute: RackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

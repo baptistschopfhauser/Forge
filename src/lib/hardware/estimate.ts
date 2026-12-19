@@ -1,7 +1,7 @@
 import { PARTS_BY, getPart } from "./catalog";
 import { checkBuild, resolve } from "./compatibility";
 import { install } from "./mutate";
-import type { Build, Part, Resolution, SingleSlot } from "./types";
+import type { Build, Part, Resolution, SlotKey } from "./types";
 
 const GAMES = [
   { id: "cp", name: "Cyberpunk 2077", gpu: 175, cpu: 230 },
@@ -73,11 +73,10 @@ function sameClass(current: Part, next: Part) {
   return true;
 }
 
-const SQUEEZE: SingleSlot[] = ["psu", "cooler", "case", "memory", "motherboard", "cpu", "gpu"];
+const SQUEEZE: SlotKey[] = ["psu", "cooler", "case", "memory", "motherboard", "cpu", "gpu"];
 
-function cheaperSwap(build: Build, slot: SingleSlot): Part | undefined {
-  const current = getPart(build.parts[slot]);
-  if (!current || build.owned?.includes(current.id)) return undefined;
+function cheaperSwap(build: Build, slot: SlotKey, current: Part): Part | undefined {
+  if (build.owned?.includes(current.id)) return undefined;
   const serious = (next: Build) => checkBuild(next).filter((finding) => finding.severity === "block" || finding.severity === "warn");
   const before = serious(build);
   if (before.some((finding) => finding.severity === "block")) return undefined;
@@ -86,24 +85,27 @@ function cheaperSwap(build: Build, slot: SingleSlot): Part | undefined {
     .sort((a, b) => a.price - b.price);
   for (const part of pool) {
     // Sparen darf keinen neuen Hinweis kosten.
-    if (serious(install(build, slot, part.id)).length <= before.length) return part;
+    if (serious(install(build, slot, part.id, current.id)).length <= before.length) return part;
   }
   return undefined;
 }
 
-export type Swap = { slot: SingleSlot; from: Part; to: Part };
+export type Swap = { slot: SlotKey; from: Part; to: Part; count: number };
 
 export function squeezePlan(build: Build): { swaps: Swap[]; saved: number } {
   let cursor = build;
   const swaps: Swap[] = [];
   for (const slot of SQUEEZE) {
-    const from = getPart(cursor.parts[slot]);
-    const to = cheaperSwap(cursor, slot);
-    if (!from || !to) continue;
-    swaps.push({ slot, from, to });
-    cursor = install(cursor, slot, to.id);
+    const held = [build.parts[slot] ?? []].flat();
+    for (const id of new Set(held)) {
+      const from = getPart(id);
+      const to = from && cheaperSwap(cursor, slot, from);
+      if (!to) continue;
+      swaps.push({ slot, from, to, count: held.filter((item) => item === id).length });
+      cursor = install(cursor, slot, to.id, id);
+    }
   }
-  const saved = swaps.reduce((sum, swap) => sum + (swap.from.price - swap.to.price), 0);
+  const saved = swaps.reduce((sum, swap) => sum + (swap.from.price - swap.to.price) * swap.count, 0);
   return { swaps, saved };
 }
 
@@ -126,7 +128,7 @@ function kin(current: Part, next: Part) {
 
 export function partIds(build: Build): string[] {
   const { cpu, motherboard, memory, gpu, cooler, case: box, psu, storage, fans, expansion } = build.parts;
-  return [cpu, motherboard, memory, gpu, cooler, box, psu, ...storage, ...fans, ...expansion].filter((id): id is string => !!id);
+  return [cpu, motherboard, ...memory, gpu, cooler, box, psu, ...storage, ...fans, ...expansion].filter((id): id is string => !!id);
 }
 
 /** Nutzbarer Platz der Festplatten je Verbund. Jede Platte zählt nur so groß wie die kleinste. */

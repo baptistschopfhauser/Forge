@@ -7,7 +7,7 @@ let server;
 
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
-  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest"]) {
+  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
 });
@@ -15,7 +15,7 @@ after(() => server.close());
 
 const build = (parts, extra = {}) => ({
   id: "t", name: "Test", profile: "gaming", resolution: "1440", updatedAt: 0, ...extra,
-  parts: { storage: [], fans: [], expansion: [], ...parts },
+  parts: { memory: [], storage: [], fans: [], expansion: [], ...parts },
 });
 const find = (category, name) => {
   const part = lib.PARTS_BY[category].find((item) => item.name === name || item.id === name);
@@ -101,8 +101,9 @@ test("Teilen-Link: neue Felder bleiben erhalten, alte Links öffnen", () => {
   const back = lib.decodeBuild(lib.encodeBuild(source));
   assert.deepEqual([back.budget, back.owned, back.radiatorSide, back.parts.cpu], [1800, ["fractal-north"], "top", "amd-r7-9800x3d"]);
   assert.equal(lib.totalPrice(source), lib.getPart("amd-r7-9800x3d").price);
-  const old = btoa(JSON.stringify({ n: "Alt", p: "gaming", r: "1440", c: { cpu: "amd-r7-9800x3d", storage: [] } }));
+  const old = btoa(JSON.stringify({ n: "Alt", p: "gaming", r: "1440", c: { cpu: "amd-r7-9800x3d", memory: "ddr5-32-6000", storage: [] } }));
   assert.equal(lib.decodeBuild(old).parts.cpu, "amd-r7-9800x3d");
+  assert.deepEqual(lib.decodeBuild(old).parts.memory, ["ddr5-32-6000"]);
 });
 
 test("Suche verzeiht Tippfehler", () => {
@@ -136,10 +137,61 @@ test("Lösungsvorschläge bringen keinen neuen Konflikt mit", () => {
   const fixes = lib.suggestFixes(demo);
   assert.ok(fixes.length);
   for (const fix of fixes) {
-    const diff = lib.swapDiff(demo, fix.slot, fix.part.id);
+    const diff = lib.swapDiff(demo, fix.slot, fix.part.id, fix.from);
     assert.ok(diff.solved.some((item) => item.id === fix.findingId), fix.part.name);
     assert.ok(!diff.added.some((item) => item.severity === "block"), fix.part.name);
   }
+});
+
+test("Mehrere Speicherkits zählen zusammen und werden gegeneinander geprüft", () => {
+  const board = lib.PARTS_BY.motherboard.find((part) => part.socket === "AM5" && part.memorySlots === 4 && part.maxMemoryGb === 192).id;
+  const small = lib.PARTS_BY.motherboard.find((part) => part.socket === "AM5" && part.memorySlots === 2).id;
+  const kit = (speed, sizeGb, type = "DDR5") => lib.PARTS_BY.memory.find((part) => part.type === type && part.dimm === "UDIMM" && !part.ecc && part.sticks === 2 && part.speed === speed && part.sizeGb === sizeGb).id;
+  const [fast, slow, large, old] = [kit(6000, 32), kit(5600, 32), kit(6000, 64), kit(3200, 32, "DDR4")];
+  const pc = (memory, motherboard = board) => build({ cpu: "amd-r7-9800x3d", motherboard, memory });
+  const two = lib.resolve(pc([fast, slow])).memory;
+  assert.deepEqual([two.sizeGb, two.sticks, two.speed], [64, 4, 5600]);
+  assert.equal(lib.totalPrice(pc([fast, fast])) - lib.totalPrice(pc([fast])), lib.getPart(fast).price);
+  assert.ok(!ids(pc([fast])).some((id) => id.startsWith("warn:ram") || id.startsWith("block:ram")));
+  assert.ok(ids(pc([fast, fast])).includes("warn:ram-quad") && ids(pc([fast, fast])).includes("info:ram-mix-pack"));
+  assert.ok(ids(pc([fast, slow])).includes("warn:ram-mix-speed"));
+  assert.ok(ids(pc([fast, large])).some((id) => id === "warn:ram-mix-size" || id === "warn:ram-mix-speed"));
+  assert.ok(ids(pc([fast, old])).includes("block:ram-type") && ids(pc([fast, old])).includes("block:ram-mix-type"));
+  assert.ok(ids(pc([fast, fast], small)).includes("block:ram-slots"));
+  // Der Vorschlag räumt alle Kits ab und setzt ein passendes ein.
+  const fix = lib.suggestFixes(pc([fast, fast], small)).find((item) => item.slot === "memory");
+  assert.deepEqual(lib.install(pc([fast, fast], small), "memory", fix.part.id, fix.from).parts.memory, [fix.part.id]);
+  const placed = lib.layoutRig(lib.resolve(pc([fast, fast])), []).items.filter((item) => item.slot === "memory");
+  assert.equal(new Set(placed.map((item) => item.matrix.elements.slice(12).join())).size, 4);
+});
+
+test("Tausch in Mehrfach-Steckplätzen behält die Anzahl", () => {
+  const start = build({ storage: ["seagate-iron-8", "samsung-990pro-1", "seagate-iron-8"] });
+  assert.deepEqual(lib.install(start, "storage", "seagate-iron-16", "seagate-iron-8").parts.storage, ["seagate-iron-16", "samsung-990pro-1", "seagate-iron-16"]);
+  assert.equal(lib.install(start, "storage", "seagate-iron-16").parts.storage.length, 4);
+});
+
+test("Laufwerke: Anschlüsse, Schächte und Einsatz", () => {
+  const board = lib.PARTS_BY.motherboard.find((part) => part.socket === "AM5" && part.form === "ATX" && part.sata === 4).id;
+  const nas = (storage, extra = {}) => build({ motherboard: board, storage, ...extra }, { profile: "nas" });
+  const disk = (name) => lib.PARTS_BY.storage.find((part) => part.name.startsWith(name)).id;
+  const times = (id, count) => Array.from({ length: count }, () => id);
+  const big = lib.PARTS_BY.case.find((part) => part.drive35 >= 10 && part.forms.includes("ATX") && part.style !== "rack").id;
+  const six = nas(times("seagate-iron-8", 6));
+  assert.ok(ids(six).includes("block:sata"));
+  const card = lib.suggestFixes(six).find((fix) => fix.slot === "expansion");
+  assert.equal(card.part.kind, "hba");
+  assert.ok(!ids(lib.install(six, "expansion", card.part.id)).some((id) => id.startsWith("block")));
+  assert.ok(ids(nas(times(disk("Barracuda 4"), 2))).includes("warn:disk-class"));
+  assert.ok(!ids(nas(times("seagate-iron-8", 2))).some((id) => id.includes("disk-")));
+  assert.ok(ids(nas(times("seagate-iron-8", 9))).includes("warn:disk-bays"));
+  assert.ok(ids(nas(["seagate-iron-8", "seagate-iron-16"])).includes("info:disk-mixed"));
+  assert.ok(ids(build({ storage: ["seagate-iron-8"] })).includes("warn:no-ssd"));
+  // U.2 ist NVMe, passt aber in keinen M.2-Platz.
+  assert.ok(ids(nas([disk("PM9A3")])).includes("warn:u2-cable"));
+  assert.ok(!ids(nas(times("seagate-iron-8", 4), { case: big })).some((id) => id.includes(":bay")));
+  const slim = lib.PARTS_BY.case.find((part) => part.drive35 === 0 && part.drive25 > 0).id;
+  assert.ok(ids(build({ case: slim, storage: ["seagate-iron-8"] })).includes("block:bays"));
 });
 
 test("Nutzbarer Platz im Plattenverbund", () => {
@@ -152,4 +204,78 @@ test("Nutzbarer Platz im Plattenverbund", () => {
 
 test("Für jedes Teil im Katalog entsteht ein 3D-Modell", () => {
   for (const part of lib.PARTS) assert.ok(lib.layoutPart(part).length, part.id);
+});
+
+const planWith = (cabinet, ...refs) => lib.resolveRack(lib.fromTemplate({ id: "t", name: "Test", blurb: "", cabinet, refs }), []);
+const rackFinding = (rack, id) => lib.auditRack(rack).find((check) => check.id === id || check.id.startsWith(`${id}:`))?.severity;
+
+test("Rack-Vorlagen bestehen alle Prüfungen", () => {
+  for (const template of lib.RACK_TEMPLATES) {
+    const rack = lib.resolveRack(lib.fromTemplate(template), []);
+    assert.equal(rack.units.length, template.refs.length, template.id);
+    assert.deepEqual(lib.auditRack(rack).filter((check) => ["warn", "block", "open"].includes(check.severity)).map((check) => check.title), [], template.id);
+  }
+});
+
+test("Rack: Platz, Tiefe, Gewicht und Schwerpunkt", () => {
+  assert.equal(rackFinding(planWith("digitus-12he", "r760xs"), "depth"), "block", "722 mm in einem Wandgehäuse mit 450 mm");
+  assert.equal(rackFinding(planWith("startech-wand-12", "r760xs"), "depth"), "warn", "offenes Gestell");
+  assert.equal(rackFinding(planWith("digitus-12he", "smt1500", "smt1500", "smt1500", "smt1500"), "load"), "block", "114 kg an 100 kg");
+  assert.equal(rackFinding(planWith("digitus-9he", ...Array(10).fill("usw-24")), "units"), "block", "10 HE in 9 HE");
+
+  const rack = planWith("startech-25", "r760xs", "r760xs");
+  assert.equal(rackFinding(rack, "tilt"), "ok");
+  const top = { ...rack, units: rack.units.map((unit, index) => ({ ...unit, pos: 24 - index * 2 })) };
+  assert.equal(rackFinding(top, "tilt"), "warn");
+  const twice = { ...rack, units: rack.units.map((unit) => ({ ...unit, pos: 1 })) };
+  assert.equal(rackFinding(twice, "units"), "block", "zwei Geräte auf derselben Höhe");
+});
+
+test("Rack: Plätze suchen und tauschen", () => {
+  const rack = planWith("digitus-9he", "smt750", "usw-24");
+  assert.deepEqual(rack.units.map((unit) => unit.pos), [9, 1], "Switch oben, USV unten");
+  assert.deepEqual(lib.gaps(rack), [[3, 8]]);
+  assert.equal(lib.freeSlot(rack, { kind: "server", u: 2 }), 3);
+  assert.equal(lib.freeSlot(rack, { kind: "server", u: 7 }), undefined);
+  assert.equal(lib.freeSlot(rack, { kind: "server", u: 2 }, [5, 6]), 5);
+  assert.equal(lib.freeSlot(rack, { kind: "server", u: 2 }, [5, 5]), undefined);
+  const [net, ups] = rack.units;
+  assert.equal(lib.shiftSlot(rack, net.key, -1), 8);
+  assert.equal(lib.shiftSlot(rack, net.key, 1), undefined);
+  assert.equal(lib.shiftSlot({ ...rack, units: [{ ...net, pos: 3 }, ups] }, ups.key, 1), 4, "springt über den Nachbarn");
+});
+
+test("Rack: USV, Steckdosen und Stecker", () => {
+  assert.equal(rackFinding(planWith("apc-42", "smt750", "r760xs"), "ups"), "block", "600 W an 500 W");
+  assert.equal(rackFinding(planWith("apc-42", "smt750", "usw-pro-48-poe"), "ups"), "warn", "erst mit PoE zu viel");
+  assert.equal(rackFinding(planWith("apc-42", "r760xs"), "sockets"), "open");
+  assert.equal(rackFinding(planWith("apc-42", "smt1500", "usw-24", "usw-24", "usw-24", "usw-24", "usw-24"), "sockets"), "warn", "5 Kabel an 4 Buchsen");
+  assert.equal(rackFinding(planWith("apc-42", "dn-95404", "usw-24"), "c14"), "warn");
+  assert.equal(rackFinding(planWith("apc-42", "dn-95404", "smt750", "usw-24"), "c14"), undefined);
+
+  const ups = lib.RACK_UNITS.find((unit) => unit.id === "smt1500");
+  assert.equal(Math.round(lib.upsMinutes(ups, 1000)), 7);
+  assert.equal(Math.round(lib.upsMinutes(ups, 500)), 25);
+  assert.ok(lib.upsMinutes(ups, 200) > 60 && lib.upsMinutes(ups, 200) < 90);
+  assert.equal(lib.upsMinutes(ups, 1200), undefined);
+});
+
+test("Rack: Vorschau warnt auch, wenn ein Konflikt nur größer wird", () => {
+  const unit = (id) => lib.RACK_UNITS.find((item) => item.id === id);
+  const full = planWith("apc-42", "smt1500", "r760xs", "r760xs");
+  const checks = lib.auditRack(full);
+  assert.equal(lib.unitFit(full, unit("r760xs"), checks).severity, "block");
+  assert.equal(lib.unitFit(full, unit("blank-1"), checks).severity, "ok");
+  assert.equal(lib.unitFit(full, unit("smt3000"), checks, [10, 10]).pos, undefined, "2 HE in einer Lücke von 1 HE");
+});
+
+test("Rack: eigene Builds zählen mit, gelöschte fallen auf", () => {
+  const epyc = { ...lib.templateById("epyc-rack"), id: "b-1" };
+  const plan = { name: "x", cabinet: "apc-24", items: [{ key: "a", ref: "build:b-1", pos: 1 }] };
+  const [unit] = lib.resolveRack(plan, [epyc]).units;
+  assert.equal(unit.u, 4);
+  assert.equal(unit.depthMm, 660);
+  assert.ok(unit.kg > 38 && unit.kg < 46, `${unit.kg} kg`);
+  assert.equal(rackFinding(lib.resolveRack(plan, []), "gone"), "warn");
+  assert.equal(lib.buildUnit(lib.templateById("terra-5080") ?? lib.TEMPLATES[0], "build:x"), undefined, "kein Rackgehäuse");
 });

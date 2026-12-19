@@ -3,7 +3,7 @@ import type { Spec } from "@/lib/models";
 import { type BoardSpec, boardMap, hasM2Covers, m2Places, pcieSlots } from "@/lib/models/board";
 import { type CasePiece, type CaseSpec, FOOT, FRONT_DEPTH } from "@/lib/models/case";
 import type { V3 } from "@/lib/models/kit";
-import { CPU_SEAT, PUMP_PORTS } from "@/lib/models/parts";
+import { CAGE, CPU_SEAT, PUMP_PORTS } from "@/lib/models/parts";
 import { aioSpec, airSpec, boardSize, boardSpec, cardSpec, caseOuter, cpuSpec, driveSpec, fanSpec, gpuSpec, psuSize, psuSpec, ramSpec } from "@/lib/models/spec";
 import { radiatorSide, radiatorSides } from "./cases";
 import { radiatorFans } from "./compatibility";
@@ -96,8 +96,9 @@ type Mounted = { spec: BoardSpec; frame: Frame; pump?: Frame; gpu?: Frame };
 /** `origin` ist die Mitte der Platine auf ihrer Oberfläche. */
 function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame } = {}): Mounted {
   const { resolved } = rig;
-  const { board, cpu, memory, cooler, gpu } = resolved;
-  const spec = boardSpec(board, boardForm(resolved));
+  const { board, cpu, kits, cooler, gpu } = resolved;
+  const own = boardSpec(board, boardForm(resolved));
+  const spec = own.socket === "SOLDERED" && cooler ? { ...own, bare: true } : own;
   const base = frame(origin, rot);
   const up = direction(base, [0, 0, 1]);
   const map = boardMap(spec);
@@ -111,20 +112,19 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame 
     rig.add({ slot: "cpu", spec: cpuSpec(cpu), matrix: frame([map.cpu[0], map.cpu[1], 3.6], [0, 0, 0], base), lift: up.map((value) => value * 60) as V3, name: title(cpu), tone: rig.tone("socket", "bios") });
   }
 
-  if (memory) {
-    const stick = ramSpec(memory);
-    const count = memory.sticks;
+  const sticks = kits.flatMap((kit) => Array.from({ length: kit.sticks }, () => kit));
+  if (sticks.length) {
     const total = map.dimm.length;
-    for (let index = 0; index < count; index++) {
-      // Zwei Riegel gehören in den zweiten und vierten Steckplatz.
-      const place = count >= total ? index : count === 2 && total === 4 ? index * 2 + 1 : count === 1 && total >= 2 ? 1 : Math.floor((index * total) / count);
+    sticks.forEach((kit, index) => {
+      // Erst der zweite und vierte Steckplatz, dann die übrigen. Servermodule verteilen sich gleichmäßig auf die Kanäle.
+      const place = index >= total ? index : total <= 4 ? ([1, 3, 0, 2].filter((item) => item < total)[index]) : Math.floor((index * total) / Math.min(total, sticks.length));
       const last = map.dimm[total - 1];
       const [x, y] = map.dimm[place] ?? [last[0] + (place - total + 1) * 10, last[1]];
       rig.add({
-        slot: "memory", spec: stick, matrix: frame([x, y, 2.6], [0, 0, 0], base), lift: up.map((value) => value * 90) as V3,
-        name: `${title(memory)} · ${count} × ${memory.heightMm} mm hoch`, tone: place >= total ? "bad" : rig.tone("ram-clearance", "ram-type", "ram-dimm", "ram-slots"),
+        slot: "memory", spec: ramSpec(kit), matrix: frame([x, y, 2.6], [0, 0, 0], base), lift: up.map((value) => value * 90) as V3,
+        name: `${title(kit)} · ${kit.sticks} × ${kit.sizeGb / kit.sticks} GB · ${kit.heightMm} mm hoch`, tone: place >= total ? "bad" : rig.tone("ram-clearance", "ram-type", "ram-dimm", "ram-mix-type", "ram-mix-speed", "ram-mix-size", "ram-mix-kit"),
       });
-    }
+    });
   }
 
   const seat: V3 = [map.cpu[0], map.cpu[1], spec.socket === "SOLDERED" ? 2.4 : CPU_SEAT];
@@ -143,11 +143,12 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame 
   const drives = resolved.storage.filter((drive) => drive.form === "M.2");
   const places = m2Places(spec);
   drives.forEach((drive, index) => {
-    const hidden = index > 0 && hasM2Covers(spec) && index < places.length;
-    if (hidden) return;
+    // Unter der Abdeckung des Boards ersetzt deren Blech den Kühlkörper der SSD.
+    const covered = index > 0 && hasM2Covers(spec) && index < places.length;
     const last = places.at(-1) ?? [0, map.bottom + 40];
     const [x, y] = places[index] ?? [last[0], last[1] - 24 * (index - places.length + 1)];
-    const m2 = driveSpec(drive);
+    const own = driveSpec(drive);
+    const m2 = covered && own.heatsink ? { ...own, heatsink: false, size: [80, 2.4, 22] as V3 } : own;
     rig.add({
       slot: "storage", spec: m2, matrix: frame([x, y, 3 + m2.size[1] / 2], [Math.PI / 2, 0, 0], base), lift: up.map((value) => value * 30) as V3,
       name: `${title(drive)} · M.2 2280`, tone: board && index >= board.m2 ? "bad" : "ok",
@@ -319,10 +320,36 @@ function mountFans(rig: Rig, room: Room, sides: Side[], blocked: Side | undefine
 
 /* ---------- Laufwerke und Netzteil ---------- */
 
-function mountDisks(rig: Rig, spots: (index: number) => Frame, form: "3.5" | "2.5", limit: number) {
-  rig.resolved.storage.filter((drive) => drive.form === form).forEach((drive, index) => {
-    rig.add({ slot: "storage", spec: driveSpec(drive), matrix: spots(index), lift: [60, -20, 0], name: title(drive), tone: rig.resolved.box && index >= limit ? "bad" : "ok" });
+const BAY = 30;
+const DRIVE_LIFT: V3 = [60, -20, 0];
+const byForm = ({ storage }: Resolved, form: "3.5" | "2.5") => storage.filter((drive) => drive.form === form);
+
+/** `wired`: so weit hängen die Kabel herunter, 0 an einer Backplane. */
+function mountDisks(rig: Rig, spots: (index: number) => Frame, form: "3.5" | "2.5", limit: number, wired: (index: number) => number = () => 4) {
+  byForm(rig.resolved, form).forEach((drive, index) => {
+    rig.add({
+      slot: "storage", spec: { ...driveSpec(drive), wired: drive.iface === "NVMe" ? 0 : wired(index) }, matrix: spots(index), lift: DRIVE_LIFT,
+      name: title(drive), tone: rig.resolved.box && index >= limit ? "bad" : "ok",
+    });
   });
+}
+
+type Cage = { matrix: Frame; rows: number };
+
+/** Käfige für 3,5-Zoll-Laufwerke, der Reihe nach gefüllt. `flip` füllt sie vom letzten Einschub her. */
+function mountCages(rig: Rig, cages: Cage[], options: { pitch?: number; backplane?: boolean; wired?: number; flip?: boolean } = {}) {
+  const { pitch = BAY, backplane = false, wired = 30, flip = false } = options;
+  const { box } = rig.resolved;
+  const bays = cages.flatMap((cage) => Array.from({ length: cage.rows }, (_, row) => ({ cage, row: flip ? cage.rows - 1 - row : row })));
+  const count = byForm(rig.resolved, "3.5").length;
+  for (const { matrix, rows } of cages) {
+    rig.add({ slot: "case", spec: { kind: "cage", rows, pitch, color: "#2b3035", backplane }, matrix, lift: DRIVE_LIFT, name: `Laufwerkskäfig · ${Math.min(count, bays.length)} von ${bays.length} Einschüben belegt` });
+  }
+  const bayOf = (index: number) => bays[Math.min(index, bays.length - 1)];
+  mountDisks(rig, (index) => {
+    const { cage, row } = bayOf(index);
+    return frame([0, (row + 0.5) * pitch + 1 + Math.max(0, index - bays.length + 1) * BAY, 0], [0, 0, 0], cage.matrix);
+  }, "3.5", box?.drive35 ?? Infinity, (index) => (backplane ? 0 : Math.min(wired, 8 + bayOf(index).row * pitch)));
 }
 
 function mountPsu(rig: Rig, matrix: Frame, lift: V3 = [-90, 0, 0]) {
@@ -377,12 +404,17 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   const top = dual ? Math.min(H / 2 - 64, floor + 34 + tallest) : shroud ? Math.min(H / 2 - 18, floor + shroud + 12 + tallest) : H / 2 - (free ? 24 : 22);
   const left = -D / 2 + 6;
   const psuY = shroud ? floor + 3 + psu[1] / 2 : floor + 12 + psu[1] / 2;
+  const disks = byForm(resolved, "3.5").length;
+  const bayFront = box?.face === "bays";
+  // Im Tower liegen die Laufwerke quer hinter der Front: Griff zum Fenster, Kabel zum Trägerblech.
+  const cageX = front - 10 - CAGE.width / 2;
+  const under = shroud && !bayFront && box && -D / 2 + 23 + psu[0] < cageX - 64 ? Math.min(box.drive35, Math.floor((shroud - 10) / BAY)) : 0;
 
   mountCase(rig, {
-    shape, outer, shroud: shroud || undefined,
+    shape, outer, shroud: shroud || undefined, cageX: under ? cageX : undefined, shroudTo: bayFront ? D / 2 - FRONT_DEPTH - CAGE.depth - 14 : undefined,
     board: { top, z: boardZ, depth: size.depth, height: size.height, slots: box ? Math.min(slotCovers(box), Math.floor((top - floor - 165) / 20.32)) : 7, covered: coveredSlots(resolved) },
     psu: shroud ? { y: psuY, z: -W / 2 + 12 + psu[2] / 2, h: psu[1], w: psu[2], l: psu[0] } : undefined,
-    bays: box?.face === "bays" ? { columns: 1, rows: Math.min(box.drive35, Math.floor((H - FOOT - 20) / 31)), cell: [Math.min(W - 16, 150), 31], base: floor + 8, standing: false, used: resolved.storage.filter((drive) => drive.form === "3.5").length } : undefined,
+    bays: box?.face === "bays" ? { columns: 1, rows: Math.min(box.drive35, Math.floor((H - FOOT - 20) / 31)), cell: [Math.min(W - 16, 150), 31], base: floor + 8, standing: false, used: disks } : undefined,
   }, closed);
   if (closed) return { items: rig.items, outer, shape, hasWindow: hasWindow(box) };
 
@@ -402,26 +434,37 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
 
   if (dual) mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, floor + 14 + psu[2] / 2, Math.max(-W / 2 + psu[1] / 2 + 4, -W / 2 + 46)], [Math.PI / 2, 0, 0]));
   else if (shroud) mountPsu(rig, frame([-D / 2 + 3 + psu[0] / 2, psuY, -W / 2 + 12 + psu[2] / 2]));
-  else if (free) mountPsu(rig, frame([D / 2 - psu[0] / 2 - 12, floor + psu[1] / 2 + 8, boardZ - 10 - psu[2] / 2]), [0, 0, -70]);
+  else if (free) mountPsu(rig, frame([D / 2 - psu[0] / 2 - 12, floor + psu[1] / 2 + 8, boardZ - 16 - psu[2] / 2]), [0, 0, -70]);
   else mountPsu(rig, frame([front - psu[1] / 2 - 34, H / 2 - 18 - psu[2] / 2, boardZ + psu[0] / 2 + 4], [Math.PI / 2, 0, Math.PI / 2]), [60, 0, 60]);
 
   wireBoard(rig, mounted);
   if (shroud) wireGpu(rig, mounted, [left + size.depth + 18, floor + shroud, W / 2 - 46]);
   else wireGpu(rig, mounted, [Math.min(front - 20, left + size.depth + 26), top - 190, boardZ - 10]);
 
-  const bays = box?.drive35 ?? 4;
-  if (box?.face === "bays") mountDisks(rig, (index) => frame([D / 2 - 100, floor + 24 + index * 31, 0], [0, 0, 0]), "3.5", bays);
-  else if (dual) mountDisks(rig, (index) => frame([D / 2 - 92 - Math.floor(index / 8) * 160, floor + 70 + (index % 8) * 32, (boardZ - W / 2) / 2 - 4]), "3.5", bays);
-  else {
-    // Zwei Laufwerke passen unter die Abdeckung, weitere stapeln sich vorn.
-    const under = shroud ? Math.max(1, Math.floor((shroud - 8) / 31)) : 0;
-    mountDisks(rig, (index) => frame(index < under
-      ? [front - 90, floor + 20 + index * 31, -W / 2 + 70]
-      : [front - 88, floor + shroud + 24 + (index - under) * 31, boardZ + 58]), "3.5", bays);
+  const across = (y: number, z = W / 2 - 20 - CAGE.depth / 2, x = cageX) => frame([x, y, z], [0, -Math.PI / 2, 0]);
+  if (bayFront) {
+    const rows = Math.min(box!.drive35, Math.floor((H - FOOT - 20) / 31));
+    mountCages(rig, [{ matrix: frame([D / 2 - FRONT_DEPTH - 4 - CAGE.depth / 2, floor + 9, 0]), rows }], { pitch: 31, backplane: true });
+  } else if (dual) {
+    // Zweite Kammer hinter dem Board: Laufwerke hochkant, im Node 804 von der Decke hängend.
+    const hanging = box!.id === "node804";
+    const rows = Math.max(1, Math.min(4, Math.floor((boardZ - 15 + W / 2) / BAY)));
+    const high = hanging ? 1 : Math.max(1, Math.floor((H - FOOT - 24) / 112));
+    const groups = Math.ceil(Math.max(box!.drive35, disks) / rows);
+    mountCages(rig, Array.from({ length: groups }, (_, index) => ({
+      rows, matrix: frame([D / 2 - 22 - CAGE.depth / 2 - Math.floor(index / high) * 158, hanging ? H / 2 - 14 - CAGE.width / 2 : floor + 12 + CAGE.width / 2 + (index % high) * 112, -W / 2 + 5], [Math.PI / 2, 0, 0]),
+    })), { wired: 10 });
+  } else {
+    const above = disks - under;
+    mountCages(rig, [
+      ...(under ? [{ matrix: across(floor + 4), rows: under }] : []),
+      ...(above > 0 ? [{ matrix: free ? across(floor + 4, boardZ + 24 + CAGE.depth / 2, D / 2 - 70) : across(floor + (shroud ? shroud + 3 : 4)), rows: above }] : []),
+    ]);
   }
+  // Flache Laufwerke liegen auf der Netzteilabdeckung, sonst stecken sie hinter dem Trägerblech.
   mountDisks(rig, (index) => (shroud
-    ? frame([left + size.depth * 0.62 + (index % 2) * 108, floor + shroud + 6 + Math.floor(index / 2) * 11, W / 2 - 52])
-    : frame([front - 70, floor + 60 + index * 12, boardZ - 16], [0, 0, 0])), "2.5", box?.drive25 ?? 4);
+    ? frame([left + 72 + (index % 2) * 108, floor + shroud + 6 + Math.floor(index / 2) * 11, W / 2 - 52])
+    : frame([dual ? D / 2 - 80 : left + 80 + (index % 2) * 110, dual && box!.id === "node804" ? floor + 46 + index * 76 : top - 50 - Math.floor(dual ? index : index / 2) * 76, boardZ - 15], [Math.PI / 2, 0, 0])), "2.5", box?.drive25 ?? Infinity, () => (shroud ? 4 : 2));
   return { items: rig.items, outer, shape, hasWindow: hasWindow(box) };
 }
 
@@ -475,8 +518,10 @@ function layoutConsole(rig: Rig, closed: boolean): RigLayout {
   const side = mountRadiator(rig, mounted, room);
   mountFans(rig, { ...room, y1: H / 2 - 4 }, ["top"], side);
   wireBoard(rig, mounted, { trayDrop: -4 });
-  mountDisks(rig, (index) => frame([D / 2 - 70, floor + 8 + index * 11, W / 2 - 60]), "2.5", box.drive25);
-  mountDisks(rig, (index) => frame([D / 2 - 90, floor + 20 + index * 30, W / 2 - 64]), "3.5", box.drive35);
+  const disks = byForm(resolved, "3.5").length;
+  const rows = Math.max(box.drive35 && disks ? Math.min(box.drive35, Math.floor((H - 30) / BAY)) : 0, disks);
+  if (rows) mountCages(rig, [{ matrix: frame([D / 2 - 14 - CAGE.depth / 2, floor + 4, W / 2 - 8 - CAGE.width / 2]), rows }]);
+  mountDisks(rig, (index) => frame([D / 2 - 70, floor + 8 + index * 11, W / 2 - (rows ? CAGE.width + 48 : 60)]), "2.5", box.drive25);
   return { items: rig.items, outer, shape: "console", hasWindow: false };
 }
 
@@ -501,8 +546,10 @@ function layoutColumn(rig: Rig, closed: boolean): RigLayout {
   const side = mountRadiator(rig, mounted, room);
   mountFans(rig, room, ["top", "front"], side);
   wireBoard(rig, mounted);
-  mountDisks(rig, (index) => frame([-D / 2 + 70, floor + psu[1] + 20 + index * 10, boardZ + 40]), "2.5", box.drive25);
-  mountDisks(rig, (index) => frame([-D / 2 + 90, floor + psu[1] + 30 + index * 30, boardZ + 60]), "3.5", box.drive35);
+  const disks = byForm(resolved, "3.5").length;
+  if (disks) mountCages(rig, [{ matrix: frame([-D / 2 + 90, floor + psu[1] + 10, boardZ + 64]), rows: Math.max(box.drive35, disks) }]);
+  const shelf = floor + psu[1] + 20 + (disks ? Math.max(box.drive35, disks) * BAY : 0);
+  mountDisks(rig, (index) => frame([-D / 2 + 70, shelf + index * 10, boardZ + 40]), "2.5", box.drive25);
   return { items: rig.items, outer, shape: "column", hasWindow: hasWindow(box) };
 }
 
@@ -513,28 +560,38 @@ function layoutNas(rig: Rig, closed: boolean): RigLayout {
   const [D, H, W] = outer;
   const floor = -H / 2 + FOOT;
   const size = boardSize(boardForm(resolved), resolved.board);
-  const disks = resolved.storage.filter((drive) => drive.form === "3.5").length;
-  const columns = Math.min(box.drive35, Math.max(1, Math.floor((W - 16) / 31)));
+  const disks = byForm(resolved, "3.5").length;
+  const columns = Math.min(box.drive35, Math.max(1, Math.floor((W - 12) / 27.5)));
   const rows = Math.max(1, Math.ceil(box.drive35 / columns));
   const tall = rows * 108 + 60 < H - FOOT;
   const cellHeight = tall ? 108 : (H - FOOT - 60) / rows;
   const cell: [number, number] = [Math.min(38, (W - 12) / columns), cellHeight];
   const base = floor + 6;
-  // Das Board liegt auf einem Zwischenboden über den Platten.
+  // Das Board liegt auf einem Zwischenboden über den Platten. Reicht die Höhe darüber nicht für den Kühler, liegt es unten und die Platten hängen vorn von der Decke.
   const shelf = base + rows * cellHeight + 8;
-  mountCase(rig, { shape: "nas", outer, shelf: shelf - 7, bays: box.face === "bays" ? { columns, rows, cell, base, standing: true, used: disks } : undefined }, closed);
+  const hanging = H / 2 - shelf < box.maxCoolerMm;
+  const boardY = hanging ? floor + 9 : shelf;
+  const cageX = D / 2 - 14 - CAGE.depth / 2;
+  mountCase(rig, { shape: "nas", outer, shelf: hanging ? undefined : shelf - 7, bays: box.face === "bays" ? { columns, rows, cell, base, standing: true, used: disks } : undefined }, closed);
   if (closed) return { items: rig.items, outer, shape: "nas", hasWindow: false };
-  mountDisks(rig, (index) => frame([D / 2 - 14 - 74, base + (Math.floor(index / columns) + 0.5) * cellHeight, ((index % columns) - (columns - 1) / 2) * cell[0]], [Math.PI / 2, 0, 0]), "3.5", box.drive35);
-  const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, shelf, Math.min(0, W / 2 - size.height / 2 - 8)], FLAT);
+  mountCages(rig, Array.from({ length: rows }, (_, row) => ({
+    rows: columns, matrix: frame([cageX, hanging ? H / 2 - 8 - CAGE.width / 2 : base + (row + 0.5) * cellHeight, (-columns / 2) * cell[0]], [Math.PI / 2, 0, 0]),
+  })), { pitch: cell[0], backplane: box.face === "bays", wired: 10, flip: true });
+  const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, boardY, Math.min(0, W / 2 - size.height / 2 - 8)], FLAT);
   const psu = psuDims(resolved);
   const beside = D - size.depth > psu[0] + 24;
-  mountPsu(rig, beside
-    ? frame([D / 2 - 16 - psu[0] / 2, shelf + psu[1] / 2, 0])
-    : frame([D / 2 - 20 - psu[0] / 2, H / 2 - 6 - psu[1] / 2, W / 2 - 8 - psu[2] / 2]), [40, 80, 0]);
-  const room: Room = { x0: -D / 2 + 4, x1: D / 2 - 20, y0: floor, y1: H / 2 - 4, z0: -W / 2, z1: W / 2, zMid: 0, rear: [-D / 2 + 17, Math.max(floor + 64, base + rows * 54), 0] };
+  mountPsu(rig, hanging
+    ? frame([D / 2 - 12 - psu[0] / 2, floor + 2 + psu[1] / 2, -W / 2 + 8 + psu[2] / 2])
+    : beside
+      ? frame([D / 2 - 16 - psu[0] / 2, shelf + psu[1] / 2, 0])
+      : frame([D / 2 - 20 - psu[0] / 2, H / 2 - 6 - psu[1] / 2, W / 2 - 8 - psu[2] / 2]), [40, 80, 0]);
+  const room: Room = {
+    x0: -D / 2 + 4, x1: D / 2 - 20, y0: floor, y1: H / 2 - 4, z0: -W / 2, z1: W / 2, zMid: 0,
+    rear: [-D / 2 + 17, hanging ? H / 2 - 76 : Math.max(floor + 64, base + rows * 54), hanging ? W / 2 - 70 : 0],
+  };
   const side = mountRadiator(rig, mounted, room);
-  mountFans(rig, room, ["rear", "top"], side);
-  mountDisks(rig, (index) => frame([D / 2 - 70, shelf + 6 + index * 10, W / 2 - 44]), "2.5", box.drive25 + Math.max(0, box.drive35 - disks));
+  mountFans(rig, room, hanging ? ["rear"] : ["rear", "top"], side);
+  mountDisks(rig, (index) => frame([D / 2 - 70, (hanging ? floor + 92 : shelf) + 6 + index * 10, W / 2 - 44]), "2.5", box.drive25 + Math.max(0, box.drive35 - disks));
   return { items: rig.items, outer, shape: "nas", hasWindow: false };
 }
 
@@ -551,8 +608,8 @@ function layoutRack(rig: Rig, closed: boolean): RigLayout {
   if (closed) return { items: rig.items, outer, shape: "rack", hasWindow: false };
   const mounted = mountBoard(rig, [-D / 2 + 8 + size.depth / 2, floor + 10, -W / 2 + 14 + size.height / 2], FLAT);
   const psu = psuDims(resolved);
-  mountPsu(rig, frame([-D / 2 + 5 + psu[0] / 2, floor + 5 + psu[1] / 2, W / 2 - 6 - psu[2] / 2]));
-  mountDisks(rig, (index) => frame([D / 2 - 12 - 74, floor + 3 + (Math.floor(index / columns) + 0.5) * cell[1], ((index % columns) - (columns - 1) / 2) * cell[0]]), "3.5", box.drive35);
+  mountPsu(rig, frame([-D / 2 + 5 + psu[0] / 2, Math.min(floor + 5, H / 2 - 3 - psu[1]) + psu[1] / 2, W / 2 - 6 - psu[2] / 2]));
+  mountDisks(rig, (index) => frame([D / 2 - 12 - 74, floor + 3 + (Math.floor(index / columns) + 0.5) * cell[1], ((index % columns) - (columns - 1) / 2) * cell[0]]), "3.5", box.drive35, () => 0);
   mountDisks(rig, (index) => frame([D / 2 - 250, floor + 8 + index * 9, W / 2 - 50]), "2.5", box.drive25);
   // Die Lüfterwand trennt Laufwerke und Board.
   const wall = box.mounts.reduce((sum, mount) => sum + mount.spots, 0);
@@ -587,7 +644,7 @@ export const layoutRig = (resolved: Resolved, findings: Finding[]) => layout(new
 
 /** Ein einzelnes Teil für die Detailansicht, bei Gehäusen geschlossen von außen. */
 export function layoutPart(part: Part): RigItem[] {
-  const empty: Resolved = { storage: [], fans: [], expansion: [] };
+  const empty: Resolved = { kits: [], storage: [], fans: [], expansion: [] };
   if (part.category === "case") return layout(new Rig({ ...empty, box: part }, []), true).items;
   const rig = new Rig(empty, []);
   const alone = (slot: SlotKey, spec: Spec, matrix = new THREE.Matrix4()) => rig.add({ slot, spec, matrix });

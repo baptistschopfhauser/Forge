@@ -14,7 +14,7 @@ type State = {
   history: Build[];
   setHydrated: (value: boolean) => void;
   touch: (recipe: (build: Build) => Build) => void;
-  installPart: (slot: SlotKey, id: string) => void;
+  installPart: (slot: SlotKey, id: string, from?: string) => void;
   removePart: (slot: SlotKey, index?: number) => void;
   setProfile: (profile: ProfileId) => void;
   setResolution: (resolution: Resolution) => void;
@@ -24,7 +24,7 @@ type State = {
   ensureTemplate: (id: string) => void;
   activate: (id: string) => void;
   removeBuild: (id: string) => void;
-  applySwaps: (swaps: { slot: SlotKey; id: string }[]) => void;
+  applySwaps: (swaps: { slot: SlotKey; id: string; from: string }[]) => void;
   undo: () => void;
   setBudget: (value: number | undefined) => void;
   setRadiatorSide: (side: Side) => void;
@@ -61,7 +61,7 @@ export const useForge = create<State>()(
           ...replaceActive(state, recipe(current)),
         }));
       },
-      installPart: (slot, id) => get().touch((build) => install(build, slot, id)),
+      installPart: (slot, id, from) => get().touch((build) => install(build, slot, id, from)),
       removePart: (slot, index) => get().touch((build) => clearSlot(build, slot, index)),
       setProfile: (profile) => get().touch((build) => retarget(build, { profile })),
       setResolution: (resolution) => get().touch((build) => retarget(build, { resolution })),
@@ -95,7 +95,7 @@ export const useForge = create<State>()(
         else set({ builds: left });
       },
       applySwaps: (swaps) => {
-        get().touch((build) => swaps.reduce((cursor, swap) => install(cursor, swap.slot, swap.id), build));
+        get().touch((build) => swaps.reduce((cursor, swap) => install(cursor, swap.slot, swap.id, swap.from), build));
       },
       undo: () => {
         const prev = get().history.at(-1);
@@ -118,6 +118,12 @@ export const useForge = create<State>()(
           : localStorage,
       ),
       skipHydration: true,
+      version: 1,
+      // Version 0 kannte nur ein Speicherkit je Build.
+      migrate: (saved) => {
+        const state = saved as Pick<State, "builds" | "activeId" | "energy">;
+        return { ...state, builds: state.builds.map((build) => ({ ...build, parts: { ...build.parts, memory: [build.parts.memory ?? []].flat() } })) };
+      },
       partialize: (state) => ({ builds: state.builds, activeId: state.activeId, energy: state.energy }),
     },
   ),

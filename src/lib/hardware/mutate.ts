@@ -2,13 +2,14 @@ import { getPart } from "./catalog";
 import type { Build, BuildParts, MultiSlot, Resolution, SlotKey } from "./types";
 
 export const MAX_MULTI: Record<MultiSlot, number> = {
+  memory: 12,
   storage: 32,
   fans: 6,
   expansion: 4,
 };
 
 export function blankParts(): BuildParts {
-  return { storage: [], fans: [], expansion: [] };
+  return { memory: [], storage: [], fans: [], expansion: [] };
 }
 
 export function cloneBuild(build: Build): Build {
@@ -16,6 +17,7 @@ export function cloneBuild(build: Build): Build {
     ...build,
     parts: {
       ...build.parts,
+      memory: [...build.parts.memory],
       storage: [...build.parts.storage],
       fans: [...build.parts.fans],
       expansion: [...build.parts.expansion],
@@ -24,14 +26,19 @@ export function cloneBuild(build: Build): Build {
 }
 
 export function isMulti(slot: SlotKey): slot is MultiSlot {
-  return slot === "storage" || slot === "fans" || slot === "expansion";
+  return slot in MAX_MULTI;
 }
 
-export function install(build: Build, slot: SlotKey, id: string): Build {
+/** Als `from` ersetzt das neue Teil alles, was im Steckplatz sitzt. */
+export const ALL = "*";
+
+/** Baut ein Teil ein. In Mehrfach-Steckplätzen kommt es dazu, mit `from` tritt es an die Stelle aller Exemplare jenes Teils. */
+export function install(build: Build, slot: SlotKey, id: string, from?: string): Build {
   const next = cloneBuild(build);
   if (isMulti(slot)) {
-    if (next.parts[slot].length >= MAX_MULTI[slot]) return next;
-    next.parts[slot] = [...next.parts[slot], id];
+    if (from === ALL) next.parts[slot] = [id];
+    else if (from) next.parts[slot] = next.parts[slot].map((item) => (item === from ? id : item));
+    else if (next.parts[slot].length < MAX_MULTI[slot]) next.parts[slot] = [...next.parts[slot], id];
   } else {
     next.parts[slot] = id;
   }

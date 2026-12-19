@@ -5,7 +5,7 @@ import { ramLook } from "@/lib/hardware/specs";
 import type { CasePart, Cooler, Cpu, Expansion, Fan, FormFactor, Gpu, Memory, Motherboard, Psu, Storage } from "@/lib/hardware/types";
 import type { BoardSpec, SocketKind } from "./board";
 import { C, type V3 } from "./kit";
-import type { AirSpec, CardSpec, CpuSpec, DriveSpec, FanSpec, GpuSpec, PsuSpec, PumpSpec, RadSpec, RamSpec } from "./parts";
+import type { AirSpec, CardSpec, CpuSpec, DriveSpec, FanSpec, GpuSpec, PsuSpec, PumpSpec, RadSpec, RamSpec, RamStyle } from "./parts";
 
 /* Übersetzt Katalogteile in Bauanleitungen. Farben und Bauformen folgen der Produktreihe, Maße dem Katalog. */
 
@@ -39,6 +39,9 @@ export function boardSpec(board: Motherboard | undefined, form: FormFactor): Boa
 export const cpuSpec = (cpu: Cpu): CpuSpec => ({ kind: "cpu", socket: cpu.socket, name: cpu.name, brand: cpu.brand });
 
 const ROUND = ["Zotac", "Sapphire", "XFX"];
+const MOTIF: Record<string, GpuSpec["motif"]> = {
+  ASUS: "bars", MSI: "chevron", Gigabyte: "ring", Zotac: "ring", Palit: "crystal", Gainward: "crystal", Inno3D: "slats", XFX: "slats", Sapphire: "bars", PowerColor: "chevron", Sparkle: "slats",
+};
 const WIDE = ["Gigabyte", "Palit", "Gainward", "Inno3D", "PNY"];
 
 export function gpuSpec(gpu: Gpu): GpuSpec {
@@ -52,8 +55,8 @@ export function gpuSpec(gpu: Gpu): GpuSpec {
   const white = WHITE.test(gpu.name) && !/rx|radeon/i.test(gpu.brand) && !/Pure$/.test(gpu.name);
   const pale = white || (gpu.brand === "Sapphire" && /pure/i.test(gpu.name));
   return {
-    kind: "gpu", size,
-    look: pro ? "blower" : low ? "lp" : reference ? "fe" : ROUND.includes(gpu.brand) ? "round" : WIDE.includes(gpu.brand) ? "wide" : "angular",
+    kind: "gpu", size, motif: MOTIF[gpu.brand] ?? "spoiler",
+    look: pro ? "blower" : low ? "lp" : reference ? (gpu.brand === "NVIDIA" ? "fe" : "reference") : ROUND.includes(gpu.brand) ? "round" : WIDE.includes(gpu.brand) ? "wide" : "angular",
     fans: low ? (gpu.lengthMm > 165 ? 3 : 1) : reference ? (gpu.lengthMm > 280 && gpu.brand === "AMD" ? 3 : 2) : gpu.lengthMm > 275 ? 3 : gpu.lengthMm > 190 ? 2 : 1,
     chip: /radeon|\brx\b/i.test(gpu.name) ? "RADEON" : /\barc\b/i.test(gpu.name) ? "INTEL ARC" : /geforce|\brtx \d{4}|gtx/i.test(gpu.name) ? "GEFORCE RTX" : "RTX",
     badge: `${gpu.brand} ${gpu.name.replace(/^(GeForce|Radeon|Arc)\s+/i, "").replace(/\s*\d+ ?GB/i, "")}`.toUpperCase(),
@@ -66,14 +69,18 @@ export function gpuSpec(gpu: Gpu): GpuSpec {
   };
 }
 
+const RAM_STYLE: [RegExp, RamStyle][] = [
+  [/corsair/i, "vent"], [/trident/i, "ridge"], [/g\.skill/i, "wedge"], [/kingston/i, "chisel"], [/crucial/i, "facet"], [/t-create/i, "flat"], [/teamgroup/i, "split"], [/patriot/i, "viper"],
+];
+
 export function ramSpec(memory: Memory): RamSpec {
   const look = ramLook(memory);
   const white = WHITE.test(memory.name);
   return {
-    kind: "ram", look, length: look === "so" ? 69.6 : 133.35, height: look === "so" ? 30 : look === "bare" ? Math.min(memory.heightMm, 31.3) : memory.heightMm,
+    kind: "ram", look, style: RAM_STYLE.find(([pattern]) => pattern.test(`${memory.brand} ${memory.name}`))?.[1] ?? "flat", length: look === "so" ? 69.6 : 133.35, height: look === "so" ? 30 : look === "bare" ? Math.min(memory.heightMm, 31.3) : memory.heightMm,
     color: white ? C.white : /silver|silber|aegis|vengeance/i.test(memory.name) ? "#737c82" : "#434b51",
     rgb: memory.rgb, label: `${memory.brand} ${memory.name}`.replace(/\s\d+ ?GB.*$/, "").toUpperCase(),
-    chips: look === "so" ? 4 : memory.dimm === "RDIMM" ? 10 : memory.ecc ? 9 : 8, accent: "#8fd8ff",
+    chips: look === "so" ? 4 : memory.dimm === "RDIMM" ? 10 : memory.ecc ? 9 : 8,
   };
 }
 
@@ -106,13 +113,17 @@ export function airSpec(cooler: Cooler): AirSpec {
   };
 }
 
+const PUMP_HEAD: [RegExp, PumpSpec["head"]][] = [
+  [/arctic/i, "vrm"], [/kraken elite|mystique|notte/i, "screen"], [/corsair|thermalright|ls\d|silent loop/i, "square"],
+];
+
 export function aioSpec(cooler: Cooler, fans: { size: 120 | 140; count: number }): { pump: PumpSpec; rad: RadSpec } {
   const white = WHITE.test(cooler.name);
   const color = white ? C.white : "#16191c";
   const rgb = /elite|rgb|trinity|titan|inf|ls\d|mystique|prism|notte|nucleus|lumen/i.test(cooler.name);
   const accent = cooler.brand === "NZXT" ? "#b79bff" : cooler.brand === "Corsair" ? "#7fd4ff" : "#8fe3c8";
   return {
-    pump: { kind: "pump", color, accent, label: cooler.brand.toUpperCase() },
+    pump: { kind: "pump", head: PUMP_HEAD.find(([pattern]) => pattern.test(`${cooler.brand} ${cooler.name}`))?.[1] ?? "round", color, accent, label: cooler.brand.toUpperCase() },
     rad: {
       kind: "radiator", length: fans.count * fans.size + 37, width: fans.size, thick: /Liquid Freezer/i.test(cooler.name) ? 38 : 27,
       fans: fans.count, fan: fans.size, rgb, color, accent, rpm: 1500,
@@ -126,23 +137,48 @@ export function psuSize(psu: Pick<Psu, "form" | "lengthMm">): V3 {
   return psu.form === "CRPS" ? [psu.lengthMm, 40, 73.5] : psu.form === "ATX" ? [psu.lengthMm, 86, 150] : [psu.lengthMm, 63.5, 125];
 }
 
+const PSU_LOOK: Record<string, Pick<PsuSpec, "grille" | "art">> = {
+  Corsair: { grille: "holes", art: "block" }, Seasonic: { grille: "holes", art: "line" }, NZXT: { grille: "holes", art: "block" }, "Lian Li": { grille: "holes", art: "line" },
+  MSI: { grille: "slats", art: "stripes" }, ASUS: { grille: "slats", art: "stripes" }, "Cooler Master": { grille: "holes", art: "stripes" },
+  Thermaltake: { grille: "rings", art: "block" }, FSP: { grille: "rings", art: "stripes" },
+};
+
 export function psuSpec(psu: Psu): PsuSpec {
   return {
-    kind: "psu", size: psuSize(psu), watts: psu.watts, label: `${psu.brand} ${psu.name}`.replace(/\s*\d{3,4} ?W?\b.*$/, "").toUpperCase(),
+    kind: "psu", size: psuSize(psu), watts: psu.watts, label: `${psu.brand} ${psu.name}`.replace(/[\s-]*\d{3,4} ?W?\b.*$/, "").toUpperCase(),
     grade: `80 PLUS ${psu.efficiency}${psu.atx3 ? " · ATX 3" : ""}`, modular: psu.modular !== "non",
-    color: WHITE.test(psu.name) ? C.white : "#1a1e21", accent: GRADE[psu.efficiency], crps: psu.form === "CRPS", atx3: psu.atx3,
+    color: WHITE.test(psu.name) ? C.white : "#1a1e21", accent: GRADE[psu.efficiency], crps: psu.form === "CRPS", atx3: psu.atx3, ...(PSU_LOOK[psu.brand] ?? { grille: "rings", art: "line" }),
   };
 }
 
-const DRIVE_ACCENT: Record<string, string> = { Samsung: "#2f6fe0", WD: "#c8102e", Seagate: "#5aa845", Crucial: "#2f8fd8", Kingston: "#d0202e", Toshiba: "#d0202e", Corsair: "#e8c547", Intel: "#0b6bcb", Micron: "#2f8fd8" };
+/** Farbe der Baureihe, sonst die der Marke. */
+const DRIVE_ACCENT: [RegExp, string][] = [
+  [/WD.*\b(red)\b/i, "#b3202c"], [/WD.*\bblue\b/i, "#1f6fc4"], [/WD.*\bblack\b/i, "#1d2023"], [/WD.*\bgold\b/i, "#a8822e"], [/ultrastar/i, "#2f3b48"],
+  [/ironwolf/i, "#a3303a"], [/exos/i, "#2d6b57"], [/n300/i, "#b3202c"], [/toshiba mg/i, "#3a4a5c"],
+  [/samsung/i, "#2f6fe0"], [/seagate/i, "#4c8f3c"], [/crucial|micron/i, "#2f8fd8"], [/kingston|toshiba|^wd/i, "#c8102e"], [/corsair/i, "#c9a83a"], [/intel/i, "#0b6bcb"],
+];
+
+/** Aufkleber und Akzent der M.2-Baureihen. */
+const M2_LOOK: [RegExp, string, string][] = [
+  [/990 evo/i, "#131722", "#7a6cf0"], [/samsung/i, "#111315", "#d8402f"], [/wd.*blue/i, "#17467f", "#8fccff"], [/^wd/i, "#0f1011", "#e07b2c"],
+  [/p310/i, "#1a2b48", "#4fb0f2"], [/firecuda/i, "#1a1512", "#e2672b"], [/hynix/i, "#22170e", "#e8a13f"], [/solidigm/i, "#281c49", "#a98bff"], [/lexar/i, "#101c33", "#4b8df0"],
+];
 
 export function driveSpec(drive: Storage): DriveSpec {
-  const accent = DRIVE_ACCENT[drive.brand] ?? "#8d969c";
-  const label = { brand: drive.brand, label: drive.name, accent };
+  const full = `${drive.brand} ${drive.name}`;
+  const accent = DRIVE_ACCENT.find(([pattern]) => pattern.test(full))?.[1] ?? "#6d767c";
+  const [name, model] = drive.name.split(" · ");
+  const size = /\s*([\d.,]+ ?[TG]B)\b/;
+  const label = { brand: drive.brand, label: name.replace(size, "").trim(), capacity: (name.match(size)?.[1] ?? "").replace(".", ","), model, accent };
   if (drive.form === "3.5") return { kind: "hdd", size: [147, 26.1, 101.85], color: "#9aa1a5", ...label };
-  if (drive.form === "2.5") return { kind: "ssd", size: [100, drive.iface === "NVMe" ? 15 : 7, 69.85], color: "#1d2124", ...label };
+  if (drive.form === "2.5") {
+    const u2 = drive.iface === "NVMe";
+    const shell = u2 ? "#aab1b6" : /mx500|sa510|a400/i.test(drive.name) ? "#8d969d" : undefined;
+    return { kind: "ssd", size: [100, u2 ? 15 : 7, 69.85], color: /wd.*blue/i.test(full) ? "#17467f" : "#1d2124", shell, ...label };
+  }
+  const look = M2_LOOK.find(([pattern]) => pattern.test(full));
   const heatsink = /kühlkörper|heatsink|\bhs\b/i.test(drive.name);
-  return { kind: "m2", size: [80, heatsink ? 8.2 : 2.4, 22], color: heatsink ? "#23282c" : "#15181a", heatsink, ...label };
+  return { kind: "m2", size: [80, heatsink ? 8.2 : 2.4, 22], heatsink, ...label, color: heatsink ? "#23282c" : (look?.[1] ?? "#15181a"), accent: look?.[2] ?? accent };
 }
 
 export function fanSpec(fan: Fan): FanSpec {
@@ -154,11 +190,19 @@ export function fanSpec(fan: Fan): FanSpec {
     frame: noctua ? "#c9b08a" : white ? C.white : /redux/i.test(fan.name) ? "#8b949a" : "#191d20",
     blade: noctua ? "#6f4a38" : white ? "#f1f3f3" : fan.brand === "Arctic" ? "#e9ebea" : "#2a3035",
     pads: noctua ? "#6f4a38" : undefined,
+    // Blattzahl und Außenring nach Baureihe, sonst nach Größe.
+    blades: fan.brand === "Arctic" ? 5 : fan.brand === "Noctua" ? 9 : /silent wings|t30|m25|momentum|rs1/i.test(fan.name) ? 7 : undefined,
+    ring: /max|rs1|f120|f140/i.test(fan.name),
+    glow: /uni sl|qx|ql|light wings/i.test(fan.name) ? "frame" : "ring",
   };
 }
 
 export function cardSpec(card: Expansion): CardSpec {
-  return { kind: "card", type: card.kind, lanes: card.pcie, label: card.name, size: [card.kind === "hba" ? 156 : card.kind === "nic" ? 140 : 121, 18.4, card.kind === "capture" ? 69 : 69] };
+  const { name } = card;
+  const eight = /9[56]\d\d/.test(name);
+  const ports: CardSpec["ports"] = card.kind === "capture" ? { type: "hdmi", count: 2 } : card.kind === "hba" ? { type: "sfp", count: 0 }
+    : /DA2|connectx/i.test(name) ? { type: "sfp", count: 2 } : { type: "rj45", count: Number(/-T(\d)/.exec(name)?.[1] ?? 1) };
+  return { kind: "card", type: card.kind, ports, sas: (/16i/.test(name) ? 16 : 8) / (eight ? 8 : 4), lanes: card.pcie, label: card.name, size: [card.kind === "hba" ? 156 : card.kind === "nic" ? 140 : 121, 18.4, card.kind === "capture" ? 69 : 69] };
 }
 
 /** Außenmaß als Tiefe, Höhe, Breite. Ohne Herstellerangabe aus Volumen und Freigängen geschätzt. */

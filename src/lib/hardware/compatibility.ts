@@ -2,8 +2,8 @@ import { radiatorDepth, radiatorSide, radiatorSides, SIDE_LABEL } from "./cases"
 import { PARTS_BY, getPart } from "./catalog";
 import { chipset, cpuYear } from "./chips";
 import { totalPrice } from "./estimate";
-import { boardEps, boardUsbC, caseUsbC, gpuPlugs, partBasis, pcieSpeed, psuLeads, slotCovers } from "./facts";
-import { install, isMulti, MAX_MULTI } from "./mutate";
+import { boardEps, boardUsbC, caseUsbC, diskLine, gpuPlugs, hbaPlug, partBasis, pcieSpeed, psuLeads, slotCovers } from "./facts";
+import { ALL, install, isMulti, MAX_MULTI } from "./mutate";
 import { measuredModel } from "./part-visuals";
 import { powerDraw, psuExcursion } from "./power";
 import { isHeadlessProfile } from "./profiles";
@@ -58,6 +58,9 @@ export function radiatorFans(mm: number): { size: 120 | 140; count: number } | u
 /** Dauerlast, die die Spannungswandler einer Boardklasse ohne starken Luftstrom tragen. Faustwerte, keine Herstellerzusage. */
 const VRM_WATTS: Record<Motherboard["vrm"], number> = { entry: 120, mid: 180, high: 260, extreme: 400 };
 
+/** Speicherkanäle, wo es nicht die üblichen zwei sind. */
+const CHANNELS: Partial<Record<Motherboard["socket"], number>> = { SP3: 8, SP5: 12, LGA4677: 8, SOLDERED: 1 };
+
 /** Grafikkartenlänge, die nach Abzug eines Radiators in der Front bleibt. */
 function gpuRoom(box: CasePart, cooler?: Cooler, side?: string): { mm: number; known: boolean } {
   if (cooler?.kind !== "aio" || side !== "front") return { mm: box.maxGpuMm, known: true };
@@ -70,7 +73,7 @@ export function auditBuild(build: Build): Check[] {
   const resolved = resolve(build);
   const checks: Check[] = [];
   const chip = activeCpu(resolved);
-  const { cpu, board, memory, gpu, cooler, box, psu, storage, expansion } = resolved;
+  const { cpu, board, memory, kits, gpu, cooler, box, psu, storage, expansion } = resolved;
 
   const ids = (parts: (Part | undefined)[]) => [...new Set(parts.filter((part): part is Part => !!part).map((part) => part.id))];
   /** Ein Vergleich. Die erste zutreffende Abweichung zählt, sonst gilt er als bestanden. */
@@ -84,6 +87,8 @@ export function auditBuild(build: Build): Check[] {
       detail: note ?? "",
       basis: partBasis(...parts),
       ...rest,
+      // Gar kein Anschluss heißt voll belegt, nicht unendlich.
+      ...(rest.fill === Infinity && { fill: 1 }),
       ...problem,
       partIds: ids(parts),
     });
@@ -154,34 +159,46 @@ export function auditBuild(build: Build): Check[] {
   }
 
   /* Speicher */
+  const unique = <T,>(list: T[]) => [...new Set(list)];
+  const named = (list: Part[]) => { const names = unique(list.map((part) => part.name)); return `${names.join(" und ")} ${names.length > 1 ? "sind" : "ist"}`; };
   if (memory && board) {
     const slots: SlotKey[] = ["memory", "motherboard"];
-    const parts = [memory, board];
-    const sameType = memory.type === board.memoryType;
+    const parts = [...kits, board];
+    const channels = Math.min(CHANNELS[board.socket] ?? 2, board.memorySlots);
+    const wrongType = kits.filter((kit) => kit.type !== board.memoryType);
+    const wrongDimm = kits.filter((kit) => kit.dimm !== board.dimm);
+    const stick = Math.max(...kits.map((kit) => kit.sizeGb / kit.sticks));
+    const stickMax = board.maxMemoryGb / board.memorySlots;
     compare(
-      { group: "speicher", label: "Speichertyp", need: board.memoryType, have: memory.type, slots, parts },
-      !sameType && { id: "ram-type", severity: "block", title: "Falscher RAM-Typ", detail: `${memory.name} ist ${memory.type}, ${board.name} nimmt ${board.memoryType}.` },
+      { group: "speicher", label: "Speichertyp", need: board.memoryType, have: unique(kits.map((kit) => kit.type)).join(" und "), slots, parts },
+      wrongType.length > 0 && { id: "ram-type", severity: "block", title: "Falscher RAM-Typ", detail: `${named(wrongType)} ${wrongType[0].type}, ${board.name} nimmt ${board.memoryType}.` },
     );
     compare(
-      { group: "speicher", label: "Modulbauform", need: board.dimm, have: memory.dimm, slots, parts },
-      memory.dimm !== board.dimm && { id: "ram-dimm", severity: "block", title: "Falsche Modulbauform", detail: `${memory.dimm} passt nicht in ${board.dimm}-Slots.` },
+      { group: "speicher", label: "Modulbauform", need: board.dimm, have: unique(kits.map((kit) => kit.dimm)).join(" und "), slots, parts },
+      wrongDimm.length > 0 && { id: "ram-dimm", severity: "block", title: "Falsche Modulbauform", detail: `${wrongDimm[0].dimm} passt nicht in ${board.dimm}-Slots.` },
     );
     compare(
-      { group: "speicher", label: "Speicherplätze", fill: memory.sticks / board.memorySlots, need: `${memory.sticks} Modul${memory.sticks === 1 ? "" : "e"}`, have: `${board.memorySlots} Platz${board.memorySlots === 1 ? "" : "e"}`.replace("Platze", "Plätze"), slots, parts },
-      memory.sticks > board.memorySlots && { id: "ram-slots", severity: "block", title: "Zu viele Riegel", detail: `${memory.sticks} Module, das Board hat ${board.memorySlots} Slot${board.memorySlots === 1 ? "" : "s"}.` },
+      {
+        group: "speicher", label: "Speicherplätze", fill: memory.sticks / board.memorySlots, need: `${memory.sticks} Modul${memory.sticks === 1 ? "" : "e"}`, have: board.memorySlots === 1 ? "1 Platz" : `${board.memorySlots} Plätze`, slots, parts,
+        note: memory.sticks === 2 && board.memorySlots === 4 ? "Die beiden Riegel gehören in den zweiten und vierten Platz neben dem Prozessor." : undefined,
+      },
+      memory.sticks > board.memorySlots && { id: "ram-slots", severity: "block", title: "Zu viele Riegel", detail: `${kits.length > 1 ? `${kits.length} Kits bringen ${memory.sticks}` : memory.sticks} Module mit, das Board hat ${board.memorySlots} Slot${board.memorySlots === 1 ? "" : "s"}.` },
       board.memorySlots >= 2 && memory.sticks === 1 && board.dimm === "UDIMM" && { id: "ram-channel", severity: "warn", title: "Nur ein Modul", detail: "Ein Riegel lässt den zweiten Kanal leer. Ein 2er-Kit ist spürbar schneller." },
+      channels === 2 && memory.sticks === 3 && { id: "ram-uneven", severity: "warn", title: "Drei Riegel auf zwei Kanälen", detail: "Ein Kanal trägt doppelt so viele Riegel wie der andere. Das kostet Takt und Tempo, nimm zwei oder vier." },
+      memory.sticks < channels && { id: "ram-channels", severity: "info", title: "Nicht alle Speicherkanäle belegt", detail: `${memory.sticks} von ${channels} Kanälen tragen ein Modul. Jeder weitere belegte Kanal bringt Bandbreite.` },
     );
     compare(
       { group: "speicher", label: "Kapazität", fill: memory.sizeGb / board.maxMemoryGb, need: `${memory.sizeGb} GB`, have: `max. ${board.maxMemoryGb} GB`, slots, parts },
       memory.sizeGb > board.maxMemoryGb && { id: "ram-cap", severity: "block", title: "Mehr RAM als das Board trägt", detail: `${memory.sizeGb} GB bei einem Limit von ${board.maxMemoryGb} GB.` },
+      stick > stickMax && { id: "ram-stick", severity: "warn", title: "Einzelnes Modul größer als angegeben", detail: `${board.name} ist mit ${stickMax} GB je Platz angegeben, hier stecken ${stick}-GB-Module. Oft laufen sie erst mit neuem BIOS, die Speicherliste des Herstellers gibt Sicherheit.` },
     );
     compare(
-      { group: "speicher", label: "ECC am Board", need: memory.ecc ? "ECC" : "ohne ECC", have: { none: "nur ohne ECC", optional: "beides", required: "nur ECC" }[board.ecc], slots, parts },
-      memory.ecc && board.ecc === "none" && { id: "ram-ecc-board", severity: "block", title: "Board nimmt kein ECC", detail: `${board.name} ist für ungepufferten Nicht-ECC-Speicher ausgelegt.` },
+      { group: "speicher", label: "ECC am Board", need: unique(kits.map((kit) => (kit.ecc ? "ECC" : "ohne ECC"))).join(" und "), have: { none: "nur ohne ECC", optional: "beides", required: "nur ECC" }[board.ecc], slots, parts },
+      kits.some((kit) => kit.ecc) && board.ecc === "none" && { id: "ram-ecc-board", severity: "block", title: "Board nimmt kein ECC", detail: `${board.name} ist für ungepufferten Nicht-ECC-Speicher ausgelegt.` },
       !memory.ecc && board.ecc === "required" && { id: "ram-ecc-required", severity: "block", title: "ECC ist Pflicht", detail: `${board.name} startet nur mit ECC-Speicher.` },
       build.profile === "nas" && board.ecc === "optional" && !memory.ecc && { id: "nas-ecc", severity: "warn", title: "NAS ohne ECC", detail: `${board.name} kann ECC. Für ein System, das immer an ist, ist das die sinnvollere Wahl.` },
     );
-    if (sameType) {
+    if (!wrongType.length) {
       const native = chip?.ramNative?.[memory.type];
       const full = memory.sticks >= 4;
       const promised = native && (full ? (native[1] ?? native[0]) : native[0]);
@@ -190,7 +207,7 @@ export function auditBuild(build: Build): Check[] {
         memory.speed > board.maxMemoryMHz && { id: "ram-speed", severity: memory.ecc ? "info" : "warn", title: "RAM taktet herunter", detail: `${memory.speed} MT/s, das Board nennt ${board.maxMemoryMHz} MT/s. Es läuft, aber nicht mit dem Kit-Takt.` },
         full && memory.dimm === "UDIMM" && memory.type === "DDR5" && memory.speed >= 5600 && {
           id: "ram-quad", severity: "warn", title: "Vier Riegel halten den Takt selten",
-          detail: `${memory.speed} MT/s auf vier Modulen.${native?.[1] ? ` ${chip?.name} ist mit vier Riegeln nur bis ${native[1]} MT/s zugesagt.` : ""} Zwei Riegel sind die stabile Wahl.`,
+          detail: `${memory.speed} MT/s auf vier Modulen.${native?.[1] ? ` ${chip?.name} ist mit vier Riegeln nur bis ${native[1]} MT/s zugesagt.` : ""} Zwei größere Riegel sind die stabile Wahl.`,
         },
         !!promised && memory.speed > promised && {
           id: "ram-xmp", severity: "info", title: chipset(board).ramOc ? "Takt braucht EXPO oder XMP" : "Speicher läuft mit CPU-Takt",
@@ -201,9 +218,23 @@ export function auditBuild(build: Build): Check[] {
       );
     }
   }
-  if (memory?.ecc && chip) {
+  if (memory && kits.length > 1) {
+    const rates = unique(kits.map((kit) => `${kit.speed} MT/s CL${kit.cas}`));
+    const sizes = unique(kits.map((kit) => kit.sizeGb / kit.sticks));
+    const same = unique(kits).length === 1;
     compare(
-      { group: "speicher", label: "ECC in der CPU", need: "ECC", have: chip.ecc ? "ECC" : "kein ECC", slots: ["memory", "cpu", "motherboard"], parts: [memory, cpu ?? board] },
+      { group: "speicher", label: "Kits untereinander", need: "gleiche Riegel", have: same ? `${kits.length}× dasselbe Kit` : `${rates.join(" und ")}, ${sizes.join(" und ")} GB je Riegel`, slots: ["memory"], parts: kits },
+      unique(kits.map((kit) => `${kit.type} ${kit.dimm}`)).length > 1 && { id: "ram-mix-type", severity: "block", title: "Kits passen nicht zueinander", detail: `${unique(kits.map((kit) => `${kit.type} ${kit.dimm}`)).join(" und ")} lassen sich nicht in einem Rechner mischen.` },
+      !memory.ecc && kits.some((kit) => kit.ecc) && { id: "ram-mix-ecc", severity: "warn", title: "ECC nur zum Teil", detail: "Fehlerkorrektur arbeitet nur, wenn jedes Modul sie mitbringt. Manche Boards starten mit gemischten Modulen gar nicht." },
+      rates.length > 1 && { id: "ram-mix-speed", severity: "warn", title: "Kits mit verschiedenem Takt", detail: `Alle Riegel laufen höchstens mit ${memory.speed} MT/s und CL${memory.cas}. Verschiedene Kits sind nicht zusammen getestet, das schnelle Profil startet oft nicht.` },
+      sizes.length > 1 && { id: "ram-mix-size", severity: "warn", title: "Verschieden große Riegel", detail: "Nur der gleich große Teil beider Kanäle arbeitet doppelt so schnell, der Rest einfach. Gleiche Riegel sind die sichere Wahl." },
+      !same && { id: "ram-mix-kit", severity: "warn", title: "Verschiedene Kits gemischt", detail: "Hersteller sagen Takt und Stabilität nur für die Riegel einer Packung zu. Es kann laufen, ist aber Glückssache." },
+      memory.dimm !== "RDIMM" && { id: "ram-mix-pack", severity: "info", title: "Zwei Packungen statt einer", detail: `Zugesagt sind Takt und Stabilität nur für die Riegel einer Packung. Ein Kit mit ${memory.sticks} Modulen umgeht das.` },
+    );
+  }
+  if (kits.some((kit) => kit.ecc) && chip) {
+    compare(
+      { group: "speicher", label: "ECC in der CPU", need: "ECC", have: chip.ecc ? "ECC" : "kein ECC", slots: ["memory", "cpu", "motherboard"], parts: [...kits, cpu ?? board] },
       !chip.ecc && { id: "ram-ecc-cpu", severity: "block", title: "CPU unterstützt kein ECC", detail: `${chip.name} kann mit diesem ECC-Kit nicht betrieben werden.` },
     );
   }
@@ -302,7 +333,7 @@ export function auditBuild(build: Build): Check[] {
   }
   if (cooler?.kind === "air" && memory && cooler.ramClearanceMm) {
     compare(
-      { group: "kuehlung", label: "Platz über dem RAM", fill: memory.heightMm / cooler.ramClearanceMm, need: `${memory.heightMm} mm`, have: `${cooler.ramClearanceMm} mm`, slots: ["cooler", "memory"], parts: [cooler, memory] },
+      { group: "kuehlung", label: "Platz über dem RAM", fill: memory.heightMm / cooler.ramClearanceMm, need: `${memory.heightMm} mm`, have: `${cooler.ramClearanceMm} mm`, slots: ["cooler", "memory"], parts: [cooler, ...kits] },
       memory.heightMm > cooler.ramClearanceMm && { id: "ram-clearance", severity: "block", title: "RAM stößt an den Kühler", detail: `Module ${memory.heightMm} mm, Freigang unter ${cooler.name} nur ${cooler.ramClearanceMm} mm.` },
     );
   }
@@ -452,18 +483,30 @@ export function auditBuild(build: Build): Check[] {
   }
 
   /* Laufwerke */
+  const disks = storage.filter((drive) => drive.kind === "HDD");
+  const mounted = storage.filter((drive) => drive.form !== "M.2");
   if (board && storage.length) {
     const sataDrives = storage.filter((drive) => drive.iface === "SATA");
     const sasDrives = storage.filter((drive) => drive.iface === "SAS");
-    if (nvme.length) {
+    const u2 = nvme.filter((drive) => drive.form !== "M.2");
+    const modules = nvme.filter((drive) => drive.form === "M.2");
+    if (modules.length) {
       compare(
-        { group: "laufwerke", label: "M.2-Plätze", fill: nvme.length / board.m2, need: `${nvme.length}`, have: `${board.m2}`, slots: ["storage", "motherboard"], parts: [board, ...nvme] },
-        nvme.length > board.m2 && { id: "m2", severity: "block", title: "Zu viele NVMe", detail: `${nvme.length} Module, ${board.name} hat ${board.m2} M.2.` },
+        { group: "laufwerke", label: "M.2-Plätze", fill: modules.length / board.m2, need: `${modules.length}`, have: `${board.m2}`, slots: ["storage", "motherboard"], parts: [board, ...modules] },
+        modules.length > board.m2 && { id: "m2", severity: "block", title: "Zu viele NVMe", detail: `${modules.length} Module, ${board.name} hat ${board.m2} M.2.` },
       );
-      const fast = nvme.find((drive) => (drive.seqRead ?? 0) > 7600);
+      const fast = modules.find((drive) => (drive.seqRead ?? 0) > 7600);
       if (fast && board.socket !== "AM5" && board.socket !== "LGA1851") {
         note("laufwerke", { id: "m2-gen", severity: "info", title: "SSD schneller als der Steckplatz", detail: `${fast.name} ist für PCIe 5.0 gebaut. Mit ${board.chipset} läuft sie im M.2-Platz meist mit PCIe 4.0 oder weniger.` }, ["storage", "motherboard"], [fast, board]);
       }
+    }
+    if (u2.length) {
+      const free = Math.max(0, board.m2 - modules.length);
+      compare(
+        { group: "laufwerke", label: "U.2-Anschlüsse", fill: u2.length / free, need: `${u2.length}× U.2`, have: board.ipmi ? "SlimSAS oder M.2 mit Adapter" : `${free} freie M.2 mit Adapter`, slots: ["storage", "motherboard"], parts: [board, ...u2], basis: "norm" },
+        u2.length > free && !board.ipmi && { id: "u2", severity: "block", title: "Kein Anschluss für U.2", detail: `${u2[0].name} ist ein 2,5-Zoll-Laufwerk mit U.2 und braucht vier PCIe-Lanes. ${board.name} hat dafür keinen freien M.2-Platz mehr.` },
+        { id: "u2-cable", severity: "warn", title: "U.2 braucht ein eigenes Kabel", detail: `${u2[0].name} passt nicht in einen M.2-Platz und nicht an SATA. Nötig ist ein Kabel oder Adapter von M.2 oder SlimSAS auf U.2.` },
+      );
     }
     const extraSata = pcieOk ? expansion.reduce((sum, card) => sum + card.extraSata, 0) : 0;
     const sasPorts = pcieOk ? expansion.reduce((sum, card) => sum + (card.kind === "hba" && /SAS/i.test(card.ports) ? card.extraSata : 0), 0) : 0;
@@ -480,28 +523,71 @@ export function auditBuild(build: Build): Check[] {
     if (sataDrives.length) {
       compare(
         { group: "laufwerke", label: "SATA-Anschlüsse", fill: sataDrives.length / sataPorts, need: `${sataDrives.length}`, have: `${sataPorts}${viaHba}`, slots: ["storage", "expansion", "motherboard"], parts: [board, ...sataDrives] },
-        sataDrives.length > sataPorts && { id: "sata", severity: "block", title: "Zu wenig SATA", detail: `${sataDrives.length} Laufwerke, ${sataPorts} Ports${viaHba}.` },
+        sataDrives.length > sataPorts && { id: "sata", severity: "block", title: "Zu wenig SATA", detail: `${sataDrives.length} Laufwerke, ${sataPorts} Ports${viaHba}. Eine HBA-Karte bringt acht oder mehr dazu.` },
+        // Viele Boards schalten mit dem zweiten M.2 zwei SATA-Ports ab. Welche, steht nur im Handbuch.
+        modules.length >= 2 && !board.ipmi && sataDrives.length > sataPorts - 2 && { id: "m2-sata", severity: "info", title: "M.2 kann SATA-Anschlüsse abschalten", detail: `${sataDrives.length} von ${sataPorts} SATA-Anschlüssen sind belegt, dazu ${modules.length} M.2. Auf manchen Boards legt ein zweites M.2-Modul zwei SATA-Anschlüsse still, das Handbuch nennt sie.` },
       );
     }
-    if (gpu && (board.form === "ITX" || board.form === "mATX") && nvme.length) {
-      note("laufwerke", { id: "m2-heat", severity: "info", title: "NVMe liegt unter der Grafikkarte", detail: "Auf kleinen Boards sitzt mindestens ein M.2 im Abluftstrom der Grafikkarte. Ohne Kühlkörper drosselt das Modul." }, ["storage", "gpu"], [board, gpu, ...nvme]);
+    if (mounted.length && box?.style !== "rack") {
+      const direct = Math.min(sataDrives.length, board.sata);
+      const viaCard = sataDrives.length - direct + sasDrives.length;
+      const hba = expansion.find((card) => card.kind === "hba");
+      const plug = hba && hbaPlug(hba);
+      const cables = [
+        direct > 0 && `${direct}× SATA-Datenkabel`,
+        viaCard > 0 && plug && `${Math.ceil(viaCard / plug.drives)}× Verteilerkabel ${plug.plug} auf ${plug.drives} Laufwerke`,
+      ].filter((item): item is string => !!item);
+      // Boards legen üblicherweise zwei SATA-Kabel bei.
+      if (cables.length && (direct > 2 || viaCard > 0)) {
+        note("laufwerke", { id: "drive-cables", severity: "info", title: "Datenkabel mitbestellen", detail: `Gebraucht werden ${cables.join(" und ")}. Mainboards legen meist nur zwei SATA-Kabel bei.` }, ["storage"], mounted);
+      }
+    }
+    if (gpu && (board.form === "ITX" || board.form === "mATX") && modules.length) {
+      note("laufwerke", { id: "m2-heat", severity: "info", title: "NVMe liegt unter der Grafikkarte", detail: "Auf kleinen Boards sitzt mindestens ein M.2 im Abluftstrom der Grafikkarte. Ohne Kühlkörper drosselt das Modul." }, ["storage", "gpu"], [board, gpu, ...modules]);
+    }
+  }
+  if (disks.length) {
+    const always = build.profile === "nas" || build.profile === "homeserver" || build.profile === "server";
+    const desktop = disks.filter((drive) => diskLine(drive).desktop);
+    const small = disks.find((drive) => disks.length > (diskLine(drive).bays ?? Infinity));
+    const smr = desktop.find((drive) => diskLine(drive).smr);
+    compare(
+      { group: "laufwerke", label: "Einsatz der Festplatten", need: `${always ? "Dauerbetrieb, " : ""}${disks.length} Platte${disks.length === 1 ? "" : "n"}`, have: unique(disks.map((drive) => diskLine(drive).label)).join(" und "), slots: ["storage"], parts: disks, basis: "norm" },
+      always && desktop.length > 0 && {
+        id: "disk-class", severity: "warn", title: "Desktop-Festplatte im Dauerbetrieb",
+        detail: `${named(desktop)} nicht für 24 Stunden am Tag gebaut.${smr ? ` Dazu schreibt sie ${diskLine(smr).smr === "immer" ? "" : "je nach Modell "}mit überlappenden Spuren (SMR) und wird beim Wiederherstellen eines Verbunds sehr langsam.` : ""} NAS-Platten wie IronWolf oder Red Plus sind dafür gemacht.`,
+      },
+      !!small && { id: "disk-bays", severity: "warn", title: "Festplatte für kleinere NAS gebaut", detail: `${small.name} ist bis ${diskLine(small).bays} Schächte freigegeben, hier laufen ${disks.length} Platten nebeneinander. Die Pro-Reihe verträgt die Vibrationen.` },
+      !always && disks.length >= 3 && !!smr && { id: "disk-smr", severity: "info", title: "Langsam im Verbund", detail: `${smr.name} schreibt ${diskLine(smr).smr === "immer" ? "" : "je nach Modell "}mit überlappenden Spuren (SMR). Als Datenablage gut, für RAID oder ZFS ungeeignet.` },
+    );
+    const least = Math.min(...disks.map((drive) => drive.capacityGb));
+    const lost = disks.reduce((sum, drive) => sum + drive.capacityGb - least, 0);
+    if (always && disks.length >= 2 && lost > 0) {
+      note("laufwerke", { id: "disk-mixed", severity: "info", title: "Verschieden große Festplatten", detail: `In einem gemeinsamen Verbund zählt jede nur ${(least / 1000).toLocaleString("de")} TB, ${(lost / 1000).toLocaleString("de")} TB blieben ungenutzt. Gleich große Paare nutzen alles.` }, ["storage"], disks);
+    }
+    if (disks.length === storage.length) {
+      note("laufwerke", { id: "no-ssd", severity: needsDisplay ? "warn" : "info", title: "System liegt auf einer Festplatte", detail: needsDisplay ? "Windows und Programme starten von einer Festplatte um ein Vielfaches langsamer. Eine kleine NVMe-SSD fürs System löst das." : "Eine eigene kleine SSD fürs System hält den Plattenverbund frei und lässt die Platten schlafen." }, ["storage"], disks);
     }
   }
 
   if (box) {
-    let bay25 = box.drive25;
-    let bay35 = box.drive35;
-    const mounted = storage.filter((drive) => drive.form !== "M.2");
-    const overflow = mounted.filter((drive) => {
-      if (drive.form === "2.5" && bay25 > 0) bay25 -= 1;
-      else if (bay35 > 0) bay35 -= 1;
-      else return true;
-      return false;
-    });
-    if (mounted.length) {
+    // Ein 2,5-Zoll-Laufwerk darf mit Einbaurahmen in einen großen Schacht, umgekehrt geht nichts.
+    const big = mounted.filter((drive) => drive.form === "3.5");
+    const slim = mounted.filter((drive) => drive.form === "2.5");
+    const guests = Math.max(0, slim.length - box.drive25);
+    const bays: SlotKey[] = ["storage", "case"];
+    if (big.length) {
       compare(
-        { group: "laufwerke", label: "Laufwerksschächte", fill: mounted.length / (box.drive35 + box.drive25), need: `${mounted.length}`, have: `${box.drive35}× 3,5 Zoll, ${box.drive25}× 2,5 Zoll`, slots: ["storage", "case"], parts: [box, ...(overflow.length ? overflow : mounted)] },
-        overflow.length > 0 && { id: "bays", severity: "block", title: "Zu wenig Laufwerksschächte", detail: `${overflow.map((drive) => drive.name).join(", ")} findet im ${box.name} keinen Platz.` },
+        { group: "laufwerke", label: "3,5-Zoll-Schächte", fill: big.length / box.drive35, need: `${big.length}`, have: `${box.drive35}`, slots: bays, parts: [box, ...big] },
+        big.length > box.drive35 && { id: "bays", severity: "block", title: "Zu wenig Platz für Festplatten", detail: `${big.length} Festplatten mit 3,5 Zoll, ${box.name} hat ${box.drive35 === 0 ? "keinen Schacht" : box.drive35 === 1 ? "einen Schacht" : `${box.drive35} Schächte`} dafür.` },
+        side === "front" && box.style !== "rack" && box.style !== "nas" && { id: "bay-radiator", severity: "info", title: "Radiator vorn und Festplattenkäfig", detail: "In vielen Gehäusen sitzt der Käfig direkt hinter den Frontlüftern und muss für einen Radiator weichen. Die Anleitung des Gehäuses zeigt, ob beides geht." },
+      );
+    }
+    if (slim.length) {
+      compare(
+        { group: "laufwerke", label: "2,5-Zoll-Plätze", fill: slim.length / box.drive25, need: `${slim.length}`, have: `${box.drive25}`, slots: bays, parts: [box, ...slim] },
+        big.length + guests > box.drive35 && guests > 0 && { id: "bays-25", severity: "block", title: "Zu wenig Platz für 2,5-Zoll-Laufwerke", detail: `${slim.length} Laufwerke, ${box.name} hat ${box.drive25} Plätze und keinen großen Schacht mehr frei.` },
+        guests > 0 && { id: "bay-frame", severity: "info", title: "Einbaurahmen nötig", detail: `${guests === 1 ? "Ein 2,5-Zoll-Laufwerk sitzt" : `${guests} 2,5-Zoll-Laufwerke sitzen`} im 3,5-Zoll-Schacht. Dafür braucht es Adapterrahmen.` },
       );
     }
 
@@ -526,7 +612,7 @@ export function auditBuild(build: Build): Check[] {
           group: "kuehlung", label: "Luftstrom", need: `${draw.game} W Abwärme im Spiel`, have: `${total} Lüfter${included ? `, ${included} liegen bei` : ""}`,
           slots: ["fans"], parts: [box, ...resolved.fans], basis: box.included ? partBasis(box) : "katalog",
         },
-        !total && { id: "no-fans", severity: "info", title: "Keine Gehäuselüfter", detail: box.included ? `${box.name} kommt ohne Lüfter. Plane mindestens zwei ein.` : "Ob diesem Gehäuse Lüfter beiliegen, steht nicht im Katalog. Prüfe den Lieferumfang." },
+        !total && { id: "no-fans", severity: "info", title: "Keine Gehäuselüfter", detail: `${box.included ? `${box.name} kommt ohne Lüfter. Plane mindestens zwei ein.` : "Ob diesem Gehäuse Lüfter beiliegen, steht nicht im Katalog. Prüfe den Lieferumfang."}${disks.length >= 3 ? " Dicht gestapelte Festplatten brauchen einen Luftstrom." : ""}` },
         draw.game >= 450 && total < 3 && { id: "airflow", severity: "info", title: "Wenig Lüfter für die Abwärme", detail: `${draw.game} W im Spiel bei ${total} Gehäuselüftern. Ein bis zwei Lüfter mehr senken Temperatur und Lautstärke.` },
       );
     }
@@ -545,7 +631,7 @@ export function auditBuild(build: Build): Check[] {
   if (build.profile === "htpc" && box && box.style !== "htpc" && box.style !== "sff" && box.volumeL > 25) {
     note("nutzung", { id: "profile-htpc", severity: "warn", title: "Gehäuse ist kein Wohnzimmerformat", detail: `${box.name} mit ${box.volumeL} Litern steht eher unterm Schreibtisch als im Regal.` }, ["case"], [box]);
   }
-  for (const slot of ["storage", "fans", "expansion"] as const) {
+  for (const slot of ["memory", "storage", "fans", "expansion"] as const) {
     if (build.parts[slot].length > MAX_MULTI[slot]) {
       note("nutzung", { id: `max-${slot}`, severity: "block", title: "Zu viele Teile in einem Slot", detail: `Höchstens ${MAX_MULTI[slot]}.` }, [slot], build.parts[slot].map((id) => getPart(id)));
     }
@@ -572,7 +658,7 @@ export function verdict(checks: Check[]): Verdict {
   return { severity: "ok", title: "Alles passt", detail: `${passed}.`, counts };
 }
 
-export type Fit = { severity: "ok" | "warn" | "block"; title?: string; detail?: string; open?: boolean };
+export type Fit = { severity: "ok" | "warn" | "block"; title?: string; detail?: string; open?: boolean; warnings?: number };
 
 const NEEDS: Partial<Record<SlotKey, [slot: "motherboard" | "case", text: string]>> = {
   memory: ["motherboard", "Board fehlt, Typ und Riegelzahl sind noch offen."],
@@ -593,15 +679,15 @@ function stillOpen(build: Build, slot: SlotKey): string | undefined {
   return need && !parts[need[0]] ? need[1] : undefined;
 }
 
-export function previewFit(build: Build, slot: SlotKey, id: string): Fit {
-  if (isMulti(slot) && build.parts[slot].length >= MAX_MULTI[slot]) {
+export function previewFit(build: Build, slot: SlotKey, id: string, from?: string): Fit {
+  if (!from && isMulti(slot) && build.parts[slot].length >= MAX_MULTI[slot]) {
     return { severity: "block", title: "Slot voll", detail: `Höchstens ${MAX_MULTI[slot]}.` };
   }
-  const findings = checkBuild(install(build, slot, id)).filter((finding) => finding.partIds.includes(id) || finding.slots.includes(slot));
+  const findings = checkBuild(install(build, slot, id, from)).filter((finding) => finding.partIds.includes(id) || finding.slots.includes(slot));
   const block = findings.find((finding) => finding.severity === "block");
   if (block) return { severity: "block", title: block.title, detail: block.detail };
-  const warn = findings.find((finding) => finding.severity === "warn");
-  if (warn) return { severity: "warn", title: warn.title, detail: warn.detail };
+  const warnings = findings.filter((finding) => finding.severity === "warn");
+  if (warnings.length) return { severity: "warn", title: warnings[0].title, detail: warnings[0].detail, warnings: warnings.length };
   const gap = stillOpen(build, slot);
   if (gap) return { severity: "ok", open: true, title: "Noch offen", detail: gap };
   const part = getPart(id);
@@ -613,13 +699,13 @@ export function previewFit(build: Build, slot: SlotKey, id: string): Fit {
   return { severity: "ok" };
 }
 
-/** Was sich ändert, wenn dieses Teil eingebaut wird. */
-export function swapDiff(build: Build, slot: SlotKey, id: string) {
-  const next = install(build, slot, id);
+/** Was sich ändert, wenn dieses Teil eingebaut wird. `from` wie bei `install`. */
+export function swapDiff(build: Build, slot: SlotKey, id: string, from?: string) {
+  const next = install(build, slot, id, from);
   const serious = (list: Finding[]) => list.filter((finding) => finding.severity === "block" || finding.severity === "warn");
   const before = serious(checkBuild(build));
   const after = serious(checkBuild(next));
-  const old = isMulti(slot) ? undefined : getPart(build.parts[slot]);
+  const old = getPart(isMulti(slot) ? (from === ALL ? build.parts[slot][0] : from) : build.parts[slot]);
   return {
     old,
     added: after.filter((finding) => !before.some((item) => item.id === finding.id)),
@@ -629,13 +715,14 @@ export function swapDiff(build: Build, slot: SlotKey, id: string) {
   };
 }
 
-export type Fix = { findingId: string; slot: SlotKey; part: Part; title: string; delta: number };
+export type Fix = { findingId: string; slot: SlotKey; part: Part; title: string; delta: number; from?: string };
 
 const isPro = (part: Part) => part.category === "gpu" && /\bAda\b|RTX Pro|RTX A\d|Quadro|Radeon Pro/i.test(part.name);
 
 /** Sucht je Konflikt und Steckplatz das Ersatzteil, das nichts Neues auslöst und preislich am nächsten liegt. */
 export function suggestFixes(build: Build): Fix[] {
   const before = checkBuild(build);
+  const { memory } = resolve(build);
   const blocks = before.filter((finding) => finding.severity === "block");
   const known = new Set(before.map((finding) => finding.id));
   const owned = (slot: SlotKey) => !isMulti(slot) && !!build.owned?.includes(build.parts[slot] ?? "");
@@ -643,21 +730,24 @@ export function suggestFixes(build: Build): Fix[] {
   for (const finding of blocks) {
     // Was schon im Regal liegt, wird zuletzt ersetzt.
     for (const slot of [...finding.slots].sort((a, b) => Number(owned(a)) - Number(owned(b)))) {
-      if (isMulti(slot)) continue;
-      const current = getPart(build.parts[slot]);
-      const distance = (part: Part) => (current ? Math.abs(part.price - current.price) : part.price);
+      // Bei Laufwerken und Lüftern zählt die Menge, ein anderes Modell löst nichts. Eine Karte kommt dazu, Speicherkits werden zusammen ersetzt.
+      if (slot === "storage" || slot === "fans") continue;
+      const from = slot === "memory" ? ALL : undefined;
+      const current = isMulti(slot) ? (from && memory) : getPart(build.parts[slot]);
+      const distance = (part: Part) =>
+        (current ? Math.abs(part.price - current.price) : part.price) + (part.category === "memory" && memory ? Math.abs(part.sizeGb - memory.sizeGb) * 100 : 0);
       let best: Part | undefined;
       let least = Infinity;
       for (const part of [...PARTS_BY[slot]].sort((a, b) => distance(a) - distance(b))) {
         if (part.id === current?.id || (current && isPro(part) !== isPro(current))) continue;
-        const next = checkBuild(install(build, slot, part.id)).filter((item) => item.severity === "block" || item.severity === "warn");
+        const next = checkBuild(install(build, slot, part.id, from)).filter((item) => item.severity === "block" || item.severity === "warn");
         if (next.some((item) => item.id === finding.id)) continue;
         const cost = next.reduce((sum, item) => sum + (known.has(item.id) ? 0 : item.severity === "block" ? 10 : 1), 0);
         if (cost < least) [best, least] = [part, cost];
         if (cost === 0) break;
       }
       if (best && least < 10 && !fixes.has(best.id)) {
-        fixes.set(best.id, { findingId: finding.id, slot, part: best, title: finding.title, delta: best.price - (current?.price ?? 0) });
+        fixes.set(best.id, { findingId: finding.id, slot, part: best, from, title: finding.title, delta: best.price - (current?.price ?? 0) });
       }
     }
   }

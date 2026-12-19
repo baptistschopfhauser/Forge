@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import * as Tabs from "@radix-ui/react-tabs";
 import { Check, CircleDashed, Info, OctagonX, TriangleAlert, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { Check as Finding } from "@/lib/hardware/types";
@@ -42,6 +43,19 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
         </button>
       ))}
     </div>
+  );
+}
+
+/** Reiterleiste, klebt beim Scrollen unter der Kopfzeile. Gehört in ein `Tabs.Root`. */
+export function TabList({ tabs, badge }: { tabs: readonly (readonly [id: string, label: string])[]; badge?: { id: string; count: number; severity: "warn" | "block" } }) {
+  return (
+    <Tabs.List aria-label="Bereiche" className="no-print scroll-x sticky top-16 z-30 -mx-3 flex gap-1 border-b border-line bg-canvas/95 px-3 backdrop-blur sm:mx-0 sm:px-0">
+      {tabs.map(([id, label]) => (
+        <Tabs.Trigger key={id} value={id} className="min-h-12 shrink-0 border-b-2 border-transparent px-2.5 text-sm text-muted hover:text-fg data-[state=active]:border-accent data-[state=active]:text-fg focus-visible:-outline-offset-2 sm:px-4">
+          {label}{badge?.id === id && <span className={cn("ml-1.5", STATUS[badge.severity].text)}>{badge.count}</span>}
+        </Tabs.Trigger>
+      ))}
+    </Tabs.List>
   );
 }
 

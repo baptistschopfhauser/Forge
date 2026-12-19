@@ -2,13 +2,15 @@ import { type BoardSpec, drawBoard } from "./board";
 import { type CaseSpec, drawCase } from "./case";
 import { Kit, M, type Model, type V3 } from "./kit";
 import {
-  type AirSpec, type CardSpec, type CpuSpec, drawAir, drawCard, drawCpu, drawDrive, drawFan, drawGpu, drawHose, drawLoom, drawPsu, drawPump, drawRadiator, drawRam,
+  type AirSpec, type CageSpec, type CardSpec, type CpuSpec, drawAir, drawCage, drawCard, drawCpu, drawDrive, drawFan, drawGpu, drawHose, drawLoom, drawPsu, drawPump, drawRadiator, drawRam,
   type DriveSpec, type FanSpec, type GpuSpec, type PsuSpec, type PumpSpec, type RadSpec, type RamSpec,
 } from "./parts";
+import { type CabinetSpec, drawCabinet, drawPatch, drawUnit, type UnitSpec } from "./rack";
 
 export type LoomSpec = { kind: "loom"; points: V3[]; wires: [number, number]; across: V3; over: V3; radius?: number };
 export type HoseSpec = { kind: "hose"; points: V3[] };
-export type Spec = BoardSpec | CaseSpec | AirSpec | CardSpec | CpuSpec | DriveSpec | FanSpec | GpuSpec | PsuSpec | PumpSpec | RadSpec | RamSpec | LoomSpec | HoseSpec;
+export type PatchSpec = { kind: "patch"; from: V3; to: V3; color: string };
+export type Spec = BoardSpec | CaseSpec | AirSpec | CageSpec | CardSpec | CpuSpec | DriveSpec | FanSpec | GpuSpec | PsuSpec | PumpSpec | RadSpec | RamSpec | LoomSpec | HoseSpec | CabinetSpec | UnitSpec | PatchSpec;
 
 function draw(kit: Kit, spec: Spec) {
   switch (spec.kind) {
@@ -23,6 +25,10 @@ function draw(kit: Kit, spec: Spec) {
     case "psu": return drawPsu(kit, spec);
     case "fan": return drawFan(kit, spec);
     case "card": return drawCard(kit, spec);
+    case "cage": return drawCage(kit, spec);
+    case "cabinet": return drawCabinet(kit, spec);
+    case "unit": return drawUnit(kit, spec);
+    case "patch": return drawPatch(kit, spec.from, spec.to, spec.color);
     case "hose": return drawHose(kit, spec.points);
     case "loom": return drawLoom(kit, spec.points, spec.wires, spec.across, spec.over, spec.radius);
     default: return drawDrive(kit, spec);

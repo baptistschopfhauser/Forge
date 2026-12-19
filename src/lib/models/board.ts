@@ -21,6 +21,8 @@ export type BoardSpec = {
   tier: "entry" | "mid" | "high" | "extreme";
   skin: Skin;
   accent: string;
+  /** Verlöteter Chip ohne eigenen Kühlkörper, weil ein gewählter Kühler daraufsitzt. */
+  bare?: boolean;
 };
 
 const BIG: SocketKind[] = ["SP3", "SP5", "LGA4677", "LGA2066"];
@@ -138,6 +140,15 @@ function socket(kit: Kit, spec: BoardSpec, x: number, y: number) {
   if (spec.socket === "SOLDERED") {
     kit.box(M.plastic("#1b4a37"), [26, 26, 1.2], [x, y, 0.6]);
     kit.box(M.metal("#9ba3a9", 0.25), [14, 10, 0.7], [x, y, 1.5], 0.2);
+    if (spec.bare) return;
+    // Über dem verlöteten Prozessor sitzt ein flacher Kühlkörper mit vier Federschrauben.
+    const alu = M.metal("#9aa2a8", 0.42);
+    kit.box(alu, [66, 66, 4], [x, y, 3.4], 0.8);
+    for (let index = 0; index < 15; index++) kit.box(alu, [1.6, 66, 20], [x - 31.5 + index * 4.5, y, 15]);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      kit.box(alu, [10, 10, 3], [x + sx * 36, y + sy * 26, 3.2], 1);
+      kit.cyl(M.metal(C.steel), 2.8, 7, [x + sx * 36, y + sy * 26, 6], "z", 14);
+    }
     return;
   }
   if (isBigSocket(spec.socket)) {

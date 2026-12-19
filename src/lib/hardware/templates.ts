@@ -30,7 +30,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "amd-r7-7800x3d",
       motherboard: "msi-b850-tomahawk",
-      memory: "ddr5-32-6000",
+      memory: ["ddr5-32-6000"],
       gpu: "rx-9070xt",
       storage: ["samsung-990evo-2"],
       cooler: "peerless",
@@ -48,7 +48,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "amd-r9-9950x3d",
       motherboard: "msi-b850-tomahawk",
-      memory: "ddr5-64-6400",
+      memory: ["ddr5-64-6400"],
       gpu: "nvidia-rtx-5090-fe",
       storage: ["samsung-990pro-2", "wd-sn850x-4"],
       cooler: "lf3-360",
@@ -66,7 +66,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "amd-r5-7600",
       motherboard: "gigabyte-b650i",
-      memory: "ddr5-32-6000-lp",
+      memory: ["ddr5-32-6000-lp"],
       gpu: "rx-9060xt",
       storage: ["samsung-990pro-1"],
       cooler: "axp90",
@@ -84,7 +84,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "amd-r5-7600",
       motherboard: "asrock-b650d4u",
-      memory: "ddr5-32-ecc",
+      memory: ["ddr5-32-ecc"],
       storage: ["samsung-990pro-1", "seagate-iron-16", "seagate-iron-16", "seagate-iron-8", "seagate-iron-8"],
       cooler: "ak400",
       case: "node804",
@@ -101,7 +101,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "amd-r7-7700",
       motherboard: "asrock-b650d4u",
-      memory: "ddr5-32-ecc",
+      memory: ["ddr5-32-ecc"],
       storage: ["samsung-990pro-1", "samsung-990pro-1"],
       cooler: "ak400",
       case: "node804",
@@ -118,7 +118,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "cpu-amd-epyc-9124",
       motherboard: "sm-h13ssl-nt",
-      memory: "mem-sk-hynix-4-32-gb-ddr5-5600-ecc-rdimm",
+      memory: ["mem-sk-hynix-4-32-gb-ddr5-5600-ecc-rdimm"],
       storage: ["samsung-990pro-1", "hdd-st20000nm002h", "hdd-st20000nm002h", "hdd-st20000nm002h", "hdd-st20000nm002h"],
       cooler: "air-dynatron-j10",
       case: "sm-cse-846",
@@ -135,7 +135,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "cpu-intel-xeon-w5-3435x",
       motherboard: "asus-pro-ws-w790e",
-      memory: "mem-sk-hynix-4-32-gb-ddr5-5600-ecc-rdimm",
+      memory: ["mem-sk-hynix-4-32-gb-ddr5-5600-ecc-rdimm"],
       gpu: "rtx-pro4000",
       storage: ["samsung-990pro-2", "wd-sn850x-4"],
       cooler: "air-noctua-dx-4677",
@@ -153,7 +153,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "amd-r5-5600",
       motherboard: "asrock-b550m-itx",
-      memory: "ddr4-32-lp",
+      memory: ["ddr4-32-lp"],
       gpu: "rtx-5060-lp",
       storage: ["wd-sn7100-1"],
       cooler: "axp90",
@@ -171,7 +171,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "intel-xeon-e2436",
       motherboard: "sm-x13sai",
-      memory: "ddr5-64-ecc",
+      memory: ["ddr5-64-ecc"],
       gpu: "rtx-pro4000",
       storage: ["samsung-990pro-2", "mx500-2", "seagate-iron-16"],
       cooler: "peerless",
@@ -190,7 +190,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       cpu: "amd-r5-5600",
       motherboard: "msi-b550-tomahawk",
-      memory: "ddr4-32-3600",
+      memory: ["ddr4-32-3600"],
       gpu: "rx-6600",
       storage: ["wd-sn7100-1"],
       cooler: "ak400",
@@ -208,7 +208,7 @@ export const TEMPLATES: Template[] = [
     parts: parts({
       motherboard: "cwwk-cw-nas-at-k-n305",
       cooler: "nh-l9i-115x",
-      memory: "kingston-kvr48s40bd8",
+      memory: ["kingston-kvr48s40bd8"],
       storage: ["wd-sn7100-1", "seagate-iron-8", "seagate-iron-8"],
       case: "jonsbo-n2",
       psu: "cm-v550-sfx-gold",
@@ -228,7 +228,7 @@ export function clashDemo(): Pick<Build, "name" | "profile" | "resolution" | "pa
       cooler: "nh-d15",
       gpu: "nvidia-rtx-5090-fe",
       psu: "sx700",
-      memory: "ddr5-32-6000-rgb",
+      memory: ["ddr5-32-6000-rgb"],
       fans: ["p14-2"],
     },
   };

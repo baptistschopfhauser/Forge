@@ -4,7 +4,9 @@ import type { Build, CasePart, Cooler, Cpu, Expansion, Fan, Gpu, Memory, Motherb
 export type Resolved = {
   cpu?: Cpu;
   board?: Motherboard;
+  /** Alle Kits zusammen, so wie das Board sie betreibt. */
   memory?: Memory;
+  kits: Memory[];
   gpu?: Gpu;
   cooler?: Cooler;
   box?: CasePart;
@@ -15,6 +17,20 @@ export type Resolved = {
   radiatorSide?: Side;
 };
 
+/** Mehrere Kits laufen wie eines: Der langsamste Riegel gibt den Takt vor, der höchste das Maß. */
+function poolMemory(kits: Memory[]): Memory | undefined {
+  if (kits.length < 2) return kits[0];
+  const sum = (read: (kit: Memory) => number) => kits.reduce((total, kit) => total + read(kit), 0);
+  const speed = Math.min(...kits.map((kit) => kit.speed));
+  return {
+    ...kits[0],
+    name: [...new Set(kits)].map((kit) => `${kits.filter((item) => item === kit).length}× ${kit.name}`).join(" und "),
+    price: sum((kit) => kit.price), watt: sum((kit) => kit.watt), sizeGb: sum((kit) => kit.sizeGb), sticks: sum((kit) => kit.sticks),
+    speed, cas: Math.max(...kits.filter((kit) => kit.speed === speed).map((kit) => kit.cas)),
+    heightMm: Math.max(...kits.map((kit) => kit.heightMm)), ecc: kits.every((kit) => kit.ecc), rgb: kits.some((kit) => kit.rgb),
+  };
+}
+
 export function resolve(build: Build): Resolved {
   const pick = <T extends Part>(id: string | undefined, category: T["category"]): T | undefined => {
     const part = getPart(id);
@@ -24,10 +40,12 @@ export function resolve(build: Build): Resolved {
   const many = <T extends Part>(ids: string[], category: T["category"]): T[] =>
     ids.map((id) => getPart(id)).filter((part): part is T => !!part && part.category === category);
 
+  const kits = many<Memory>(build.parts.memory, "memory");
   return {
     cpu: pick<Cpu>(build.parts.cpu, "cpu"),
     board: pick<Motherboard>(build.parts.motherboard, "motherboard"),
-    memory: pick<Memory>(build.parts.memory, "memory"),
+    memory: poolMemory(kits),
+    kits,
     gpu: pick<Gpu>(build.parts.gpu, "gpu"),
     cooler: pick<Cooler>(build.parts.cooler, "cooler"),
     box: pick<CasePart>(build.parts.case, "case"),

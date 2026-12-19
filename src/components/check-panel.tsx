@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { radiatorSide, radiatorSides, SIDE_LABEL } from "@/lib/hardware/cases";
 import { suggestFixes, type Fix } from "@/lib/hardware/compatibility";
 import { BASIS_LABEL } from "@/lib/hardware/facts";
+import { isMulti } from "@/lib/hardware/mutate";
 import { SLOT_LABEL } from "@/lib/hardware/profiles";
 import { resolve } from "@/lib/hardware/resolve";
 import { useForge } from "@/lib/hardware/store";
@@ -38,7 +39,7 @@ export function RadiatorControl({ build }: { build: Build }) {
 export function CheckPanel({ build, checks, onPick, onShow }: {
   build: Build;
   checks: Check[];
-  onPick: (slot: SlotKey) => void;
+  onPick: (slot: SlotKey, from?: string) => void;
   onShow: (slot: SlotKey) => void;
 }) {
   const blocked = checks.some((check) => check.severity === "block");
@@ -93,7 +94,7 @@ export function CheckPanel({ build, checks, onPick, onShow }: {
   );
 }
 
-function Comparison({ check }: { check: Check }) {
+export function Comparison({ check }: { check: Check }) {
   if (!check.need && !check.have) return null;
   return (
     <div className="space-y-2">
@@ -108,7 +109,7 @@ function Comparison({ check }: { check: Check }) {
 }
 
 function FindingCard({ build, check, fixes, onPick, onShow }: {
-  build: Build; check: Check; fixes: Fix[]; onPick: (slot: SlotKey) => void; onShow: (slot: SlotKey) => void;
+  build: Build; check: Check; fixes: Fix[]; onPick: (slot: SlotKey, from?: string) => void; onShow: (slot: SlotKey) => void;
 }) {
   const installPart = useForge((state) => state.installPart);
   const missing = check.id.startsWith("missing:");
@@ -129,14 +130,18 @@ function FindingCard({ build, check, fixes, onPick, onShow }: {
           {actionable && (
             <div className="flex flex-wrap gap-2">
               {check.slots.slice(0, 1).map((slot) => <button key={slot} type="button" className="btn" onClick={() => onShow(slot)}>Im Modell zeigen</button>)}
-              {check.slots.map((slot) => <button key={slot} type="button" className="btn" onClick={() => onPick(slot)}>{SLOT_LABEL[slot]} ändern</button>)}
+              {check.slots.map((slot) => {
+                // In Mehrfach-Steckplätzen öffnet sich der Tausch für das Teil, um das es geht, sonst kommt eins dazu.
+                const from = isMulti(slot) ? build.parts[slot].find((id) => check.partIds.includes(id)) : undefined;
+                return <button key={slot} type="button" className="btn" onClick={() => onPick(slot, from)}>{SLOT_LABEL[slot]} {isMulti(slot) && !from ? "ergänzen" : "ändern"}</button>;
+              })}
             </div>
           )}
           {fixes.map((fix) => (
             <div key={fix.part.id} className="space-y-3 rounded-md border border-line bg-canvas p-3">
-              <p className="text-sm"><span className="text-muted">Vorschlag:</span> {fix.part.brand} {fix.part.name}</p>
-              <SwapPreview build={build} slot={fix.slot} part={fix.part} />
-              <button type="button" className="btn btn-primary w-full" onClick={() => installPart(fix.slot, fix.part.id)}>Übernehmen</button>
+              <p className="text-sm"><span className="text-muted">Vorschlag:</span> {fix.part.brand} {fix.part.name}{fix.from && build.parts.memory.length > 1 ? " statt aller Kits" : ""}{fix.slot === "expansion" ? " dazu" : ""}</p>
+              <SwapPreview build={build} slot={fix.slot} part={fix.part} from={fix.from} />
+              <button type="button" className="btn btn-primary w-full" onClick={() => installPart(fix.slot, fix.part.id, fix.from)}>Übernehmen</button>
             </div>
           ))}
         </div>

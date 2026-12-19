@@ -14,7 +14,7 @@ import { StudioLight } from "./studio-light";
 
 const FOCUS: [RigFocus, string][] = [["all", "Gesamt"], ["motherboard", "Mainboard"], ["gpu", "Grafikkarte"], ["cooler", "Kühlung"], ["psu", "Netzteil"], ["storage", "Laufwerke"]];
 /** Auf dem Mainboard zeigt die Nahaufnahme auch, was darin steckt. */
-const inFocus = (item: RigItem, focus: RigFocus) => focus === "all" || item.slot === focus || (focus === "motherboard" && (item.slot === "cpu" || item.slot === "memory"));
+const inFocus = (item: RigItem, focus: RigFocus) => focus === "all" || item.slot === focus || (focus === "motherboard" && (item.slot === "cpu" || item.slot === "memory")) || (focus === "storage" && item.spec.kind === "cage");
 
 function boundsOf(items: RigItem[]) {
   const box = new THREE.Box3();
@@ -48,7 +48,7 @@ function Item({ item, explode, onHover }: { item: RigItem; explode: boolean; onH
   );
 }
 
-function Shot({ nonce }: { nonce: number }) {
+export function Shot({ nonce }: { nonce: number }) {
   const { gl, scene, camera } = useThree();
   useEffect(() => {
     if (!nonce) return;
@@ -61,7 +61,7 @@ function Shot({ nonce }: { nonce: number }) {
   return null;
 }
 
-function Fit({ box, pose, nonce }: { box: THREE.Box3; pose: [number, number, number]; nonce: number }) {
+export function Fit({ box, pose, nonce }: { box: THREE.Box3; pose: [number, number, number]; nonce: number }) {
   const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
   const controls = useThree((state) => state.controls) as { target: THREE.Vector3; update: () => void } | null;
   const { width, height } = useThree((state) => state.size);
@@ -112,13 +112,13 @@ export default function ChassisStage({ resolved, findings, focus, onFocus }: { r
     const direction: [number, number, number] = facing ? [facing.x, Math.max(-0.5, facing.y), facing.z] : whole ? (RIG_POSES[layout.shape] ?? RIG_POSES.tower!) : [0.4, 0.4, 0.9];
     return { box: boundsOf(items), pose: direction };
   }, [layout, active, whole]);
-  const visible = layout.items.filter((item) => inFocus(item, active) && (glass || item.piece !== "window") && !(explode && item.piece === "window"));
+  const visible = layout.items.filter((item) => inFocus(item, active) && (glass || (item.piece !== "window" && item.piece !== "back")) && !(explode && item.piece === "window"));
   const [D, H, W] = layout.outer;
   const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
 
   const tools = [
     { label: paused ? "Lüfter drehen" : "Lüfter anhalten", icon: paused ? Play : Pause, on: () => setPaused((value) => !value), pressed: paused },
-    ...(whole ? [{ label: glass ? "Seitenteil abnehmen" : "Seitenteil einsetzen", icon: glass ? SquareDashed : Square, on: () => setGlass((value) => !value), pressed: !glass }] : []),
+    ...(whole ? [{ label: glass ? "Seitenteile abnehmen" : "Seitenteile einsetzen", icon: glass ? SquareDashed : Square, on: () => setGlass((value) => !value), pressed: !glass }] : []),
     ...(whole ? [{ label: explode ? "Zusammenbauen" : "Auseinanderziehen", icon: explode ? Shrink : Expand, on: () => setExplode((value) => !value), pressed: explode }] : []),
     { label: bright ? "Studiolicht" : "Helles Licht", icon: bright ? LightbulbOff : Lightbulb, on: () => setBright((value) => !value), pressed: bright },
     { label: "Bild speichern", icon: Camera, on: () => setShot((value) => value + 1), pressed: false },

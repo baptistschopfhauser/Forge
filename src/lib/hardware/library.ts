@@ -603,6 +603,8 @@ type CaseSpec = {
   trim?: "wood";
   outer?: [number, number, number];
   paint?: string;
+  kg?: number;
+  source?: string;
 };
 
 function addCase(spec: CaseSpec, twin = false) {
@@ -629,6 +631,8 @@ function addCase(spec: CaseSpec, twin = false) {
       trim: spec.trim,
       outerMm: spec.outer,
       paint: spec.paint,
+      kg: spec.kg,
+      sourceUrl: spec.source,
     }),
   );
 }
@@ -923,11 +927,13 @@ function buildServer() {
   add(cooler({ id: "air-dynatron-a45", name: "A45", brand: "Dynatron", price: 69, kind: "air", sockets: ["SP3"], heightMm: 65, ramClearanceMm: 0, tdpRating: 280 }));
 
   const racks: CaseSpec[] = [
-    { id: "rosewill-rsv-l4500", name: "RSV-L4500", brand: "Rosewill", price: 189, forms: ["ATX", "mATX", "ITX"], gpu: 340, slots: 7, cool: 155, rad: [120], psu: ["ATX"], psuMm: 220, d35: 15, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 42, shell: "rack", face: "bays", outer: [430, 560, 177], paint: "#1a1c1e" },
-    { id: "silverstone-rm43-320", name: "RM43-320", brand: "Silverstone", price: 340, forms: ["ATX", "mATX", "ITX"], gpu: 350, slots: 7, cool: 148, rad: [120], psu: ["ATX"], psuMm: 240, d35: 16, d25: 2, mounts: [{ size: 120, spots: 4 }], style: "rack", vol: 44, shell: "rack", face: "bays", outer: [438, 584, 176], paint: "#111214" },
-    { id: "sm-cse-846", name: "CSE-846", brand: "Supermicro", price: 520, forms: ["EATX", "ATX", "mATX", "ITX"], gpu: 320, slots: 7, cool: 140, rad: [120], psu: ["ATX", "CRPS"], psuMm: 280, d35: 24, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 48, shell: "rack", face: "bays", outer: [437, 660, 178], paint: "#1c1e22" },
-    { id: "silverstone-rm21-308", name: "RM21-308", brand: "Silverstone", price: 290, forms: ["mATX", "ITX"], gpu: 267, slots: 2, cool: 68, rad: [], psu: ["CRPS"], psuMm: 200, d35: 8, d25: 0, mounts: [{ size: 120, spots: 2 }], style: "rack", vol: 22, shell: "rack", face: "bays", outer: [438, 650, 88], paint: "#1a1c1e" },
-    { id: "sm-cse-813", name: "CSE-813", brand: "Supermicro", price: 240, forms: ["ATX", "mATX", "ITX"], gpu: 170, slots: 1, cool: 40, rad: [], psu: ["CRPS"], psuMm: 200, d35: 4, d25: 0, mounts: [{ size: 120, spots: 2 }], style: "rack", vol: 14, shell: "rack", face: "bays", outer: [437, 650, 43], paint: "#1c1e22" },
+    { id: "rosewill-rsv-l4500", name: "RSV-L4500", brand: "Rosewill", price: 189, forms: ["ATX", "mATX", "ITX"], gpu: 340, slots: 7, cool: 155, rad: [120], psu: ["ATX"], psuMm: 220, d35: 15, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 42, shell: "rack", face: "bays", outer: [430, 560, 177], paint: "#1a1c1e", kg: 14.5 },
+    { id: "silverstone-rm43-320", name: "RM43-320", brand: "Silverstone", price: 340, forms: ["ATX", "mATX", "ITX"], gpu: 350, slots: 7, cool: 148, rad: [120], psu: ["ATX"], psuMm: 240, d35: 16, d25: 2, mounts: [{ size: 120, spots: 4 }], style: "rack", vol: 51, shell: "rack", face: "bays", outer: [442, 660, 175], paint: "#111214", kg: 16.2, source: "https://www.silverstonetek.com/en/product/info/server-nas/RM43-320-RS/" },
+    // Laut Supermicro 39 kg mit zwei Netzteilen, hier ohne sie.
+    { id: "sm-cse-846", name: "CSE-846", brand: "Supermicro", price: 520, forms: ["EATX", "ATX", "mATX", "ITX"], gpu: 320, slots: 7, cool: 140, rad: [120], psu: ["ATX", "CRPS"], psuMm: 280, d35: 24, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 48, shell: "rack", face: "bays", outer: [437, 660, 178], paint: "#1c1e22", kg: 37, source: "https://www.supermicro.com/en/products/chassis/4U/846/SC846BE1C-R1K23B" },
+    { id: "silverstone-rm21-308", name: "RM21-308", brand: "Silverstone", price: 290, forms: ["mATX", "ITX"], gpu: 267, slots: 2, cool: 68, rad: [], psu: ["CRPS"], psuMm: 200, d35: 8, d25: 0, mounts: [{ size: 120, spots: 2 }], style: "rack", vol: 18, shell: "rack", face: "bays", outer: [430, 480, 88], paint: "#1a1c1e", kg: 7.3, source: "https://www.silverstonetek.com/en/product/info/server-nas/RM21-308/" },
+    // Nur das Versandgewicht von 14 kg ist bekannt, die Verpackung ist mit 3 kg geschätzt.
+    { id: "sm-cse-813", name: "CSE-813", brand: "Supermicro", price: 240, forms: ["ATX", "mATX", "ITX"], gpu: 170, slots: 1, cool: 40, rad: [], psu: ["CRPS"], psuMm: 200, d35: 4, d25: 0, mounts: [{ size: 120, spots: 2 }], style: "rack", vol: 9.5, shell: "rack", face: "bays", outer: [437, 503, 43], paint: "#1c1e22", kg: 11, source: "https://www.supermicro.com/en/products/chassis/1U/813/SC813MFTQC-505CB" },
     { id: "intertech-4u4088", name: "4U-4088-S", brand: "Inter-Tech", price: 160, forms: ["ATX", "mATX", "ITX"], gpu: 380, slots: 7, cool: 160, rad: [120, 240], psu: ["ATX"], psuMm: 220, d35: 8, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 40, shell: "rack", face: "bays", outer: [427, 520, 177], paint: "#2a2e32" },
   ];
   for (const spec of racks) addCase(spec);

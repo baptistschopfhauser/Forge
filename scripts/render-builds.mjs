@@ -22,8 +22,12 @@ const server = await createServer({
     resolveId: (id) => (id === page ? `\0${page}` : null),
     load: (id) => (id === `\0${page}` ? `
       import { TEMPLATES } from "@/lib/hardware/templates";
-      import { renderBuild } from "@/lib/models/thumbnail";
-      window.shots = TEMPLATES.map((template) => [template.id, renderBuild({ ...template, updatedAt: 0 }, 640, 400)?.toDataURL("image/webp", 0.86)]);` : null),
+      import { RACK_TEMPLATES } from "@/lib/hardware/racks";
+      import { renderBuild, renderRack } from "@/lib/models/thumbnail";
+      window.shots = [
+        ...TEMPLATES.map((template) => [template.id, renderBuild({ ...template, updatedAt: 0 }, 640, 400)]),
+        ...RACK_TEMPLATES.map((template) => ["rack-" + template.id, renderRack(template, 640, 400)]),
+      ].map(([id, image]) => [id, image?.toDataURL("image/webp", 0.86)]);` : null),
   }],
   server: { port: 0 },
 });

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { measuredModel } from "@/lib/hardware/part-visuals";
+import type { RackUnit } from "@/lib/hardware/racks";
 import type { Part } from "@/lib/hardware/types";
 
 /** Gerendertes Bild eines Teils. Entsteht erst, wenn es in Sichtweite kommt. */
-export function PartImage({ part, className }: { part: Part; className?: string }) {
+export function PartImage({ part, className }: { part: Part | RackUnit; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -29,7 +30,8 @@ export function PartImage({ part, className }: { part: Part; className?: string 
     }, { rootMargin: "160px" });
     observer.observe(canvas);
     return () => { gone = true; observer.disconnect(); cancel(); };
-  }, [part]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- die Kennung steht für das Bild, Geräte im Rack entstehen bei jeder Änderung neu.
+  }, [part.id]);
   return <canvas ref={ref} width={1} height={1} aria-hidden className={cn("transition-opacity duration-200", ready ? "opacity-100" : "opacity-0", className)} />;
 }
 

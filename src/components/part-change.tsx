@@ -6,8 +6,8 @@ import { cn } from "@/lib/cn";
 import { signed, StatusIcon } from "./ui";
 
 /** Was sich am Build ändert, wenn dieses Teil eingebaut wird. */
-export function SwapPreview({ build, slot, part }: { build: Build; slot: SlotKey; part: Part }) {
-  const diff = useMemo(() => swapDiff(build, slot, part.id), [build, slot, part.id]);
+export function SwapPreview({ build, slot, part, from }: { build: Build; slot: SlotKey; part: Part; from?: string }) {
+  const diff = useMemo(() => swapDiff(build, slot, part.id, from), [build, slot, part.id, from]);
   const same = diff.old?.id === part.id;
   if (same) return <p className="text-sm text-muted">Dieses Teil ist gerade eingebaut.</p>;
   return (
