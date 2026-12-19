@@ -6,7 +6,7 @@ Forge is a PC configurator with a 3D view. Pick your parts, and Forge compares s
 
 **[Open the live demo](https://baptistschopfhauser.github.io/Forge/)** · [See a build with conflicts](https://baptistschopfhauser.github.io/Forge/#/bauen?demo=clash)
 
-No account and no installation needed. The page is in English, with a switch to German at the top and in the footer.
+No account and no installation needed. After the first visit it also works without internet, and you can install it like an app. The page is in English, with a switch to German at the top and in the footer.
 
 ![Forge start page with a finished PC in the 3D view](docs/screenshots/start.png)
 
@@ -59,18 +59,20 @@ The live demo is the standalone file. It runs entirely in the browser and saves 
 | `src/lib/hardware` | Catalog, compatibility rules, templates and part layout |
 | `src/lib/models` | 3D models drawn in code |
 | `src/lib/changelog.ts` | Version number and release notes shown in the "What's new" window |
+| `src/lib/hardware/series.ts` | Manufacturer dimensions for whole product lines, with their sources |
+| `scripts/sw.js` | Keeps an offline copy of the live page in the browser |
 | `scripts/translate.mjs`, `scripts/en.json` | Turn the German texts in the source into the English version |
 | `public/hardware/models` | Detailed case models exported from Blender |
 | `crates/forge-query` | Catalog search in Rust, compiled to WebAssembly |
 | `preview` | Standalone version and its small local server |
-| `docs/konzept.md` | Product concept and roadmap (German) |
+| `docs/plan.md`, `docs/testing.md` | What is left to do, and a ten-minute guide for testers |
 
 Built with React, TanStack Start, Three.js, Tailwind CSS and Rust.
 
 ## Good to know
 
 - **Prices are guide prices** from December 2026, not live shop prices. You can replace any of them with your own.
-- **Some dimensions are estimates.** Forge labels them. Check the manufacturer's data sheet before you order.
+- **Not every figure comes from a manufacturer.** About 970 of 1,590 parts have maker or shop figures with a link. The rest are catalog values, and Forge shows which is which. Check the manufacturer's data sheet before you order.
 - **Frame rates, power and noise figures are estimates** meant for comparing builds.
 - **The 3D models are reconstructions**, not official manufacturer files.
 

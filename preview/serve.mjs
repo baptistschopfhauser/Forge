@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 
 const port = Number(process.env.FORGE_PORT ?? 4175);
 const site = fileURLToPath(new URL("./site", import.meta.url));
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".webmanifest": "application/manifest+json", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".wasm": "application/wasm" };
 createServer(async (request, response) => {
   if (request.method !== "GET" && request.method !== "HEAD") return response.writeHead(405, { Allow: "GET, HEAD" }).end();
   const { pathname } = new URL(request.url, "http://localhost");

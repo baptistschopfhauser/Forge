@@ -10,7 +10,7 @@ let server;
 before(async () => {
   process.env.FORGE_LANG = "de";
   server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
-  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade"]) {
+  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
 });
@@ -549,4 +549,42 @@ test("Auf Englisch bleiben Kennungen, Prüfungen und Vorschläge gleich", async 
   } finally {
     await other.close();
   }
+});
+
+test("Jede Baureihe in series.ts trifft ein Teil, und ihre Werte gelten", () => {
+  const names = lib.PARTS.map((part) => `${part.brand} ${part.name}${part.category === "memory" ? ` ${part.type}` : ""}`);
+  assert.deepEqual(lib.SERIES_PATTERNS.filter((pattern) => !names.some((name) => pattern.test(name))).map(String), []);
+  assert.equal(lib.PARTS.find((part) => part.id === "gx850").lengthMm, 140);
+  assert.equal(lib.PARTS.find((part) => part.id === "nh-d15").heightMm, 168);
+});
+
+test("Hohe Module unter einem Turmkühler: Lüfter höher, solange das Gehäuse reicht", () => {
+  const rows = (box) => ids(build({ cooler: "nh-d15", memory: ["ddr5-32-6000-rgb"], case: box })).filter((id) => id.endsWith(":ram-clearance"));
+  // 44 mm Module über 32 mm Freigang machen aus 168 mm Kühler 180 mm.
+  const room = (from, to) => lib.PARTS_BY.case.find((box) => box.maxCoolerMm >= from && box.maxCoolerMm < to).id;
+  assert.deepEqual(rows(room(180, 999)), ["warn:ram-clearance"]);
+  assert.deepEqual(rows(room(168, 180)), ["block:ram-clearance"]);
+});
+
+test("Sandwich-Gehäuse: Dicke Karte nimmt dem Kühler die Höhe", () => {
+  const card = (from, to) => lib.PARTS_BY.gpu.find((gpu) => gpu.slots > from && gpu.slots <= to && gpu.lengthMm < 320).id;
+  const split = (gpu) => ids(build({ case: "formd-t1", cooler: "air-thermalright-axp120-x67", gpu })).includes("block:gpu-cooler-split");
+  assert.equal(split(card(1, 2)), false);
+  assert.equal(split(card(2.5, 3)), true);
+});
+
+test("3D: Board, Karte und Netzteil bleiben in jedem geschlossenen Gehäuse", () => {
+  const outside = [];
+  for (const box of lib.PARTS_BY.case) {
+    if (box.silhouette === "open") continue;
+    const board = lib.PARTS_BY.motherboard.find((part) => part.form === box.forms.at(-1) && part.socket === "AM5") ?? lib.PARTS_BY.motherboard.find((part) => part.form === box.forms.at(-1));
+    const gpu = lib.PARTS_BY.gpu.find((part) => !lib.checkBuild(build({ case: box.id, gpu: part.id })).some((entry) => entry.severity === "block" && entry.id.startsWith("gpu-")));
+    const psu = lib.PARTS_BY.psu.find((part) => box.psuForm.includes(part.form));
+    const { items, outer } = lib.layoutRig(lib.resolve(build({ case: box.id, motherboard: board?.id, gpu: gpu?.id, psu: box.psuId ?? psu?.id, cooler: "nh-l9a" })), []);
+    for (const item of items) if (["motherboard", "gpu", "psu"].includes(item.slot)) {
+      const at = item.matrix.elements.slice(12, 15);
+      if (at.some((value, axis) => Math.abs(value) > outer[axis] / 2 - 12)) outside.push(`${box.id} ${item.slot} ${at.map(Math.round)} in ${outer}`);
+    }
+  }
+  assert.deepEqual(outside, []);
 });

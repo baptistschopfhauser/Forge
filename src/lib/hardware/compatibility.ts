@@ -314,6 +314,16 @@ export function auditBuild(build: Build): Check[] {
         },
       );
     }
+    const beside = box.coolerBeside?.find(([limit]) => gpu.slots <= limit)?.[1];
+    if (beside && cooler?.kind === "air" && cooler.heightMm) {
+      compare(
+        { group: "masse", label: "Karte neben Kühler", fill: cooler.heightMm / beside, need: mm(cooler.heightMm), have: `${mm(beside)} bei ${gpu.slots} Slots`, slots: ["gpu", "cooler", "case"], parts: [gpu, cooler, box] },
+        cooler.heightMm > beside && {
+          id: "gpu-cooler-split", severity: "block", title: "Grafikkarte und Kühler teilen sich den Platz",
+          detail: `Neben einer Karte mit ${gpu.slots} Slots bleiben in ${box.name} ${mm(beside)} für den Kühler, ${cooler.name} braucht ${mm(cooler.heightMm)}.`,
+        },
+      );
+    }
   }
 
   /* Kühlung */
@@ -359,9 +369,16 @@ export function auditBuild(build: Build): Check[] {
     }
   }
   if (cooler?.kind === "air" && memory && cooler.ramClearanceMm) {
+    const over = Math.round((memory.heightMm - cooler.ramClearanceMm) * 10) / 10;
+    // An einem Turm rutscht der vordere Lüfter nach oben, dafür wird der Kühler um dasselbe Stück höher.
+    const raised = (cooler.heightMm ?? 0) + over;
+    const movable = (cooler.heightMm ?? 0) >= 120 && raised <= (box?.maxCoolerMm ?? Infinity);
+    const gap = `Module ${mm(memory.heightMm)}, Freigang unter ${cooler.name} nur ${mm(cooler.ramClearanceMm)}.`;
     compare(
-      { group: "kuehlung", label: "Platz über dem RAM", fill: memory.heightMm / cooler.ramClearanceMm, need: `${mm(memory.heightMm)}`, have: `${mm(cooler.ramClearanceMm)}`, slots: ["cooler", "memory"], parts: [cooler, ...kits] },
-      memory.heightMm > cooler.ramClearanceMm && { id: "ram-clearance", severity: "block", title: "RAM stößt an den Kühler", detail: `Module ${mm(memory.heightMm)}, Freigang unter ${cooler.name} nur ${mm(cooler.ramClearanceMm)}.` },
+      // Die Quelle des Kühlers belegt seine Höhe, nicht immer diesen Abstand.
+      { group: "kuehlung", label: "Platz über dem RAM", fill: memory.heightMm / cooler.ramClearanceMm, need: `${mm(memory.heightMm)}`, have: `${mm(cooler.ramClearanceMm)}`, slots: ["cooler", "memory"], parts: [cooler, ...kits], basis: "katalog" },
+      over > 0 && !movable && { id: "ram-clearance", severity: "block", title: "RAM stößt an den Kühler", detail: gap },
+      over > 0 && { id: "ram-clearance", severity: "warn", title: "Lüfter muss über den RAM", detail: `${gap} Den vorderen Lüfter ${mm(over)} höher klemmen, dann ist der Kühler ${mm(raised)} hoch.` },
     );
   }
 

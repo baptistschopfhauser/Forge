@@ -137,7 +137,7 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame;
     const air = airSpec(cooler);
     rig.add({
       slot: "cooler", spec: air, matrix: frame(seat, [0, 0, 0], base), lift: up.map((value) => value * 130) as V3,
-      part: cooler.id, name: `${title(cooler)} · ${mm(cooler.heightMm)} hoch`, tone: rig.tone("cooler-height", "cooler-tight", "cooler-socket", "ram-clearance", "cooler-tdp"),
+      part: cooler.id, name: `${title(cooler)} · ${mm(cooler.heightMm)} hoch`, tone: rig.tone("cooler-height", "cooler-tight", "cooler-socket", "ram-clearance", "gpu-cooler-split", "cooler-tdp"),
     });
   } else if (cooler?.kind === "aio") {
     const fans = radiatorFans(cooler.radiatorMm ?? 240) ?? { size: 120 as const, count: 2 };
@@ -170,7 +170,7 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame;
     rig.add({
       slot: "gpu", spec: card, matrix: result.gpu, lift: direction(result.gpu, [0, -0.35, 1]).map((value) => value * 120) as V3,
       part: gpu.id, name: `${title(gpu)} · ${gpu.lengthMm} mm · ${gpu.slots.toLocaleString("de")} Slots`,
-      tone: rig.tone("gpu-length", "gpu-height", "gpu-slots", "gpu-terra-spine", "gpu-tight", "gpu-rad", "pcie-cover"),
+      tone: rig.tone("gpu-length", "gpu-height", "gpu-slots", "gpu-terra-spine", "gpu-cooler-split", "gpu-tight", "gpu-rad", "pcie-cover"),
     });
     if (!options.cardFrame) free = free.filter((index) => index < main || index >= main + Math.ceil(gpu.slots));
   }
@@ -408,16 +408,16 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   const atx = (box?.psuForm ?? ["ATX"]).includes("ATX");
   const shroud = !dual && !free && atx && H - tallest - FOOT > 102 ? Math.min(112, H - tallest - FOOT - 10) : 0;
   const front = box?.face === "glass" ? D / 2 - 8 : D / 2 - (free ? 0 : FRONT_DEPTH);
-  // Der Kühlerfreiraum zählt ab Prozessor, nicht ab Platine.
+  // Der Kühlerfreiraum zählt ab Prozessor, nicht ab Platine. Eine stehende Karte braucht auch dann 142 mm, wenn nur flache Kühler passen.
   const maxCooler = box?.maxCoolerMm ?? Math.max(165, resolved.cooler?.heightMm ?? 0);
-  const boardZ = dual && box?.id === "node804" ? 12 : Math.max(-W / 2 + (dual ? 78 : 14), W / 2 - 6 - maxCooler - CPU_SEAT);
+  const boardZ = dual && box?.id === "node804" ? 12 : Math.max(-W / 2 + (dual ? 78 : 14), W / 2 - 6 - Math.max(maxCooler, 142) - CPU_SEAT);
   const top = dual ? Math.min(H / 2 - 64, floor + 34 + tallest) : shroud ? Math.min(H / 2 - 18, floor + shroud + 12 + tallest) : H / 2 - (free ? 24 : 22);
   const left = -D / 2 + 6;
   const psuY = shroud ? floor + 3 + psu[1] / 2 : floor + 12 + psu[1] / 2;
   const disks = byForm(resolved, "3.5").length;
   const bayFront = box?.face === "bays";
   // Im Tower liegen die Laufwerke quer hinter der Front: Griff zum Fenster, Kabel zum Trägerblech.
-  const cageX = front - 10 - CAGE.width / 2;
+  const cageX = (shroud ? Math.min(front, D / 2 - FRONT_DEPTH) : front) - 10 - CAGE.width / 2;
   const under = shroud && !bayFront && box && -D / 2 + 23 + psu[0] < cageX - 64 ? Math.min(box.drive35, Math.floor((shroud - 10) / BAY)) : 0;
 
   mountCase(rig, {
@@ -442,12 +442,15 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
     mountFans(rig, room, (known ?? usual).filter((entry) => (entry !== "front" || box?.face !== "glass") && (entry !== "bottom" || !shroud)), side);
   }
 
+  // Ist das Gehäuse kaum tiefer als das Board, hängt das Netzteil über dem Board, darunter bleibt nur Platz für flache Kühler.
+  const overBoard = D < size.depth + 40;
   if (dual) mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, floor + 14 + psu[2] / 2, Math.max(-W / 2 + psu[1] / 2 + 4, -W / 2 + 46)], [Math.PI / 2, 0, 0]));
   else if (shroud) mountPsu(rig, frame([-D / 2 + 3 + psu[0] / 2, psuY, -W / 2 + 12 + psu[2] / 2]));
   else if (free) mountPsu(rig, frame([D / 2 - psu[0] / 2 - 12, floor + psu[1] / 2 + 8, boardZ - 16 - psu[2] / 2]), [0, 0, -70]);
+  else if (overBoard) mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, H / 2 - 12 - psu[2] / 2, W / 2 - 8 - psu[1] / 2], [Math.PI / 2, 0, 0]));
   else mountPsu(rig, frame([front - psu[1] / 2 - 34, H / 2 - 18 - psu[2] / 2, boardZ + psu[0] / 2 + 4], [Math.PI / 2, 0, Math.PI / 2]), [60, 0, 60]);
 
-  wireBoard(rig, mounted);
+  if (!overBoard) wireBoard(rig, mounted);
   if (shroud) wireGpu(rig, mounted, [left + size.depth + 18, floor + shroud, W / 2 - 46]);
   else wireGpu(rig, mounted, [Math.min(front - 20, left + size.depth + 26), top - 190, boardZ - 10]);
 
@@ -519,11 +522,13 @@ function layoutConsole(rig: Rig, closed: boolean): RigLayout {
   const boardY = floor + 9;
   const mid = -W / 2 + 12 + size.height / 2;
   const card = resolved.gpu && gpuSpec(resolved.gpu).size;
-  const riser = box.maxGpuSlots <= 3 && H < 130;
+  const riser = box.maxGpuSlots <= 3 && H < 130 && !box.lowProfile;
   const cardFrame = card && riser ? frame([-D / 2 + 4 + card[0] / 2, floor + 4 + card[1] / 2, W / 2 - 10 - card[2] / 2], [Math.PI, 0, 0]) : undefined;
   const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, boardY, mid], FLAT, { cardFrame });
   const psu = psuDims(resolved);
-  mountPsu(rig, frame([D / 2 - 14 - psu[0] / 2, floor + 4 + psu[1] / 2, -W / 2 + 10 + psu[2] / 2]), [80, 40, 0]);
+  // Ist davor kein Platz mehr, steht das Netzteil neben dem Board.
+  const beside = D < size.depth + psu[0] + 20;
+  mountPsu(rig, frame([D / 2 - 14 - psu[0] / 2, floor + 4 + psu[1] / 2, (beside ? 1 : -1) * (W / 2 - 10 - psu[2] / 2)]), [80, 40, 0]);
   const room: Room = { x0: -D / 2 + 4, x1: D / 2 - 12, y0: floor, y1: H / 2 - 4, z0: -W / 2, z1: W / 2, zMid: riser ? W / 2 - 74 : 0 };
   const side = mountRadiator(rig, mounted, room);
   mountFans(rig, { ...room, y1: H / 2 - 4 }, ["top"], side);
@@ -547,11 +552,12 @@ function layoutColumn(rig: Rig, closed: boolean): RigLayout {
   const top = H / 2 - 64;
   mountCase(rig, { shape: "column", outer, board: { top, z: boardZ, depth: size.depth, height: size.height, slots: 0, covered: 0 } }, closed);
   if (closed) return { items: rig.items, outer, shape: "column", hasWindow: hasWindow(box) };
-  // Die Karte steht senkrecht, ihre Blende zeigt nach unten.
+  // Die Karte steht senkrecht, ihre Blende zeigt nach unten. In schmalen Säulen wie dem Mood sitzt sie hinter dem Board.
+  const behind = D < size.depth + 90;
   const card = resolved.gpu && gpuSpec(resolved.gpu).size;
-  const cardFrame = card ? frame([Math.min(D / 2 - FRONT_DEPTH - 8 - card[1] / 2, -D / 2 + 12 + size.depth + card[1] / 2), floor + 12 + card[0] / 2, boardZ + 6 + card[2] / 2], [0, 0, Math.PI / 2]) : undefined;
+  const cardFrame = card && behind ? turned([0, H / 2 - 20 - card[0] / 2, boardZ - 12 - card[1] / 2], [0, 0, Math.PI / 2], [Math.PI / 2, 0, 0]) : card ? frame([Math.min(D / 2 - FRONT_DEPTH - 8 - card[1] / 2, -D / 2 + 12 + size.depth + card[1] / 2), floor + 12 + card[0] / 2, boardZ + 6 + card[2] / 2], [0, 0, Math.PI / 2]) : undefined;
   const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, top - size.height / 2, boardZ], [0, 0, 0], { cardFrame });
-  mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, floor + 6 + psu[1] / 2, boardZ + psu[2] / 2]));
+  mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, floor + 6 + psu[1] / 2, Math.min(boardZ, W / 2 - 8 - psu[2]) + psu[2] / 2]));
   const room: Room = { x0: -D / 2 + 4, x1: D / 2 - FRONT_DEPTH, y0: floor, y1: H / 2 - 6, z0: boardZ, z1: W / 2, zMid: Math.min(0, W / 2 - 66) };
   const side = mountRadiator(rig, mounted, room);
   mountFans(rig, room, ["top", "front"], side);
@@ -579,25 +585,32 @@ function layoutNas(rig: Rig, closed: boolean): RigLayout {
   const base = floor + 6;
   // Das Board liegt auf einem Zwischenboden über den Platten. Reicht die Höhe darüber nicht für den Kühler, liegt es unten und die Platten hängen vorn von der Decke.
   const shelf = base + rows * cellHeight + 8;
-  const hanging = H / 2 - shelf < box.maxCoolerMm;
+  const hanging = H / 2 - shelf < Math.max(box.maxCoolerMm, box.lowProfile ? 0 : 122);
+  // Mit Wechselschächten in der Front rücken die hängenden Platten zur Seite, daneben steht die Karte auf voller Höhe.
+  const aside = hanging && box.face === "bays";
   const boardY = hanging ? floor + 9 : shelf;
+  if (aside) cell[0] = 27.5;
+  const bayZ = aside ? -W / 2 + 6 + (columns * cell[0]) / 2 : 0;
   const cageX = D / 2 - 14 - CAGE.depth / 2;
-  mountCase(rig, { shape: "nas", outer, shelf: hanging ? undefined : shelf - 7, bays: box.face === "bays" ? { columns, rows, cell, base, standing: true, used: disks } : undefined }, closed);
+  mountCase(rig, { shape: "nas", outer, shelf: hanging ? undefined : shelf - 7, bays: box.face === "bays" ? { columns, rows, cell, base: aside ? H / 2 - 8 - rows * cellHeight : base, z: bayZ, standing: true, used: disks } : undefined }, closed);
   if (closed) return { items: rig.items, outer, shape: "nas", hasWindow: false };
   mountCages(rig, Array.from({ length: rows }, (_, row) => ({
-    rows: columns, matrix: frame([cageX, hanging ? H / 2 - 8 - CAGE.width / 2 : base + (row + 0.5) * cellHeight, (-columns / 2) * cell[0]], [Math.PI / 2, 0, 0]),
+    rows: columns, matrix: frame([cageX, hanging ? H / 2 - 8 - CAGE.width / 2 : base + (row + 0.5) * cellHeight, bayZ - (columns / 2) * cell[0]], [Math.PI / 2, 0, 0]),
   })), { pitch: cell[0], backplane: box.face === "bays", wired: 10, flip: true });
-  const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, boardY, Math.min(0, W / 2 - size.height / 2 - 8)], FLAT);
+  // Bei ITX sitzt der Steckplatz am Rand, die Karte ragt über das Board hinaus.
+  const beyond = W / 2 - size.height / 2;
+  const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, boardY, Math.min(aside ? W : 0, Math.max(2 - beyond, beyond - (size.height < 200 ? 56 : 8)))], FLAT);
   const psu = psuDims(resolved);
   const beside = D - size.depth > psu[0] + 24;
   mountPsu(rig, hanging
     ? frame([D / 2 - 12 - psu[0] / 2, floor + 2 + psu[1] / 2, -W / 2 + 8 + psu[2] / 2])
     : beside
       ? frame([D / 2 - 16 - psu[0] / 2, shelf + psu[1] / 2, 0])
-      : frame([D / 2 - 20 - psu[0] / 2, H / 2 - 6 - psu[1] / 2, W / 2 - 8 - psu[2] / 2]), [40, 80, 0]);
+      // Die Karte steht auf der Fensterseite, mit Karte rückt das Netzteil nach drüben.
+      : frame([D / 2 - 20 - psu[0] / 2, H / 2 - 6 - psu[1] / 2, (resolved.gpu ? -1 : 1) * (W / 2 - 8 - psu[2] / 2)]), [40, 80, 0]);
   const room: Room = {
     x0: -D / 2 + 4, x1: D / 2 - 20, y0: floor, y1: H / 2 - 4, z0: -W / 2, z1: W / 2, zMid: 0,
-    rear: [-D / 2 + 17, hanging ? H / 2 - 76 : Math.max(floor + 64, base + rows * 54), hanging ? W / 2 - 70 : 0],
+    rear: [-D / 2 + 17, hanging ? H / 2 - 76 : Math.max(floor + 64, base + rows * 54), hanging ? (aside ? 70 - W / 2 : W / 2 - 70) : 0],
   };
   const side = mountRadiator(rig, mounted, room);
   mountFans(rig, room, hanging ? ["rear"] : ["rear", "top"], side);

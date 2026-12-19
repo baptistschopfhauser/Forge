@@ -29,7 +29,7 @@ export type CaseSpec = {
   shelf?: number;
   /** Feste Seitenwand statt Glas, nur für die Außenansicht. */
   closed?: boolean;
-  bays?: { columns: number; rows: number; cell: [number, number]; base: number; standing: boolean; used: number };
+  bays?: { columns: number; rows: number; cell: [number, number]; base: number; z?: number; standing: boolean; used: number };
 };
 
 export const FOOT = 12;
@@ -109,10 +109,10 @@ function drawFront(kit: Kit, spec: CaseSpec) {
     return;
   }
   if (spec.bays) {
-    const { columns, rows, cell, base, standing, used } = spec.bays;
+    const { columns, rows, cell, base, z = 0, standing, used } = spec.bays;
     kit.box(paint, [3, height, W], [D / 2 - deep, y, 0], 1);
     for (let index = 0; index < columns * rows; index++) {
-      const px = ((index % columns) - (columns - 1) / 2) * cell[0];
+      const px = z + ((index % columns) - (columns - 1) / 2) * cell[0];
       const py = base + (Math.floor(index / columns) + 0.5) * cell[1];
       const [w, h] = [cell[0] - 2, cell[1] - 2];
       kit.box(M.plastic("#16191c"), [deep - 2, h, w], [D / 2 - deep / 2, py, px], 1.2);
@@ -123,8 +123,12 @@ function drawFront(kit: Kit, spec: CaseSpec) {
       kit.box(M.glow(order < used ? "#7fe08a" : "#2b3136", order < used ? 1.6 : 0.1), [0.8, 2, 2], standing ? [D / 2 - 0.6, py - h / 2 + 7, px] : [D / 2 - 0.6, py + h * 0.2, px - w * 0.44]);
     }
     const above = base + rows * cell[1];
-    const cheek = (W - columns * cell[0]) / 2;
-    if (cheek > 8 && spec.shape !== "rack") for (const side of [-1, 1]) kit.box(paint, [deep, above + H / 2 - FOOT, cheek], [D / 2 - deep / 2, (above - H / 2 + FOOT) / 2, side * (W / 2 - cheek / 2)], 1.2);
+    for (const side of [-1, 1]) {
+      const cheek = W / 2 - side * z - (columns * cell[0]) / 2;
+      if (cheek > 8 && spec.shape !== "rack") kit.box(paint, [deep, above + H / 2 - FOOT, cheek], [D / 2 - deep / 2, (above - H / 2 + FOOT) / 2, side * (W / 2 - cheek / 2)], 1.2);
+    }
+    const below = base + H / 2 - FOOT;
+    if (below > 30) grille(kit, spec.paint, columns * cell[0], below - 2, [D / 2, base - below / 2, z], face);
     const free = H / 2 - above - 4;
     if (free > 24) {
       if (spec.wood) for (let index = 0; index < Math.floor((W - 8) / 12); index++) kit.box(M.wood(), [9, free - 4, 9], [D / 2 - 4, above + free / 2 + 1, -W / 2 + 10 + index * 12], 1.6);

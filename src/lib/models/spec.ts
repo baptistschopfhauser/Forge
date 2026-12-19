@@ -57,7 +57,7 @@ export function gpuSpec(gpu: Gpu): GpuSpec {
   return {
     kind: "gpu", size, motif: MOTIF[gpu.brand] ?? "spoiler",
     look: pro ? "blower" : low ? "lp" : reference ? (gpu.brand === "NVIDIA" ? "fe" : "reference") : ROUND.includes(gpu.brand) ? "round" : WIDE.includes(gpu.brand) ? "wide" : "angular",
-    fans: low ? (gpu.lengthMm > 165 ? 3 : 1) : reference ? (gpu.lengthMm > 280 && gpu.brand === "AMD" ? 3 : 2) : gpu.lengthMm > 275 ? 3 : gpu.lengthMm > 190 ? 2 : 1,
+    fans: low ? (gpu.lengthMm > 165 ? 3 : 1) : reference ? (gpu.lengthMm > 280 && gpu.brand === "AMD" ? 3 : 2) : gpu.lengthMm > 280 || (gpu.lengthMm > 260 && /windforce/i.test(gpu.name)) ? 3 : gpu.lengthMm > 190 ? 2 : 1,
     chip: /radeon|\brx\b/i.test(gpu.name) ? "RADEON" : /\barc\b/i.test(gpu.name) ? "INTEL ARC" : /geforce|\brtx \d{4}|gtx/i.test(gpu.name) ? "GEFORCE RTX" : "RTX",
     badge: `${gpu.brand} ${gpu.name.replace(/^(GeForce|Radeon|Arc)\s+/i, "").replace(/\s*\d+ ?GB/i, "")}`.toUpperCase(),
     body: pale ? C.white : gpu.brand === "PowerColor" && /red devil/i.test(gpu.name) ? "#241a1b" : "#22272b",

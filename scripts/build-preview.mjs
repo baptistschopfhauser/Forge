@@ -1,5 +1,6 @@
 // Builds preview/site: the app as plain files for GitHub Pages, without a server behind it. English at the top, German in de/.
-import { writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -65,7 +66,9 @@ for (const { lang, dir, up, other, plugins, picture, title, about } of SITES) {
   const asset = (test) => output.filter((item) => test.test(item.fileName)).map((item) => item.fileName);
   // English unless the reader has switched before. Then shared links open in the language they chose.
   const choose = `try{if(localStorage.getItem("forge-lang")==="${lang === "en" ? "de" : "en"}")location.replace("${other}"+location.hash)}catch(e){}`;
-  writeFileSync(path.join(out, dir, "index.html"), `<!doctype html>
+  // The worker keeps a copy for offline use and is told about pictures that began to load before it was ready.
+  const offline = `addEventListener("load",()=>{const w=navigator.serviceWorker;if(w){w.register("sw.js").catch(()=>{});w.ready.then((r)=>new PerformanceObserver((l)=>r.active.postMessage(l.getEntries().map((e)=>e.name))).observe({type:"resource",buffered:true}))}})`;
+  const html = `<!doctype html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
@@ -86,6 +89,9 @@ for (const { lang, dir, up, other, plugins, picture, title, about } of SITES) {
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="${up}favicon.svg">
+<link rel="apple-touch-icon" href="${up}icon-512.png">
+<link rel="manifest" href="forge.webmanifest">
+<script>${offline}</script>
 ${asset(/outfit.*\.woff2$/).map((file) => `<link rel="preload" href="${file}" as="font" type="font/woff2" crossorigin>`).join("\n")}
 ${asset(/\.css$/).map((file) => `<link rel="stylesheet" href="${file}">`).join("\n")}
 ${entry.imports.map((file) => `<link rel="modulepreload" href="${file}">`).join("\n")}
@@ -93,7 +99,15 @@ ${entry.imports.map((file) => `<link rel="modulepreload" href="${file}">`).join(
 </head>
 <body><div id="forge"></div></body>
 </html>
-`);
+`;
+  writeFileSync(path.join(out, dir, "index.html"), html);
+  writeFileSync(path.join(out, dir, "forge.webmanifest"), JSON.stringify({
+    name: "Forge", short_name: "Forge", description: about, lang, start_url: "./", scope: "./", display: "standalone", background_color: "#0d1013", theme_color: "#0d1013",
+    icons: [{ src: `${up}icon-512.png`, sizes: "512x512", type: "image/png", purpose: "any" }, { src: `${up}icon-512.png`, sizes: "512x512", type: "image/png", purpose: "maskable" }],
+  }));
+  writeFileSync(path.join(out, dir, "sw.js"), readFileSync(path.join(root, "scripts/sw.js"), "utf8")
+    .replace("__CACHE__", `forge-${lang}-${createHash("sha256").update(html).digest("hex").slice(0, 10)}`)
+    .replace('["__FILES__"]', JSON.stringify(["./", ...output.map((item) => item.fileName)])));
   const first = [entry.fileName, ...entry.imports];
   const size = (items) => `${Math.round(items.reduce((sum, item) => sum + Buffer.byteLength(item.code ?? item.source), 0) / 1000)} kB`;
   console.log(`preview/site/${dir}: ${size(output.filter((item) => first.includes(item.fileName)))} of script up front, ${size(output.filter((item) => item.type === "chunk" && !first.includes(item.fileName)))} on demand`);

@@ -179,6 +179,8 @@ export type CasePart = Base & {
   maxGpuMm: number;
   maxGpuSlots: number;
   maxCoolerMm: number;
+  /** Sandwich-Gehäuse: Bis zu dieser Kartendicke in Slots bleibt so viel Höhe für den Kühler, aufsteigend nach Dicke. */
+  coolerBeside?: [slots: number, coolerMm: number][];
   radiators: number[];
   psuForm: PsuForm[];
   /** Fehlt, wenn der Hersteller keine Grenze nennt. */

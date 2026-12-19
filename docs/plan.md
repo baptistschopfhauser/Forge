@@ -1,0 +1,34 @@
+# What is left to do
+
+State of version 1.7.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
+
+## Before showing Forge to many people
+
+| Task | Who |
+| --- | --- |
+| Imprint (Impressum) with real name and address. A public page from Austria or Germany usually needs one | Owner |
+| Open Forge on a real iPhone and in Firefox. So far it was only tested in Chrome, on desktop and at phone size | Owner, or after installing the test browsers |
+| Let two or three people try it with [testing.md](testing.md) | Owner |
+| Have a native speaker read the English page | Owner |
+
+## Data that is still weak
+
+Run `npm test` after every change. New manufacturer figures go into `src/lib/hardware/series.ts` for a whole product line, or directly on the part with `sourceUrl`.
+
+| Category | With a source | Still open |
+| --- | --- | --- |
+| Cases | 124 of 141 | NCASE M2, Meshroom S, Meshlicious, Ghost S1, Node 304, RSV-L4500, Supermicro chassis |
+| Graphics cards | 254 of 299 | Founders Editions, reference cards and the "old card" entries. Only the RTX 4080 Super GameRock, RX 9050 and RX 9060 are pure estimates among new cards |
+| Memory | 195 of 306 | Crucial (the maker gives no height), ECC modules, DDR4 from Patriot and T-Create |
+| Power supplies | 81 of 103 | Corsair RM 1000, Seasonic Prime PX, Focus GX 550 and 650, Silverstone DA |
+| Coolers | 77 of 105 | RAM clearance of most tower coolers is an estimate. Liquid coolers without a source only affect the 3D view |
+| Motherboards | 34 of 155 | Slot and port counts for older boards |
+| Storage, processors, fans, expansion cards | 208 of 481 | These rarely decide whether a build fits |
+
+The limits of a case come from the maker, but the outer size of about 70 cases in the 3D view is still worked out from volume and limits. Real sizes go into `outer` in `src/lib/hardware/library.ts`.
+
+## Later
+
+- **Live prices.** Needs a contract with a shop or price comparison site. Until then prices are guide prices that everyone can overwrite.
+- **An own web address.** Costs about 10 to 15 euros a year. Afterwards change `URL_LIVE` in `scripts/build-preview.mjs`.
+- **More shared limits.** Cases where card and cooler share the space are modelled for the Terra, FormD T1 and Era 2. The Meshroom S and Meshlicious work the same way.

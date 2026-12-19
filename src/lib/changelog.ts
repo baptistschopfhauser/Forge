@@ -1,6 +1,19 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.7.0",
+    date: "Dezember 2026",
+    notes: [
+      "Forge läuft jetzt auch ohne Internet und lässt sich wie eine App installieren",
+      "Maße von über 400 Teilen nach Herstellerangaben korrigiert: Grafikkarten, Gehäuse, Arbeitsspeicher, Kühler und Netzteile",
+      "Rund 970 von 1.590 Teilen haben jetzt Angaben vom Hersteller oder Händler, vorher waren es 345",
+      "Hohe Speichermodule sperren einen Turmkühler nicht mehr, wenn sein Lüfter höher sitzen kann",
+      "Neue Prüfung für Sandwich-Gehäuse, in denen sich Grafikkarte und Kühler den Platz teilen",
+      "Elf Gehäuse stehen jetzt mit echten Außenmaßen im 3D-Modell, darunter CS381, Mood und NR200P V2",
+      "Englische Texte durchgesehen",
+    ],
+  },
+  {
     version: "1.6.0",
     date: "Dezember 2026",
     notes: [

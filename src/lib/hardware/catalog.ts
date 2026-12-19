@@ -1,5 +1,6 @@
 import { enrichCase } from "./cases";
 import { enrichCpu, enrichGpu } from "./chips";
+import { withSeries } from "./series";
 import { ENTERPRISE_STORAGE } from "./enterprise-storage";
 import { LIBRARY } from "./library";
 import { marketPrice } from "./market";
@@ -266,9 +267,9 @@ const CORE: Part[] = [
   cooler({ id: "phantom", name: "Phantom Spirit 120", brand: "Thermalright", price: 48, kind: "air", sockets: [...ALL_SOCKETS], heightMm: 154, ramClearanceMm: 44, tdpRating: 240 }),
   cooler({ id: "nh-d15", name: "NH-D15", brand: "Noctua", price: 109, kind: "air", sockets: [...ALL_SOCKETS], heightMm: 165, ramClearanceMm: 32, tdpRating: 250 }),
   cooler({ id: "nh-l9i-115x", name: "NH-L9i", brand: "Noctua", sourceUrl: "https://www.noctua.at/en/products/nh-l9i/specifications", price: 49, kind: "air", sockets: ["LGA1200"], heightMm: 37, tdpRating: 65 }),
-  cooler({ id: "nh-l9a", name: "NH-L9a-AM4", brand: "Noctua", price: 49, kind: "air", sockets: ["AM4", "AM5"], heightMm: 37, ramClearanceMm: 48, tdpRating: 65 }),
+  cooler({ id: "nh-l9a", name: "NH-L9a-AM4", brand: "Noctua", price: 49, kind: "air", sockets: ["AM4", "AM5"], heightMm: 37, tdpRating: 65 }),
   cooler({ id: "nh-l12s", name: "NH-L12S", brand: "Noctua", price: 79, kind: "air", sockets: [...ALL_SOCKETS], heightMm: 70, ramClearanceMm: 36, tdpRating: 120 }),
-  cooler({ id: "axp90", name: "AXP90-X47", brand: "Thermalright", price: 28, kind: "air", sockets: [...ALL_SOCKETS], heightMm: 47, ramClearanceMm: 42, tdpRating: 95 }),
+  cooler({ id: "axp90", name: "AXP90-X47", brand: "Thermalright", price: 28, kind: "air", sockets: [...ALL_SOCKETS], heightMm: 47, tdpRating: 95 }),
   cooler({ id: "lf3-240", name: "Liquid Freezer III 240", brand: "Arctic", price: 79, kind: "aio", sockets: [...ALL_SOCKETS], radiatorMm: 240, tdpRating: 250 }),
   cooler({ id: "lf3-280", name: "Liquid Freezer III 280", brand: "Arctic", price: 89, kind: "aio", sockets: [...ALL_SOCKETS], radiatorMm: 280, tdpRating: 270 }),
   cooler({ id: "lf3-360", name: "Liquid Freezer III 360", brand: "Arctic", price: 99, kind: "aio", sockets: [...ALL_SOCKETS], radiatorMm: 360, tdpRating: 300 }),
@@ -289,13 +290,13 @@ const CORE: Part[] = [
   box({ id: "jonsbo-n2", name: "N2 White", brand: "Jonsbo", price: 159, forms: ["ITX"], maxGpuMm: 197, maxGpuSlots: 1, maxCoolerMm: 65, radiators: [], psuForm: ["SFX"], maxPsuMm: 150, drive35: 5, drive25: 1, mounts: [{ size: 120, spots: 1 }], style: "nas", volumeL: 12, silhouette: "nas", face: "bays", outerMm: [222.5, 222.5, 224], paint: "#c5c9ce" }),
   box({ id: "jonsbo-n2-black", name: "N2 Black", brand: "Jonsbo", price: 159, forms: ["ITX"], maxGpuMm: 197, maxGpuSlots: 1, maxCoolerMm: 65, radiators: [], psuForm: ["SFX"], maxPsuMm: 150, drive35: 5, drive25: 1, mounts: [{ size: 120, spots: 1 }], style: "nas", volumeL: 12, silhouette: "nas", face: "bays", outerMm: [222.5, 222.5, 224], paint: "#202930" }),
   box({ id: "node804", name: "Node 804", brand: "Fractal", price: 119, forms: ["mATX", "ITX"], maxGpuMm: 320, maxGpuSlots: 3.5, maxCoolerMm: 160, radiators: [120, 240], psuForm: ["ATX"], maxPsuMm: 180, drive35: 8, drive25: 4, mounts: [{ size: 120, spots: 4 }], style: "nas", volumeL: 40.3, silhouette: "nas", face: "mesh", outerMm: [344, 389, 307], paint: "#2c3238" }),
-  box({ id: "cs380", name: "CS380", brand: "Silverstone", price: 209, forms: ["ATX", "mATX", "ITX"], maxGpuMm: 360, maxGpuSlots: 3.5, maxCoolerMm: 165, radiators: [120, 240, 280], psuForm: ["ATX"], maxPsuMm: 200, drive35: 8, drive25: 2, mounts: [{ size: 120, spots: 4 }], style: "nas", volumeL: 42, silhouette: "tower", face: "bays", paint: "#1c1e22" }),
+  box({ id: "cs380", name: "CS380", brand: "Silverstone", price: 209, forms: ["ATX", "mATX", "ITX"], maxGpuMm: 360, maxGpuSlots: 3.5, maxCoolerMm: 165, radiators: [120, 240, 280], psuForm: ["ATX"], maxPsuMm: 200, drive35: 8, drive25: 2, mounts: [{ size: 120, spots: 4 }], style: "nas", volumeL: 45, silhouette: "tower", face: "bays", outerMm: [215, 487, 426], paint: "#1c1e22" }),
   box({ id: "core-p3", name: "Core P3", brand: "Thermaltake", price: 139, forms: ["ATX", "mATX", "ITX"], maxGpuMm: 450, maxGpuSlots: 4, maxCoolerMm: 180, radiators: [120, 240, 280, 360], psuForm: ["ATX"], maxPsuMm: 220, drive35: 2, drive25: 2, mounts: [{ size: 120, spots: 3 }, { size: 140, spots: 2 }], style: "open", volumeL: 40, silhouette: "open", face: "mesh", paint: "#1a1a1a" }),
 
   psu({ id: "cm-v550-sfx-gold", name: "V550 SFX Gold", brand: "Cooler Master", modelNumber: "MPY-5501-SFHAGV", sourceUrl: "https://www.coolermaster.com/en-global/products/v550-sfx-gold.html", price: 99, watts: 550, form: "SFX", lengthMm: 100, efficiency: "Gold", modular: "full", atx3: false }),
   psu({ id: "cm-450-sfx", name: "V450 SFX", brand: "Cooler Master", price: 59, watts: 450, form: "SFX", lengthMm: 100, efficiency: "Bronze", modular: "non", atx3: false }),
   psu({ id: "sf750", name: "SF750", brand: "Corsair", price: 159, watts: 750, form: "SFX", lengthMm: 100, efficiency: "Gold", modular: "full", atx3: true }),
-  psu({ id: "sx700", name: "SX700-PT", brand: "Silverstone", price: 129, watts: 700, form: "SFX-L", lengthMm: 125, efficiency: "Platinum", modular: "full", atx3: true }),
+  psu({ id: "sx700", name: "SX700-PT", brand: "Silverstone", price: 129, watts: 700, form: "SFX", lengthMm: 100, efficiency: "Platinum", modular: "full", atx3: true }),
   psu({ id: "pure650", name: "Pure Power 12 M 650W", brand: "be quiet!", price: 89, watts: 650, form: "ATX", lengthMm: 140, efficiency: "Gold", modular: "full", atx3: false }),
   psu({ id: "focus550", name: "Focus GX-550", brand: "Seasonic", price: 79, watts: 550, form: "ATX", lengthMm: 140, efficiency: "Gold", modular: "full", atx3: false }),
   psu({ id: "rm750", name: "RM750x", brand: "Corsair", price: 119, watts: 750, form: "ATX", lengthMm: 160, efficiency: "Gold", modular: "full", atx3: true }),
@@ -339,7 +340,7 @@ function enrich(part: Part): Part {
 const map = new Map<string, Part>();
 for (const part of [...CORE, ...extra, ...ENTERPRISE_STORAGE, ...SERVER_PARTS, ...OLD_PARTS]) {
   if (map.has(part.id)) throw new Error(`Doppelte Teilenummer ${part.id}`);
-  const full = enrich(part);
+  const full = enrich(withSeries(part));
   map.set(part.id, { ...full, ...marketPrice(full) });
 }
 
