@@ -1,0 +1,106 @@
+import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { partGrams } from "@/lib/hardware/facts";
+import { rackGrid } from "@/lib/hardware/rack";
+import { resolve } from "@/lib/hardware/resolve";
+import type { RigFocus } from "@/lib/hardware/rig-layout";
+import { tb } from "@/lib/hardware/specs";
+import type { Build, Check, Finding } from "@/lib/hardware/types";
+import { cn } from "@/lib/cn";
+import { Meter, Segmented } from "./ui";
+
+const Stage = lazy(() => import("@/components/chassis-stage"));
+const PartStage = lazy(() => import("@/components/part-stage"));
+
+type View = "inside" | "outside" | "room" | "bays";
+const HEIGHT = "h-80 sm:h-[30rem]";
+
+/** Der zusammengebaute Rechner: innen, außen, Platzreserven und Laufwerksschächte. */
+export function Chassis({ build, checks, focus, onFocus }: { build: Build; checks: Check[]; focus: RigFocus; onFocus: (focus: RigFocus) => void }) {
+  const [view, setView] = useState<View>("inside");
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  useEffect(() => { if (focus !== "all") setView("inside"); }, [focus]);
+  const resolved = useMemo(() => resolve(build), [build]);
+  const findings = useMemo(() => checks.filter((check): check is Finding => check.severity !== "ok"), [checks]);
+  const { box } = resolved;
+  const views: { id: View; label: string }[] = [
+    { id: "inside", label: "Innen" },
+    ...(box ? [{ id: "outside" as const, label: "Außen" }, { id: "room" as const, label: "Platz" }] : []),
+    ...(box && (box.style === "rack" || box.style === "nas" || box.drive35 >= 6) ? [{ id: "bays" as const, label: "Schächte" }] : []),
+  ];
+  const active = views.some((item) => item.id === view) ? view : "inside";
+  const loading = <p role="status" className={cn("stage grid place-items-center text-sm text-muted", HEIGHT)}>3D-Modell lädt</p>;
+  const broken = <p className={cn("stage grid place-items-center p-6 text-center text-sm text-muted", HEIGHT)}>Dein Browser kann die 3D-Ansicht nicht zeigen. Prüfung und Liste funktionieren trotzdem.</p>;
+
+  return (
+    <figure className="panel min-w-0 overflow-hidden">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+        <div className="min-w-0 pl-1">
+          <p className="truncate">{box ? `${box.brand} ${box.name}` : "Noch ohne Gehäuse"}</p>
+          {box && <p className="text-sm text-muted">{box.volumeL.toLocaleString("de")} Liter, etwa {rigKg(resolved)} kg</p>}
+        </div>
+        {views.length > 1 && <Segmented label="Ansicht" value={active} options={views} onChange={setView} />}
+      </figcaption>
+      {active === "bays" && box ? <DriveBays resolved={resolved} /> : active === "room" ? <Room checks={checks} /> : !mounted ? loading : (
+        <StageBoundary key={active} fallback={broken}>
+          <Suspense fallback={loading}>
+            {active === "outside" && box ? <PartStage key={box.id} part={box} className={HEIGHT} /> : <Stage resolved={resolved} findings={findings} focus={focus} onFocus={onFocus} />}
+          </Suspense>
+        </StageBoundary>
+      )}
+    </figure>
+  );
+}
+
+/** Wie nah die Teile an ihren Grenzen liegen, das Engste zuerst. */
+function Room({ checks }: { checks: Check[] }) {
+  const rows = checks.filter((check) => check.fill !== undefined && check.group !== "strom").sort((a, b) => b.fill! - a.fill!);
+  if (!rows.length) return <p className="p-6 text-sm text-muted">Sobald Teile im Gehäuse stecken, zeigt diese Ansicht, wie viel Platz bleibt.</p>;
+  return (
+    <ul className="grid gap-x-8 gap-y-5 p-5 sm:grid-cols-2">
+      {rows.map((check) => (
+        <li key={check.id} className="space-y-1.5 text-sm">
+          <div className="flex justify-between gap-3"><span>{check.label}</span><span className="text-right text-muted">{check.need} / {check.have}</span></div>
+          <Meter share={check.fill!} tone={check.severity === "open" ? "info" : check.severity} label={check.label} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DriveBays({ resolved: { box, storage } }: { resolved: ReturnType<typeof resolve> }) {
+  if (!box) return null;
+  const ssds = storage.filter((drive) => drive.form === "2.5");
+  const packed = [...storage.filter((drive) => drive.form === "3.5"), ...ssds.slice(box.drive25)];
+  const columns = box.style === "rack" && box.outerMm
+    ? rackGrid(box.drive35, box.outerMm[2], box.outerMm[0]).columns
+    : Math.min(6, Math.max(3, box.drive35));
+  return (
+    <div className="space-y-4 p-4">
+      <p className="text-sm text-muted">{packed.length} von {box.drive35} Schächten für 3,5 Zoll belegt{box.drive25 > 0 ? `, dazu ${Math.min(ssds.length, box.drive25)} von ${box.drive25} Plätzen für 2,5 Zoll` : ""}</p>
+      <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {Array.from({ length: box.drive35 }, (_, index) => {
+          const drive = packed[index];
+          return (
+            <li key={index} title={drive ? `${drive.brand} ${drive.name}` : "Frei"} className={cn("min-w-0 rounded-sm border p-2 text-xs", drive ? "border-muted bg-surface-2" : "border-dashed border-line text-muted")}>
+              <span className="block font-mono text-muted">{index + 1}</span>
+              <span className="block truncate">{drive ? tb(drive.capacityGb) : "frei"}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {packed.length > box.drive35 && <p className="text-sm text-bad">{packed.length - box.drive35} Laufwerke finden keinen Schacht.</p>}
+    </div>
+  );
+}
+
+function rigKg({ cpu, board, memory, gpu, cooler, box, psu, storage, fans, expansion }: ReturnType<typeof resolve>) {
+  const grams = [cpu, board, memory, gpu, cooler, box, psu, ...storage, ...fans, ...expansion].reduce((sum, part) => sum + (part ? partGrams(part) : 0), 0);
+  return Math.round(grams / 1000);
+}
+
+class StageBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
+  state = { bad: false };
+  static getDerivedStateFromError() { return { bad: true }; }
+  render() { return this.state.bad ? this.props.fallback : this.props.children; }
+}

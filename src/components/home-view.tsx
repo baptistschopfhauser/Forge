@@ -1,0 +1,138 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { PARTS } from "@/lib/hardware/catalog";
+import { auditBuild, verdict } from "@/lib/hardware/compatibility";
+import { totalPrice } from "@/lib/hardware/estimate";
+import { PRICE_DATE } from "@/lib/hardware/market";
+import { isHeadlessProfile, isProfile, PROFILES } from "@/lib/hardware/profiles";
+import type { RigFocus } from "@/lib/hardware/rig-layout";
+import { encodeBuild } from "@/lib/hardware/share";
+import { eur } from "@/lib/hardware/specs";
+import { suggestBuild, SUGGESTABLE } from "@/lib/hardware/suggest";
+import { TEMPLATES, type Template } from "@/lib/hardware/templates";
+import type { Build, ProfileId, Resolution } from "@/lib/hardware/types";
+import { Chassis } from "./chassis";
+import { RESOLUTIONS } from "./performance-panel";
+import { Segmented, StatusIcon } from "./ui";
+
+const asBuild = (template: Template): Build => ({ ...template, updatedAt: 0 });
+const EXAMPLE = asBuild(TEMPLATES[0]);
+/** Vergleiche, an denen die meisten Fehlkäufe hängen. */
+const SHOWN = ["Sockel", "Länge der Grafikkarte", "Kühlerhöhe", "Platz über dem RAM", "Dauerlast", "Lastspitzen", "PCIe-Stromstecker", "Kühlleistung"];
+
+export function HomeView() {
+  const checks = useMemo(() => auditBuild(EXAMPLE), []);
+  const result = verdict(checks);
+  const [focus, setFocus] = useState<RigFocus>("all");
+  return (
+    <main>
+      <section className="mx-auto grid max-w-[96rem] items-center gap-8 px-3 pt-8 pb-12 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-12 lg:pt-12">
+        <div className="min-w-0">
+          <h1 className="max-w-lg text-4xl leading-[1.08] font-medium tracking-tight sm:text-5xl">Erst prüfen, ob alles passt. Dann bestellen.</h1>
+          <p className="mt-4 max-w-lg text-lg text-muted">Forge vergleicht Sockel, Maße, Strom und Anschlüsse deiner PC-Teile und zeigt dir den fertigen Rechner in 3D.</p>
+          <StartForm />
+        </div>
+        <div className="min-w-0">
+          <Chassis build={EXAMPLE} checks={checks} focus={focus} onFocus={setFocus} />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
+            <span className="flex items-center gap-2"><StatusIcon severity={result.severity} />{EXAMPLE.name}: {result.counts.ok + result.counts.info} Prüfungen bestanden</span>
+            <Link to="/bauen" search={{ vorlage: EXAMPLE.id }} className="min-h-11 content-center underline underline-offset-4">Diesen Rechner anpassen</Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-y border-line bg-surface">
+        <div className="mx-auto grid max-w-[96rem] gap-8 px-3 py-12 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div>
+            <h2 className="text-2xl font-medium">Zahlen statt Bauchgefühl</h2>
+            <p className="mt-3 max-w-md text-muted">Zu jedem Punkt siehst du, was gebraucht wird, was da ist und woher die Angabe stammt. Das hier sind echte Ergebnisse für den Rechner oben.</p>
+            <Link to="/bauen" search={{ demo: "clash" }} className="btn mt-5">Beispiel mit Konflikten öffnen</Link>
+          </div>
+          <dl className="grid gap-x-8 sm:grid-cols-2">
+            {SHOWN.map((label) => checks.find((check) => check.label === label)).map((check) => check && (
+              <div key={check.id} className="flex gap-3 border-t border-line py-3">
+                <StatusIcon severity={check.severity} className="mt-1" />
+                <div className="min-w-0"><dt>{check.label}</dt><dd className="text-sm text-muted">{check.need} gebraucht, {check.have} verfügbar</dd></div>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-[96rem] px-3 py-12 sm:px-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-2xl font-medium">Fertige Vorlagen</h2>
+          <p className="text-sm text-muted">Richtpreise, Stand {PRICE_DATE}</p>
+        </div>
+        <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {TEMPLATES.map((template) => (
+            <li key={template.id}>
+              <Link to="/bauen" search={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">
+                <span className="stage block overflow-hidden">
+                  <img src={"/hardware/builds/" + template.id + ".webp"} alt="" width={640} height={400} loading="lazy" className="aspect-[8/5] w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]" />
+                </span>
+                <span className="flex flex-1 flex-col p-4">
+                  <span className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium">{template.name}</span><span className="font-mono text-sm">{eur(totalPrice(asBuild(template)))}</span></span>
+                  <span className="mt-1 text-sm text-muted">{template.blurb}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-8 text-muted">
+          Lieber erst stöbern? Im <Link to="/katalog" className="text-fg underline underline-offset-4">Katalog</Link> stehen {PARTS.length.toLocaleString("de")} Teile mit 3D-Modell und Datenblatt.
+        </p>
+      </section>
+    </main>
+  );
+}
+
+function StartForm() {
+  const navigate = useNavigate();
+  const [profile, setProfile] = useState<ProfileId>("gaming");
+  const [resolution, setResolution] = useState<Resolution>("1440");
+  const [budget, setBudget] = useState("2000");
+  const [message, setMessage] = useState("");
+  const amount = Number(budget.replace(/\D/g, ""));
+  const guided = SUGGESTABLE.includes(profile);
+  const template = TEMPLATES.find((item) => item.profile === profile);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!guided) {
+      void navigate({ to: "/bauen", search: template ? { vorlage: template.id } : { profil: profile } });
+      return;
+    }
+    if (!amount) return setMessage("Trag ein Budget ein, dann baut Forge einen Vorschlag.");
+    const build = suggestBuild({ profile, resolution, budget: amount });
+    if (!build) return setMessage(`Für ${eur(amount)} gibt es derzeit keinen vollständigen Rechner mit neuen Teilen. Erhöhe das Budget oder stell ihn selbst zusammen und markiere, was du schon hast.`);
+    void navigate({ to: "/bauen", search: { b: encodeBuild({ ...build, id: "", updatedAt: 0 }) } });
+  };
+
+  return (
+    <form onSubmit={submit} className="panel mt-7 max-w-xl space-y-4 p-4 sm:p-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="text-sm text-muted">
+          Wofür
+          <select className="field mt-1 w-full px-3 text-base" value={profile} onChange={(event) => { if (isProfile(event.target.value)) setProfile(event.target.value); setMessage(""); }}>
+            {PROFILES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        {guided && (
+          <label className="text-sm text-muted">
+            Budget in Euro
+            <input inputMode="numeric" value={budget} onChange={(event) => { setBudget(event.target.value.replace(/\D/g, "").slice(0, 6)); setMessage(""); }} className="field mt-1 w-full px-3 font-mono text-base" />
+          </label>
+        )}
+      </div>
+      {!isHeadlessProfile(profile) && (
+        <div className="text-sm text-muted">Auflösung deines Monitors<div className="mt-1"><Segmented label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTIONS} className="flex" /></div></div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="btn btn-primary flex-1">{guided ? "Vorschlag bauen" : template ? "Mit Vorlage anfangen" : "Anfangen"}</button>
+        <Link to="/bauen" search={{ neu: "1", profil: profile, ziel: resolution, budget: guided && amount ? amount : undefined }} className="btn flex-1">Selbst zusammenstellen</Link>
+      </div>
+      {message && <p role="alert" className="text-sm text-warn">{message}</p>}
+    </form>
+  );
+}

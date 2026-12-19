@@ -1,0 +1,72 @@
+const BRAND_PAINT: Record<string, string> = {
+  AMD: "#c41e3a",
+  Intel: "#0b6bcb",
+  NVIDIA: "#161a14",
+  ASUS: "#2a2a2a",
+  MSI: "#1a1a1a",
+  Gigabyte: "#2c2c2c",
+  ASRock: "#3d342c",
+  "ASRock Rack": "#2c3136",
+  Sapphire: "#152033",
+  PowerColor: "#3a1214",
+  XFX: "#242018",
+  Zotac: "#1c1c1c",
+  Palit: "#2a2416",
+  Gainward: "#1c2433",
+  Inno3D: "#22262c",
+  PNY: "#2a2a2a",
+  Sparkle: "#243044",
+  Acer: "#2a2a2a",
+  Jonsbo: "#23262a",
+  Fractal: "#3a4148",
+  "Lian Li": "#d5dae0",
+  NZXT: "#f3f3f1",
+  Corsair: "#1c1f24",
+  "be quiet!": "#161616",
+  Noctua: "#7d6548",
+  Thermalright: "#2c3036",
+  Arctic: "#f4f4f2",
+  Deepcool: "#22262b",
+  Scythe: "#2a2e28",
+  "ID-Cooling": "#1e242c",
+  "Cooler Master": "#22262b",
+  Kingston: "#1a1a1a",
+  "G.Skill": "#111111",
+  Crucial: "#2a2a2a",
+  CorsairRam: "#1c1f24",
+  TeamGroup: "#1a1a1a",
+  Patriot: "#3a1c1c",
+  ADATA: "#222",
+  Samsung: "#111111",
+  WD: "#1d4e89",
+  Seagate: "#6e8ea8",
+  Toshiba: "#22262c",
+  Seasonic: "#1a1a1a",
+  FSP: "#2a2a2a",
+  Silverstone: "#2c3034",
+  Phanteks: "#22262b",
+  Hyte: "#eceae6",
+  Montech: "#2a2e33",
+  Antec: "#1c1c1c",
+  Thermaltake: "#1a1a1a",
+  SSUPD: "#d8d4cc",
+  NCASE: "#c8ccd0",
+  "FormD": "#1c1c1c",
+  Streacom: "#b7bcc2",
+  InWin: "#e8e8e6",
+  Broadcom: "#1a3a6b",
+  Elgato: "#222",
+  Mellanox: "#1a1a1a",
+  Supermicro: "#1c242c",
+};
+
+export function brandPaint(brand: string, fallback = "#2c343c") {
+  return BRAND_PAINT[brand] ?? fallback;
+}
+
+export function chipAccent(name: string) {
+  if (/radeon|\brx\b/i.test(name)) return "#ed1c24";
+  if (/\barc\b/i.test(name)) return "#00aeef";
+  if (/geforce|\brtx\b/i.test(name)) return "#76b900";
+  return "#c6f54e";
+}

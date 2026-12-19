@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import * as Tabs from "@radix-ui/react-tabs";
+import { FolderOpen, Plus, Undo2 } from "lucide-react";
+import { auditBuild, verdict } from "@/lib/hardware/compatibility";
+import { totalPrice } from "@/lib/hardware/estimate";
+import { isHeadlessProfile, isProfile, PROFILES, SLOT_LABEL } from "@/lib/hardware/profiles";
+import { powerDraw } from "@/lib/hardware/power";
+import { resolve } from "@/lib/hardware/resolve";
+import type { RigFocus } from "@/lib/hardware/rig-layout";
+import { eur } from "@/lib/hardware/specs";
+import { useActiveBuild, useForge } from "@/lib/hardware/store";
+import type { SlotKey } from "@/lib/hardware/types";
+import { cn } from "@/lib/cn";
+import { BuildsSheet } from "./builds-sheet";
+import { Chassis } from "./chassis";
+import { CheckPanel } from "./check-panel";
+import { PerformancePanel, RESOLUTIONS } from "./performance-panel";
+import { Picker } from "./picker";
+import { PowerPanel } from "./power-panel";
+import { ShoppingPanel } from "./shopping-panel";
+import { SlotList } from "./slot-list";
+import { Segmented, STATUS } from "./ui";
+
+const TABS = [["teile", "Teile"], ["pruefung", "Prüfung"], ["strom", "Strom"], ["leistung", "Leistung"], ["einkauf", "Einkauf"]] as const;
+type Tab = (typeof TABS)[number][0];
+
+const FOCUS: Record<SlotKey, RigFocus> = {
+  cpu: "motherboard", memory: "motherboard", motherboard: "motherboard", gpu: "gpu", cooler: "cooler",
+  psu: "psu", storage: "storage", case: "all", fans: "all", expansion: "motherboard",
+};
+
+export function BuilderView() {
+  const build = useActiveBuild();
+  const count = useForge((state) => state.builds.length);
+  const canUndo = useForge((state) => state.history.length > 0);
+  const { setProfile, setResolution, rename, undo, setBudget } = useForge.getState();
+  const [slot, setSlot] = useState<SlotKey | null>(null);
+  const [tab, setTab] = useState<Tab>("teile");
+  const [focus, setFocus] = useState<RigFocus>("all");
+  const [showBuilds, setShowBuilds] = useState(false);
+
+  const checks = useMemo(() => auditBuild(build), [build]);
+  const result = useMemo(() => verdict(checks), [checks]);
+  const resolved = useMemo(() => resolve(build), [build]);
+  const draw = useMemo(() => powerDraw(resolved), [resolved]);
+  const price = totalPrice(build);
+  const next = checks.find((check) => check.severity === "open" && check.id.startsWith("missing:"))?.slots[0];
+  const problems = result.counts.block + result.counts.warn;
+
+  const pick = useCallback((key: SlotKey) => setSlot(key), []);
+  const show = useCallback((key: SlotKey) => {
+    setFocus(FOCUS[key]);
+    document.getElementById("modell")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement | null)?.closest("input, textarea, select, [role=dialog]")) return;
+      event.preventDefault();
+      setSlot(next ?? "gpu");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [next]);
+
+  const { icon: Icon, text } = STATUS[result.severity];
+  return (
+    <main className="mx-auto max-w-[96rem] px-3 pt-4 pb-28 sm:px-5 lg:pb-12">
+      <div className="no-print mb-4 flex flex-wrap items-end gap-x-3 gap-y-3">
+        <input value={build.name} maxLength={60} onChange={(event) => rename(event.target.value)} aria-label="Name des Builds"
+          className="min-w-0 flex-1 basis-56 rounded-md bg-transparent py-1.5 text-2xl font-medium outline-none hover:bg-surface focus:bg-surface" />
+        <div className="flex gap-2">
+          <button type="button" className="btn px-3" onClick={undo} disabled={!canUndo}><Undo2 className="size-4" />Rückgängig</button>
+          <button type="button" className="btn px-3" onClick={() => setShowBuilds(true)}><FolderOpen className="size-4" />Builds ({count})</button>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div id="modell" className="no-print min-w-0 space-y-4 lg:sticky lg:top-20">
+          <Chassis build={build} checks={checks} focus={focus} onFocus={setFocus} />
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs text-muted">
+              Einsatz
+              <select className="field mt-1 block px-3" value={build.profile} onChange={(event) => { if (isProfile(event.target.value)) setProfile(event.target.value); }}>
+                {PROFILES.map((profile) => <option key={profile.id} value={profile.id}>{profile.label}</option>)}
+              </select>
+            </label>
+            {!isHeadlessProfile(build.profile) && <div className="text-xs text-muted">Auflösung<div className="mt-1"><Segmented label="Zielauflösung" value={build.resolution} onChange={setResolution} options={RESOLUTIONS} /></div></div>}
+            <label className="text-xs text-muted">
+              Budget in Euro
+              <input inputMode="numeric" value={build.budget ?? ""} placeholder="offen" className="field mt-1 block w-28 px-3 font-mono"
+                onChange={(event) => setBudget(Number(event.target.value.replace(/\D/g, "").slice(0, 6)) || undefined)} />
+            </label>
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          <section aria-live="polite" className={cn("panel p-4", result.severity === "block" && "border-bad/60", result.severity === "warn" && "border-warn/50")}>
+            <div className="flex items-start gap-3">
+              <Icon aria-hidden className={cn("mt-1 size-6 shrink-0", text)} />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-xl font-medium">{result.title}</h2>
+                <p className="text-sm text-muted">{result.detail}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-mono text-xl tabular-nums">{eur(price)}</p>
+                {build.budget
+                  ? <p className={cn("text-sm", price > build.budget ? "text-bad" : "text-ok")}>{eur(Math.abs(build.budget - price))} {price > build.budget ? "zu viel" : "übrig"}</p>
+                  : <p className="text-sm text-muted">bis {draw.watts} W</p>}
+              </div>
+            </div>
+            <div className="no-print mt-3 flex flex-wrap gap-2 empty:hidden">
+              {problems > 0 && tab !== "pruefung" && <button type="button" className={cn("btn", result.counts.block > 0 && "btn-primary")} onClick={() => setTab("pruefung")}>{result.counts.block ? "Konflikt lösen" : "Hinweise ansehen"}</button>}
+              {next && <button type="button" className={cn("btn", !result.counts.block && "btn-primary")} onClick={() => setSlot(next)}><Plus className="size-4" />{SLOT_LABEL[next]} wählen</button>}
+            </div>
+          </section>
+
+          <Tabs.Root value={tab} onValueChange={(value) => setTab(value as Tab)}>
+            <Tabs.List aria-label="Bereiche" className="no-print scroll-x sticky top-16 z-30 -mx-3 flex gap-1 border-b border-line bg-canvas/95 px-3 backdrop-blur sm:mx-0 sm:px-0">
+              {TABS.map(([id, label]) => (
+                <Tabs.Trigger key={id} value={id} className="min-h-12 shrink-0 border-b-2 border-transparent px-2.5 text-sm text-muted hover:text-fg data-[state=active]:border-accent data-[state=active]:text-fg focus-visible:-outline-offset-2 sm:px-4">
+                  {label}{id === "pruefung" && problems > 0 && <span className={cn("ml-1.5", result.counts.block ? "text-bad" : "text-warn")}>{problems}</span>}
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+            <Tabs.Content value="teile" className="pt-4 outline-none"><SlotList key={build.id} build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
+            <Tabs.Content value="pruefung" className="pt-4 outline-none"><CheckPanel build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
+            <Tabs.Content value="strom" className="pt-4 outline-none"><PowerPanel build={build} /></Tabs.Content>
+            <Tabs.Content value="leistung" className="pt-4 outline-none"><PerformancePanel build={build} /></Tabs.Content>
+            <Tabs.Content value="einkauf" className="pt-4 outline-none"><ShoppingPanel build={build} checks={checks} /></Tabs.Content>
+          </Tabs.Root>
+        </div>
+      </div>
+
+      <button type="button" onClick={() => { setTab("pruefung"); window.scrollTo({ top: document.getElementById("modell")!.offsetHeight, behavior: "smooth" }); }}
+        className="no-print fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-line bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-left backdrop-blur lg:hidden">
+        <Icon aria-hidden className={cn("size-5 shrink-0", text)} />
+        <span className="min-w-0 flex-1 truncate">{result.title}</span>
+        <span className="font-mono text-sm text-muted">{draw.watts} W</span>
+        <span className="font-mono tabular-nums">{eur(price)}</span>
+      </button>
+
+      <Picker slot={slot} onClose={() => setSlot(null)} />
+      <BuildsSheet open={showBuilds} onClose={() => setShowBuilds(false)} />
+    </main>
+  );
+}

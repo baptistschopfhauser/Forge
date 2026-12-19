@@ -1,0 +1,665 @@
+import { radiatorDepth, radiatorSide, radiatorSides, SIDE_LABEL } from "./cases";
+import { PARTS_BY, getPart } from "./catalog";
+import { chipset, cpuYear } from "./chips";
+import { totalPrice } from "./estimate";
+import { boardEps, boardUsbC, caseUsbC, gpuPlugs, partBasis, pcieSpeed, psuLeads, slotCovers } from "./facts";
+import { install, isMulti, MAX_MULTI } from "./mutate";
+import { measuredModel } from "./part-visuals";
+import { powerDraw, psuExcursion } from "./power";
+import { isHeadlessProfile } from "./profiles";
+import { activeCpu, resolve } from "./resolve";
+import type { Build, CasePart, Check, CheckGroup, Cooler, Finding, Motherboard, Part, SlotKey } from "./types";
+
+export { powerDraw } from "./power";
+export { resolve, type Resolved } from "./resolve";
+
+type Problem = Pick<Check, "id" | "title" | "detail"> & { severity: Finding["severity"] };
+type Compare = {
+  group: CheckGroup;
+  label: string;
+  need?: string;
+  have?: string;
+  fill?: number;
+  slots: SlotKey[];
+  parts: (Part | undefined)[];
+  basis?: Check["basis"];
+  note?: string;
+};
+
+function pcieFits(slots: number[], demands: number[]) {
+  const open = [...slots].sort((a, b) => a - b);
+  const cards = [...demands].sort((a, b) => b - a);
+  const used = open.map(() => false);
+  for (const card of cards) {
+    const index = open.findIndex((slot, item) => !used[item] && slot >= card);
+    if (index < 0) return false;
+    used[index] = true;
+  }
+  return true;
+}
+
+function slotBays(form: Motherboard["form"]) {
+  if (form === "ITX") return 1;
+  if (form === "mATX") return 4;
+  return 7;
+}
+
+export function radiatorFans(mm: number): { size: 120 | 140; count: number } | undefined {
+  if (mm === 120) return { size: 120, count: 1 };
+  if (mm === 140) return { size: 140, count: 1 };
+  if (mm === 240) return { size: 120, count: 2 };
+  if (mm === 280) return { size: 140, count: 2 };
+  if (mm === 360) return { size: 120, count: 3 };
+  if (mm === 420) return { size: 140, count: 3 };
+  if (mm === 480) return { size: 120, count: 4 };
+  return undefined;
+}
+
+/** Dauerlast, die die Spannungswandler einer Boardklasse ohne starken Luftstrom tragen. Faustwerte, keine Herstellerzusage. */
+const VRM_WATTS: Record<Motherboard["vrm"], number> = { entry: 120, mid: 180, high: 260, extreme: 400 };
+
+/** Grafikkartenlänge, die nach Abzug eines Radiators in der Front bleibt. */
+function gpuRoom(box: CasePart, cooler?: Cooler, side?: string): { mm: number; known: boolean } {
+  if (cooler?.kind !== "aio" || side !== "front") return { mm: box.maxGpuMm, known: true };
+  if (box.gpuWithFrontRadMm) return { mm: box.gpuWithFrontRadMm, known: true };
+  return { mm: box.maxGpuMm - radiatorDepth(cooler), known: false };
+}
+
+/** Prüft alles, was sich mit den gewählten Teilen prüfen lässt, und behält auch die bestandenen Vergleiche. */
+export function auditBuild(build: Build): Check[] {
+  const resolved = resolve(build);
+  const checks: Check[] = [];
+  const chip = activeCpu(resolved);
+  const { cpu, board, memory, gpu, cooler, box, psu, storage, expansion } = resolved;
+
+  const ids = (parts: (Part | undefined)[]) => [...new Set(parts.filter((part): part is Part => !!part).map((part) => part.id))];
+  /** Ein Vergleich. Die erste zutreffende Abweichung zählt, sonst gilt er als bestanden. */
+  const compare = (entry: Compare, ...problems: (Problem | false | undefined)[]) => {
+    const { parts, note, ...rest } = entry;
+    const problem = problems.find((item): item is Problem => !!item);
+    checks.push({
+      severity: "ok",
+      id: `ok:${entry.label}`,
+      title: entry.label,
+      detail: note ?? "",
+      basis: partBasis(...parts),
+      ...rest,
+      ...problem,
+      partIds: ids(parts),
+    });
+  };
+  const missing = (slot: SlotKey, title: string, detail: string) =>
+    checks.push({ id: `missing:${slot}`, severity: "open", group: "nutzung", label: title, title, detail, slots: [slot], partIds: [] });
+  const note = (group: CheckGroup, problem: Problem, slots: SlotKey[], parts: (Part | undefined)[]) =>
+    checks.push({ ...problem, group, label: problem.title, slots, partIds: ids(parts) });
+
+  const needsDisplay = !isHeadlessProfile(build.profile);
+  const needsGpu = build.profile === "gaming" || build.profile === "creator" || build.profile === "sff";
+  const draw = powerDraw(resolved);
+
+  /* Vollständigkeit */
+  if (!board) missing("motherboard", "Mainboard fehlt", "Sockel, Steckplätze, Anschlüsse und Speicherlimit sind noch offen.");
+  if (!board?.integrated && !cpu) missing("cpu", "Prozessor fehlt", "Wähle eine CPU oder ein Board mit verlötetem Chip.");
+  if (!memory) missing("memory", "Arbeitsspeicher fehlt", "Typ, Modulzahl und Takt sind noch offen.");
+  if (needsGpu && !gpu) missing("gpu", "Grafikkarte fehlt", "Dieses Profil rechnet mit einer eigenen Grafikkarte.");
+  if (!storage.length) missing("storage", "Kein Laufwerk", "Ohne Datenträger startet kein System.");
+  if (chip && chip.tdp > 35 && !cooler) missing("cooler", "Kühlung fehlt", `${chip.name} nimmt dauerhaft bis zu ${chip.maxW} W auf.`);
+  if (!box) missing("case", "Gehäuse fehlt", "Länge, Höhe, Schächte und Netzteilformat sind noch offen.");
+  if (!psu) missing("psu", "Netzteil fehlt", `Stecker und Baulänge sind noch offen.${draw.watts ? ` Die Last liegt bei etwa ${draw.watts} W.` : ""}`);
+
+  /* Plattform */
+  if (board?.integrated && cpu) {
+    note("plattform", { id: "cpu:soldered", severity: "block", title: "CPU ist schon verlötet", detail: `${board.name} trägt ${board.integrated.name}. Eine zweite CPU passt nicht.` }, ["cpu", "motherboard"], [board, cpu]);
+  }
+  if (cpu && board && !board.integrated) {
+    const slots: SlotKey[] = ["cpu", "motherboard"];
+    const parts = [cpu, board];
+    compare(
+      { group: "plattform", label: "Sockel", need: cpu.socket, have: board.socket, slots, parts },
+      cpu.socket !== board.socket && { id: "socket", severity: "block", title: "Sockel passt nicht", detail: `${cpu.name} ist ${cpu.socket}, ${board.name} ist ${board.socket}.` },
+    );
+    if (cpu.socket === board.socket) {
+      const chips = chipset(board);
+      // Xeon E-2400 und Core teilen sich den Sockel LGA1700, aber nicht den Chipsatz.
+      const serverChip = cpu.family === "xeon-e";
+      compare(
+        { group: "plattform", label: "Chipsatz und BIOS", need: cpu.name, have: board.chipset, slots, parts },
+        cpu.socket === "LGA1700" && serverChip !== (board.chipset === "C262") && {
+          id: "bios", severity: "block", title: "Chipsatz nimmt den Prozessor nicht",
+          detail: serverChip ? `${cpu.name} läuft nur auf C262 und C266, nicht auf ${board.chipset}.` : `${board.chipset} ist für Xeon E gebaut und startet keinen ${cpu.name}.`,
+        },
+        !board.bios.includes(cpu.family) && {
+          id: "bios", severity: "warn", title: "BIOS-Update wahrscheinlich",
+          detail: `${board.chipset} startet ${cpu.name} oft erst nach einem Update. Achte auf ein Board mit BIOS-Flashback.`,
+        },
+        cpuYear(cpu) > chips.year && {
+          id: "bios-age", severity: "info", title: "Auf aktuellen BIOS-Stand achten",
+          detail: `Boards mit ${board.chipset} gibt es seit ${chips.year}, ${cpu.name} kam später. Lagerware kann ein BIOS tragen, das den Prozessor noch nicht kennt.`,
+        },
+      );
+      if (cpu.brand === "Intel" && /\dKF?\b/.test(cpu.name) && !chips.cpuOc) {
+        note("plattform", { id: "no-oc", severity: "info", title: "Kein Übertakten mit diesem Chipsatz", detail: `${board.chipset} lässt den freien Multiplikator von ${cpu.name} ungenutzt. Im Normalbetrieb fehlt nichts.` }, slots, parts);
+      }
+    }
+    compare(
+      { group: "speicher", label: "Speichertyp der CPU", need: board.memoryType, have: cpu.mem.join(" / "), slots, parts },
+      !cpu.mem.includes(board.memoryType) && { id: "cpu-mem", severity: "block", title: "CPU und Board-Speicher widersprechen sich", detail: `${cpu.name} spricht ${cpu.mem.join("/")}, das Board ist ${board.memoryType}.` },
+    );
+    const limit = VRM_WATTS[board.vrm];
+    compare(
+      { group: "strom", label: "Spannungswandler", fill: cpu.watt / limit, need: `${cpu.watt} W`, have: `etwa ${limit} W`, slots, parts, basis: "norm" },
+      cpu.watt > limit * 1.25 && { id: "vrm", severity: "warn", title: "Spannungswandler unter der CPU-Last", detail: `${cpu.name} zieht dauerhaft bis ${cpu.watt} W. Boards dieser Klasse tragen etwa ${limit} W und drosseln dann.` },
+      cpu.watt > limit && { id: "vrm-limit", severity: "info", title: "Board begrenzt den Dauerturbo", detail: `${cpu.watt} W Turboleistung an einem Board für etwa ${limit} W. Im Spiel unkritisch, bei langem Rendern fällt der Takt.` },
+    );
+  }
+
+  /* Speicher */
+  if (memory && board) {
+    const slots: SlotKey[] = ["memory", "motherboard"];
+    const parts = [memory, board];
+    const sameType = memory.type === board.memoryType;
+    compare(
+      { group: "speicher", label: "Speichertyp", need: board.memoryType, have: memory.type, slots, parts },
+      !sameType && { id: "ram-type", severity: "block", title: "Falscher RAM-Typ", detail: `${memory.name} ist ${memory.type}, ${board.name} nimmt ${board.memoryType}.` },
+    );
+    compare(
+      { group: "speicher", label: "Modulbauform", need: board.dimm, have: memory.dimm, slots, parts },
+      memory.dimm !== board.dimm && { id: "ram-dimm", severity: "block", title: "Falsche Modulbauform", detail: `${memory.dimm} passt nicht in ${board.dimm}-Slots.` },
+    );
+    compare(
+      { group: "speicher", label: "Speicherplätze", fill: memory.sticks / board.memorySlots, need: `${memory.sticks} Modul${memory.sticks === 1 ? "" : "e"}`, have: `${board.memorySlots} Platz${board.memorySlots === 1 ? "" : "e"}`.replace("Platze", "Plätze"), slots, parts },
+      memory.sticks > board.memorySlots && { id: "ram-slots", severity: "block", title: "Zu viele Riegel", detail: `${memory.sticks} Module, das Board hat ${board.memorySlots} Slot${board.memorySlots === 1 ? "" : "s"}.` },
+      board.memorySlots >= 2 && memory.sticks === 1 && board.dimm === "UDIMM" && { id: "ram-channel", severity: "warn", title: "Nur ein Modul", detail: "Ein Riegel lässt den zweiten Kanal leer. Ein 2er-Kit ist spürbar schneller." },
+    );
+    compare(
+      { group: "speicher", label: "Kapazität", fill: memory.sizeGb / board.maxMemoryGb, need: `${memory.sizeGb} GB`, have: `max. ${board.maxMemoryGb} GB`, slots, parts },
+      memory.sizeGb > board.maxMemoryGb && { id: "ram-cap", severity: "block", title: "Mehr RAM als das Board trägt", detail: `${memory.sizeGb} GB bei einem Limit von ${board.maxMemoryGb} GB.` },
+    );
+    compare(
+      { group: "speicher", label: "ECC am Board", need: memory.ecc ? "ECC" : "ohne ECC", have: { none: "nur ohne ECC", optional: "beides", required: "nur ECC" }[board.ecc], slots, parts },
+      memory.ecc && board.ecc === "none" && { id: "ram-ecc-board", severity: "block", title: "Board nimmt kein ECC", detail: `${board.name} ist für ungepufferten Nicht-ECC-Speicher ausgelegt.` },
+      !memory.ecc && board.ecc === "required" && { id: "ram-ecc-required", severity: "block", title: "ECC ist Pflicht", detail: `${board.name} startet nur mit ECC-Speicher.` },
+      build.profile === "nas" && board.ecc === "optional" && !memory.ecc && { id: "nas-ecc", severity: "warn", title: "NAS ohne ECC", detail: `${board.name} kann ECC. Für ein System, das immer an ist, ist das die sinnvollere Wahl.` },
+    );
+    if (sameType) {
+      const native = chip?.ramNative?.[memory.type];
+      const full = memory.sticks >= 4;
+      const promised = native && (full ? (native[1] ?? native[0]) : native[0]);
+      compare(
+        { group: "speicher", label: "Speichertakt", need: `${memory.speed} MT/s`, have: `Board ${board.maxMemoryMHz}${promised ? `, CPU ${promised}` : ""} MT/s`, slots, parts },
+        memory.speed > board.maxMemoryMHz && { id: "ram-speed", severity: memory.ecc ? "info" : "warn", title: "RAM taktet herunter", detail: `${memory.speed} MT/s, das Board nennt ${board.maxMemoryMHz} MT/s. Es läuft, aber nicht mit dem Kit-Takt.` },
+        full && memory.dimm === "UDIMM" && memory.type === "DDR5" && memory.speed >= 5600 && {
+          id: "ram-quad", severity: "warn", title: "Vier Riegel halten den Takt selten",
+          detail: `${memory.speed} MT/s auf vier Modulen.${native?.[1] ? ` ${chip?.name} ist mit vier Riegeln nur bis ${native[1]} MT/s zugesagt.` : ""} Zwei Riegel sind die stabile Wahl.`,
+        },
+        !!promised && memory.speed > promised && {
+          id: "ram-xmp", severity: "info", title: chipset(board).ramOc ? "Takt braucht EXPO oder XMP" : "Speicher läuft mit CPU-Takt",
+          detail: chipset(board).ramOc
+            ? `${chip?.name} sagt ${promised} MT/s zu, das Kit schafft ${memory.speed} MT/s. Das Profil im BIOS einschalten, sonst läuft der Speicher langsamer.`
+            : `${board.chipset} kennt keine Speicherprofile. Das Kit läuft mit ${promised} statt ${memory.speed} MT/s.`,
+        },
+      );
+    }
+  }
+  if (memory?.ecc && chip) {
+    compare(
+      { group: "speicher", label: "ECC in der CPU", need: "ECC", have: chip.ecc ? "ECC" : "kein ECC", slots: ["memory", "cpu", "motherboard"], parts: [memory, cpu ?? board] },
+      !chip.ecc && { id: "ram-ecc-cpu", severity: "block", title: "CPU unterstützt kein ECC", detail: `${chip.name} kann mit diesem ECC-Kit nicht betrieben werden.` },
+    );
+  }
+
+  /* Maße */
+  if (board && box) {
+    compare(
+      { group: "masse", label: "Boardformat", need: board.form, have: box.forms.join(", "), slots: ["motherboard", "case"], parts: [board, box] },
+      !box.forms.includes(board.form) && { id: "form", severity: "block", title: "Board passt nicht ins Gehäuse", detail: `${board.form} ist in ${box.name} nicht vorgesehen (${box.forms.join(", ")}).` },
+    );
+  }
+  const rad = cooler?.kind === "aio" ? (cooler.radiatorMm ?? 0) : 0;
+  const side = box && rad ? radiatorSide(box, rad, resolved.radiatorSide) : undefined;
+  if (gpu && box) {
+    const slots: SlotKey[] = ["gpu", "case"];
+    const parts = [gpu, box];
+    const guessed = gpu.guessed ? " Die Kartenmaße sind geschätzt, prüfe das Datenblatt deines Modells." : "";
+    const rest = box.maxGpuMm - gpu.lengthMm;
+    const room = gpuRoom(box, cooler, side);
+    const tight = room.mm - gpu.lengthMm;
+    compare(
+      {
+        group: "masse", label: "Länge der Grafikkarte", fill: gpu.lengthMm / room.mm, need: `${gpu.lengthMm} mm`,
+        have: side === "front" ? `${room.mm} mm mit Radiator vorn` : `max. ${box.maxGpuMm} mm`,
+        slots: side === "front" ? ["gpu", "cooler", "case"] : slots, parts: side === "front" ? [gpu, cooler, box] : parts,
+        note: `${tight} mm Luft.${guessed}`,
+      },
+      rest < 0 && { id: "gpu-length", severity: "block", title: "Grafikkarte zu lang", detail: `${gpu.name} ist ${gpu.lengthMm} mm lang, ${box.name} erlaubt ${box.maxGpuMm} mm.${guessed}` },
+      tight < 0 && {
+        id: "gpu-rad", severity: room.known ? "block" : "warn", title: "Radiator nimmt der Grafikkarte den Platz",
+        detail: `Mit dem ${rad}-mm-Radiator vorn bleiben ${room.known ? "" : "etwa "}${room.mm} mm, die Karte hat ${gpu.lengthMm} mm.${radiatorSides(box, rad).sides.length > 1 ? " Setze den Radiator an eine andere Stelle." : ""}${guessed}`,
+      },
+      tight <= 10 && { id: "gpu-tight", severity: "warn", title: "Grafikkarte sitzt auf Kante", detail: `Nur ${tight} mm Luft bis zum Limit von ${room.mm} mm. Kabel und Frontlüfter werden eng.${guessed}` },
+    );
+    compare(
+      { group: "masse", label: "Dicke der Grafikkarte", fill: gpu.slots / box.maxGpuSlots, need: `${gpu.slots} Slots`, have: `max. ${box.maxGpuSlots} Slots`, slots, parts },
+      gpu.slots > box.maxGpuSlots && { id: "gpu-slots", severity: "block", title: "Grafikkarte zu dick", detail: `${gpu.slots} Slots bei maximal ${box.maxGpuSlots} im Gehäuse.` },
+    );
+    const dimensions = box.id === "fractal-terra" ? measuredModel(gpu)?.dimensionsMm : undefined;
+    if (dimensions) {
+      const [, thickness, height] = dimensions;
+      const coolerHeight = cooler?.kind === "air" ? (cooler.heightMm ?? 0) : 0;
+      const coolerLimits = [77, 72, 67, 62, 57, 53, 48];
+      const gpuLimits = height <= 131 ? [43, 48, 53, 58, 63, 67, 72] : [33, 38, 43, 48, 53, 57, 62];
+      compare(
+        { group: "masse", label: "Trennwand im Terra", need: `${thickness} + ${coolerHeight} mm`, have: "sieben Positionen", slots: ["gpu", "cooler", "case"], parts: [gpu, box, cooler] },
+        (height > 145 || !gpuLimits.some((limit, index) => thickness <= limit && coolerHeight <= coolerLimits[index])) && {
+          id: "gpu-terra-spine", severity: "block", title: "Grafikkarte und Kühler passen im Terra nicht zusammen",
+          detail: `Die Grafikkarte ist ${height} mm hoch und ${thickness} mm dick. In keiner der sieben Positionen ist genug Platz für diese Kombination.`,
+        },
+      );
+    }
+  }
+
+  /* Kühlung */
+  if (cooler && cpu && !board?.integrated) {
+    compare(
+      { group: "kuehlung", label: "Kühlerhalterung", need: cpu.socket, have: cooler.sockets.join(", "), slots: ["cooler", "cpu"], parts: [cooler, cpu] },
+      !cooler.sockets.includes(cpu.socket) && { id: "cooler-socket", severity: "block", title: "Kühler hat den Sockel nicht", detail: `${cooler.name} unterstützt ${cooler.sockets.join(", ")}, nicht ${cpu.socket}.` },
+    );
+  }
+  if (cooler && chip) {
+    compare(
+      { group: "kuehlung", label: "Kühlleistung", fill: chip.maxW / cooler.tdpRating, need: `${chip.tdp} W, im Turbo ${chip.maxW} W`, have: `bis ${cooler.tdpRating} W`, slots: ["cooler", "cpu"], parts: [cooler, cpu ?? board], basis: "katalog" },
+      (cooler.tdpRating < chip.tdp || cooler.tdpRating < chip.maxW * 0.7) && {
+        id: "cooler-tdp", severity: "warn", title: "Kühler zu klein für die CPU",
+        detail: `${cooler.name} führt bis ${cooler.tdpRating} W ab. ${chip.name} hat ${chip.tdp} W Nennleistung und zieht im Turbo bis ${chip.maxW} W.`,
+      },
+      cooler.tdpRating < chip.maxW && {
+        id: "cooler-turbo", severity: "info", title: "Kühler begrenzt den Dauerturbo",
+        detail: `${chip.maxW} W Turboleistung an einem Kühler für ${cooler.tdpRating} W. In Spielen reicht das, bei langer Volllast sinkt der Takt.`,
+      },
+    );
+  }
+  if (cooler && box) {
+    const slots: SlotKey[] = ["cooler", "case"];
+    if (cooler.kind === "air" && cooler.heightMm) {
+      const rest = Math.round((box.maxCoolerMm - cooler.heightMm) * 10) / 10;
+      compare(
+        { group: "kuehlung", label: "Kühlerhöhe", fill: cooler.heightMm / box.maxCoolerMm, need: `${cooler.heightMm} mm`, have: `max. ${box.maxCoolerMm} mm`, slots, parts: [cooler, box], note: `${rest} mm Luft.` },
+        rest < 0 && { id: "cooler-height", severity: "block", title: "Kühler zu hoch", detail: `${cooler.heightMm} mm Turm, ${box.name} erlaubt ${box.maxCoolerMm} mm.` },
+        rest < 4 && box.style !== "rack" && { id: "cooler-tight", severity: "warn", title: "Kühlerhöhe ist knapp", detail: `${rest} mm bis zur Seitenwand. Das liegt im Bereich der Fertigungstoleranz.` },
+      );
+    }
+    if (rad) {
+      const { sides } = radiatorSides(box, rad);
+      compare(
+        {
+          group: "kuehlung", label: "Radiatorplatz", need: `${rad} mm`, have: sides.length ? sides.map((item) => SIDE_LABEL[item]).join(", ") : "kein Platz",
+          slots, parts: [cooler, box], ...(box.sides ? {} : { basis: "schaetzung" as const }),
+          note: side ? `Eingebaut: ${SIDE_LABEL[side]}.${box.sides ? "" : " Der Einbauort ist aus der Bauform abgeleitet."}` : "",
+        },
+        !side && { id: "radiator", severity: "block", title: "Radiator passt nicht", detail: `${rad} mm werden von ${box.name} nicht getragen${box.radiators.length ? ` (${box.radiators.join(", ")} mm)` : ""}.` },
+      );
+    }
+  }
+  if (cooler?.kind === "air" && memory && cooler.ramClearanceMm) {
+    compare(
+      { group: "kuehlung", label: "Platz über dem RAM", fill: memory.heightMm / cooler.ramClearanceMm, need: `${memory.heightMm} mm`, have: `${cooler.ramClearanceMm} mm`, slots: ["cooler", "memory"], parts: [cooler, memory] },
+      memory.heightMm > cooler.ramClearanceMm && { id: "ram-clearance", severity: "block", title: "RAM stößt an den Kühler", detail: `Module ${memory.heightMm} mm, Freigang unter ${cooler.name} nur ${cooler.ramClearanceMm} mm.` },
+    );
+  }
+
+  /* Anschlüsse */
+  // Eine Grafikkarte läuft auch mit acht Lanes, nur langsamer. Den Verlust meldet der nächste Vergleich.
+  const demands = [...(gpu ? [Math.min(8, gpu.pcie)] : []), ...expansion.map((card) => card.pcie)];
+  const pcieOk = board ? pcieFits(board.pcie, demands) : true;
+  const cards: (Part | undefined)[] = [gpu, ...expansion];
+  if (board && demands.length) {
+    const slots: SlotKey[] = ["gpu", "expansion", "motherboard"];
+    const span = gpu ? Math.max(1, Math.ceil(gpu.slots - 1e-6)) : 0;
+    const bays = slotBays(board.form);
+    const free = Math.max(0, bays - span);
+    const wanted = demands.map((lanes) => `x${lanes}`).join(" + ");
+    const offered = board.pcie.map((lanes) => `x${lanes}`).join(", ");
+    compare(
+      { group: "anschluss", label: "Steckplätze für Karten", need: wanted, have: offered || "keine", slots, parts: [board, ...cards] },
+      !pcieOk && { id: "pcie", severity: "block", title: "PCIe-Slots reichen nicht", detail: `Belegt werden ${wanted}. Das Board hat ${offered || "keine nutzbaren Slots"}.` },
+      expansion.length > free && { id: "pcie-cover", severity: "block", title: "Grafikkarte verdeckt die Steckplätze", detail: `${board.form} hat ${bays} mechanische Slots. Die Grafikkarte belegt ${span}, für ${expansion.length} Karte${expansion.length === 1 ? "" : "n"} bleibt ${free}.` },
+    );
+  }
+  if (box && demands.length) {
+    const covers = slotCovers(box);
+    const used = (gpu ? Math.ceil(gpu.slots - 1e-6) : 0) + expansion.length;
+    compare(
+      { group: "masse", label: "Slotblenden", fill: used / covers, need: `${used}`, have: `${covers}`, slots: ["gpu", "expansion", "case"], parts: [box, ...cards] },
+      used > covers && { id: "case-slots", severity: "block", title: "Zu wenig Slotblenden", detail: `${box.name} hat ${covers} Blenden. Grafikkarte und Zusatzkarten belegen ${used}.` },
+    );
+  }
+  if (gpu && board?.pcie.length) {
+    const cardGen = gpu.pcieGen ?? 4;
+    const gen = Math.min(cardGen, chipset(board).gpuGen, chip?.pcieGen ?? 5) as 3 | 4 | 5;
+    const lanes = Math.min(gpu.pcie, Math.max(...board.pcie), chip?.gpuLanes ?? 16);
+    const speed = pcieSpeed(gen, lanes);
+    compare(
+      { group: "anschluss", label: "Anbindung der Grafikkarte", need: `PCIe ${cardGen}.0 x${gpu.pcie}`, have: `PCIe ${gen}.0 x${lanes}, ${speed} GB/s`, slots: ["gpu", "motherboard", "cpu"], parts: [gpu, board, cpu] },
+      // Unter 8 GB/s bricht eine Karte mit kleinem Speicher ein, sobald Texturen nachgeladen werden.
+      speed <= 8 && gpu.pcie >= 8 && gpu.tdp > 75 && gpu.vram <= 8 && { id: "pcie-gen", severity: "warn", title: "Grafikkarte hängt an zu wenig Bandbreite", detail: `Es bleiben PCIe ${gen}.0 x${lanes} mit ${speed} GB/s. Sobald die ${gpu.vram} GB Grafikspeicher voll sind, ruckelt es spürbar.` },
+      (gen < cardGen || lanes < gpu.pcie) && { id: "pcie-gen", severity: "info", title: "Grafikkarte läuft mit weniger Bandbreite", detail: `${gpu.name} kann PCIe ${cardGen}.0 x${gpu.pcie}. CPU und Board geben PCIe ${gen}.0 x${lanes} mit ${speed} GB/s her. In Spielen kostet das meist wenige Prozent.` },
+    );
+  }
+  const nvme = storage.filter((drive) => drive.iface === "NVMe");
+  if (board && gpu && nvme.length >= 2 && (board.form === "ITX" || board.form === "mATX") && gpu.pcie >= 16) {
+    note("anschluss", { id: "lane-share", severity: "info", title: "M.2 kann der Grafikkarte Lanes nehmen", detail: `${board.name} teilt sich auf diesem Format oft den zweiten NVMe-Slot mit der Grafikkarte. Dann läuft die Karte mit x8.` }, ["storage", "gpu", "motherboard"], [board, gpu]);
+  }
+  if (box && board && caseUsbC(box)) {
+    const has = boardUsbC(board);
+    compare(
+      { group: "anschluss", label: "USB-C vorn", need: "interner Header", have: has ? `bei ${board.chipset} üblich` : `bei ${board.chipset} nicht üblich`, slots: ["case", "motherboard"], parts: [box, board], basis: "norm" },
+      !has && !board.integrated && { id: "usb-c", severity: "info", title: "Front-USB-C ohne Header", detail: `${box.name} hat USB-C vorn. Boards mit ${board.chipset} haben den Header oft nicht. Der Port bliebe tot, der Rest läuft.` },
+    );
+  }
+  if (chip && (needsDisplay || !gpu)) {
+    compare(
+      { group: "anschluss", label: "Bildausgang", need: needsDisplay ? "Monitor" : "nur Einrichtung", have: gpu ? "Grafikkarte" : chip.igpu ? "Prozessorgrafik" : board?.ipmi ? "IPMI" : "keiner", slots: ["gpu", "cpu"], parts: [gpu ?? cpu ?? board] },
+      needsDisplay && !gpu && !chip.igpu && { id: "display", severity: "block", title: "Kein Bildausgang", detail: `${chip.name} hat keine Grafikeinheit und es ist keine Grafikkarte gewählt.` },
+      !gpu && !chip.igpu && !!board && !board.ipmi && { id: "headless", severity: "warn", title: "Kopflos ohne Verwaltungsport", detail: "Keine Prozessorgrafik, keine Grafikkarte, kein IPMI. Schon die Einrichtung wird umständlich." },
+      !needsDisplay && (chip.igpu || !!board?.ipmi) && { id: "headless-ok", severity: "info", title: "Kopflos vorgesehen", detail: board?.ipmi ? "IPMI übernimmt Bild und Steuerung." : "Die Prozessorgrafik reicht für die Einrichtung." },
+    );
+  }
+
+  /* Strom */
+  if (psu && box) {
+    compare(
+      { group: "strom", label: "Netzteilformat", need: psu.form, have: box.psuForm.join(", "), slots: ["psu", "case"], parts: [psu, box] },
+      !box.psuForm.includes(psu.form) && { id: "psu-form", severity: "block", title: "Netzteilformat passt nicht", detail: `${psu.form} in einem Gehäuse für ${box.psuForm.join(" / ")}.` },
+      psu.form === "CRPS" && psu.brand !== box.brand && { id: "crps-distribution", severity: "warn", title: "CRPS-Stromverteiler prüfen", detail: "Für den korrekten Anschluss von Netzteil, Mainboard und Backplane wird der zum Gehäuse passende Stromverteiler benötigt." },
+    );
+    compare(
+      { group: "masse", label: "Netzteillänge", fill: psu.lengthMm / box.maxPsuMm, need: `${psu.lengthMm} mm`, have: `max. ${box.maxPsuMm} mm`, slots: ["psu", "case"], parts: [psu, box] },
+      psu.lengthMm > box.maxPsuMm && { id: "psu-length", severity: "block", title: "Netzteil zu lang", detail: `${psu.lengthMm} mm bei maximal ${box.maxPsuMm} mm.` },
+    );
+  }
+  if (psu && (chip || gpu)) {
+    const load = draw.watts / psu.watts;
+    const percent = Math.round(load * 100);
+    compare(
+      { group: "strom", label: "Dauerlast", fill: draw.watts / psu.watts, need: `${draw.watts} W`, have: `${psu.watts} W`, slots: ["psu"], parts: [psu, gpu, cpu], basis: "norm", note: `${percent} % Auslastung, wenn CPU und Grafikkarte gleichzeitig voll arbeiten.` },
+      load > 1 && { id: "psu-watt", severity: "block", title: "Netzteil zu schwach", detail: `Dauerlast etwa ${draw.watts} W, kurze Spitzen bis ${draw.peak} W, Netzteil ${psu.watts} W.` },
+      load > 0.9 && { id: "psu-headroom", severity: "warn", title: "Wenig Leistungsreserve", detail: `${draw.watts} W an ${psu.watts} W sind ${percent} % Auslastung. Für Alterung, Wärme und leisen Betrieb ist mehr Luft besser.` },
+      load < 0.2 && psu.watts > 450 && { id: "psu-oversize", severity: "info", title: "Netzteil weit überdimensioniert", detail: `Selbst unter Volllast liegen nur ${percent} % an. Im Leerlauf arbeitet das Netzteil dann außerhalb seines effizienten Bereichs.` },
+    );
+    if (gpu) {
+      const limit = psuExcursion(psu);
+      compare(
+        {
+          group: "strom", label: "Lastspitzen", need: `${draw.peak} W für 10 ms, ${draw.peak1ms} W für 1 ms`, have: `${Math.round(limit.ms10)} W und ${Math.round(limit.ms1)} W`,
+          slots: ["psu", "gpu"], parts: [psu, gpu], basis: "norm",
+          note: psu.atx3 ? "ATX 3 verlangt diese Reserve vom Netzteil." : "Netzteile vor ATX 3 müssen diese Reserve nicht garantieren.",
+        },
+        (draw.peak > limit.ms10 || draw.peak1ms > limit.ms1) && {
+          id: "psu-peak", severity: "warn", title: "Lastspitzen können das Netzteil abschalten",
+          detail: `${gpu.name} springt kurz so hoch, dass das System ${draw.peak} W für 10 ms oder ${draw.peak1ms} W für 1 ms zieht. ${psu.name} ist dafür nicht ausgelegt.`,
+        },
+      );
+      if (gpu.psuMin) {
+        compare(
+          { group: "strom", label: "Netzteil-Empfehlung zur Karte", need: `${gpu.psuMin} W`, have: `${psu.watts} W`, slots: ["psu", "gpu"], parts: [psu, gpu], basis: "hersteller" },
+          psu.watts < gpu.psuMin && load <= 1 && { id: "psu-advise", severity: "warn", title: "Unter der Netzteil-Empfehlung", detail: `Für ${gpu.name} werden ${gpu.psuMin} W für das ganze System empfohlen. Eingebaut sind ${psu.watts} W, gerechnet liegen ${draw.watts} W an.` },
+        );
+      }
+    }
+  }
+  if (gpu && psu) {
+    const slots: SlotKey[] = ["psu", "gpu"];
+    const parts = [psu, gpu];
+    const plugs = gpuPlugs(gpu);
+    const leads = psuLeads(psu);
+    if (plugs.v12) {
+      const adapter = gpu.adapter8 ?? Math.ceil(gpu.tdp / 150);
+      compare(
+        {
+          group: "strom", label: "12V-2x6-Stecker", need: `${gpu.tdp} W`, have: leads.v12 ? `Kabel für ${leads.v12Watts} W` : `${leads.pin8}× 8-Pin`, slots, parts, basis: "norm",
+          note: "Das Kabel 30 bis 40 mm gerade aus dem Stecker führen, erst danach biegen.",
+        },
+        !leads.v12 && leads.pin8 < adapter && { id: "psu-12v-cable", severity: "warn", title: "Zu wenige Stecker für den Adapter", detail: `Der Adapter von ${gpu.name} verlangt ${adapter}× 8-Pin an getrennten Kabeln. ${psu.name} führt etwa ${leads.pin8} mit.` },
+        !leads.v12 && { id: "atx3", severity: "warn", title: "Kein eigener 12V-2x6-Anschluss", detail: `${gpu.name} läuft an ${psu.name} nur über den Adapter mit ${adapter}× 8-Pin. Ein ATX-3-Netzteil ist die saubere Lösung.` },
+        gpu.tdp > leads.v12Watts && { id: "psu-12v-cable", severity: "warn", title: "12V-2x6-Kabel möglicherweise zu klein", detail: `${gpu.name} zieht ${gpu.tdp} W. Netzteile dieser Klasse legen meist ein Kabel für ${leads.v12Watts} W bei.` },
+      );
+    } else if (plugs.pin8) {
+      compare(
+        { group: "strom", label: "PCIe-Stromstecker", need: `${plugs.pin8}× 8-Pin`, have: `etwa ${leads.pin8}× 8-Pin`, slots, parts, basis: "norm", note: "Gerechnet mit 150 W je 8-Pin und 75 W über den Steckplatz." },
+        plugs.pin8 > leads.pin8 && { id: "psu-8pin", severity: "warn", title: "Zu wenige PCIe-Stromstecker", detail: `${gpu.name} braucht ${plugs.pin8}× 8-Pin. ${psu.name} führt etwa ${leads.pin8} mit.` },
+      );
+    }
+  }
+  if (chip && board && psu && !board.integrated) {
+    const want = chip.maxW >= 230 && boardEps(board) > 1 ? 2 : 1;
+    const have = psuLeads(psu).eps;
+    compare(
+      { group: "strom", label: "CPU-Stromstecker", need: `${want}× EPS 8-Pin`, have: `${have}× EPS 8-Pin`, slots: ["psu", "motherboard", "cpu"], parts: [psu, board, cpu], basis: "norm" },
+      have < want && { id: "eps", severity: "info", title: "Nur ein CPU-Stromstecker", detail: `${chip.name} zieht bis ${chip.maxW} W und das Board bietet zwei Buchsen. Ein Stecker reicht zum Betrieb, für Dauerlast sind zwei vorgesehen.` },
+    );
+  }
+  const powered = storage.filter((drive) => drive.form !== "M.2" && drive.iface !== "NVMe");
+  if (psu && powered.length && psu.form !== "CRPS" && box?.style !== "rack") {
+    const leads = psuLeads(psu);
+    compare(
+      { group: "strom", label: "Laufwerksstrom", need: `${powered.length} Stecker, ${draw.spinUp || draw.idle} W beim Anlauf`, have: `etwa ${leads.sata} Stecker`, slots: ["psu", "storage"], parts: [psu, ...powered], basis: "norm" },
+      draw.spinUp > psu.watts && { id: "psu-spinup", severity: "warn", title: "Anlaufstrom der Festplatten", detail: `Beim Einschalten zieht das System etwa ${draw.spinUp} W, das Netzteil hat ${psu.watts} W. Gestaffelten Anlauf einschalten.` },
+      powered.length > leads.sata && { id: "psu-sata", severity: "warn", title: "Zu wenige SATA-Stromstecker", detail: `${powered.length} Laufwerke, ${psu.name} führt etwa ${leads.sata} Stecker mit. Eine Backplane oder Zusatzkabel des Herstellers helfen.` },
+    );
+  }
+  if (box?.style === "sff" && gpu && gpu.tdp >= 320) {
+    note("kuehlung", { id: "sff-heat", severity: "warn", title: "Viel Abwärme im kleinen Gehäuse", detail: `${gpu.name} zieht ${gpu.tdp} W in ${box.name}. Das geht nur mit direktem Luftweg, nicht mit geschlossener Front.` }, ["gpu", "case"], [gpu, box]);
+  }
+
+  /* Laufwerke */
+  if (board && storage.length) {
+    const sataDrives = storage.filter((drive) => drive.iface === "SATA");
+    const sasDrives = storage.filter((drive) => drive.iface === "SAS");
+    if (nvme.length) {
+      compare(
+        { group: "laufwerke", label: "M.2-Plätze", fill: nvme.length / board.m2, need: `${nvme.length}`, have: `${board.m2}`, slots: ["storage", "motherboard"], parts: [board, ...nvme] },
+        nvme.length > board.m2 && { id: "m2", severity: "block", title: "Zu viele NVMe", detail: `${nvme.length} Module, ${board.name} hat ${board.m2} M.2.` },
+      );
+      const fast = nvme.find((drive) => (drive.seqRead ?? 0) > 7600);
+      if (fast && board.socket !== "AM5" && board.socket !== "LGA1851") {
+        note("laufwerke", { id: "m2-gen", severity: "info", title: "SSD schneller als der Steckplatz", detail: `${fast.name} ist für PCIe 5.0 gebaut. Mit ${board.chipset} läuft sie im M.2-Platz meist mit PCIe 4.0 oder weniger.` }, ["storage", "motherboard"], [fast, board]);
+      }
+    }
+    const extraSata = pcieOk ? expansion.reduce((sum, card) => sum + card.extraSata, 0) : 0;
+    const sasPorts = pcieOk ? expansion.reduce((sum, card) => sum + (card.kind === "hba" && /SAS/i.test(card.ports) ? card.extraSata : 0), 0) : 0;
+    if (sasDrives.length) {
+      compare(
+        { group: "laufwerke", label: "SAS-Anschlüsse", fill: sasDrives.length / sasPorts, need: `${sasDrives.length}`, have: `${sasPorts}`, slots: ["storage", "expansion", "motherboard"], parts: [board, ...sasDrives] },
+        sasDrives.length > sasPorts && { id: "sas", severity: "block", title: "SAS-HBA fehlt oder hat zu wenige Anschlüsse", detail: `${sasDrives.length} SAS-Laufwerke, ${sasPorts} Anschlüsse über passende HBA-Steckplätze. SATA-Ports am Mainboard können SAS-Laufwerke nicht ansprechen.` },
+        !!box && { id: "sas-backplane", severity: "warn", title: "SAS-Verkabelung prüfen", detail: "Der ganze Weg vom HBA bis zum Laufwerk muss SAS können, auch eine eingebaute Backplane." },
+      );
+    }
+    const hbaPorts = Math.max(0, extraSata - sasDrives.length);
+    const sataPorts = board.sata + hbaPorts;
+    const viaHba = hbaPorts ? " inkl. HBA" : "";
+    if (sataDrives.length) {
+      compare(
+        { group: "laufwerke", label: "SATA-Anschlüsse", fill: sataDrives.length / sataPorts, need: `${sataDrives.length}`, have: `${sataPorts}${viaHba}`, slots: ["storage", "expansion", "motherboard"], parts: [board, ...sataDrives] },
+        sataDrives.length > sataPorts && { id: "sata", severity: "block", title: "Zu wenig SATA", detail: `${sataDrives.length} Laufwerke, ${sataPorts} Ports${viaHba}.` },
+      );
+    }
+    if (gpu && (board.form === "ITX" || board.form === "mATX") && nvme.length) {
+      note("laufwerke", { id: "m2-heat", severity: "info", title: "NVMe liegt unter der Grafikkarte", detail: "Auf kleinen Boards sitzt mindestens ein M.2 im Abluftstrom der Grafikkarte. Ohne Kühlkörper drosselt das Modul." }, ["storage", "gpu"], [board, gpu, ...nvme]);
+    }
+  }
+
+  if (box) {
+    let bay25 = box.drive25;
+    let bay35 = box.drive35;
+    const mounted = storage.filter((drive) => drive.form !== "M.2");
+    const overflow = mounted.filter((drive) => {
+      if (drive.form === "2.5" && bay25 > 0) bay25 -= 1;
+      else if (bay35 > 0) bay35 -= 1;
+      else return true;
+      return false;
+    });
+    if (mounted.length) {
+      compare(
+        { group: "laufwerke", label: "Laufwerksschächte", fill: mounted.length / (box.drive35 + box.drive25), need: `${mounted.length}`, have: `${box.drive35}× 3,5 Zoll, ${box.drive25}× 2,5 Zoll`, slots: ["storage", "case"], parts: [box, ...(overflow.length ? overflow : mounted)] },
+        overflow.length > 0 && { id: "bays", severity: "block", title: "Zu wenig Laufwerksschächte", detail: `${overflow.map((drive) => drive.name).join(", ")} findet im ${box.name} keinen Platz.` },
+      );
+    }
+
+    const used = new Map<number, number>();
+    for (const item of resolved.fans) used.set(item.size, (used.get(item.size) ?? 0) + item.pack);
+    const radUse = side ? radiatorFans(rad) : undefined;
+    if (radUse) used.set(radUse.size, (used.get(radUse.size) ?? 0) + radUse.count);
+    for (const [size, count] of used) {
+      const spots = box.mounts.find((mount) => mount.size === size)?.spots ?? 0;
+      const radNote = radUse?.size === size ? `, davon ${radUse.count} am Radiator` : "";
+      compare(
+        { group: "kuehlung", label: `${size}-mm-Lüfter`, need: `${count}${radNote}`, have: `${spots} Plätze`, slots: ["fans", "cooler", "case"], parts: [box, cooler, ...resolved.fans.filter((item) => item.size === size)] },
+        count > spots && { id: `fans-${size}`, severity: "block", title: `Zu viele ${size}-mm-Lüfter`, detail: `${count} Plätze nötig${radNote}, ${box.name} hat ${spots}.` },
+      );
+    }
+
+    const included = box.included?.reduce((sum, item) => sum + item.count, 0);
+    if (box.style !== "open" && box.mounts.some((mount) => mount.spots > 0)) {
+      const total = resolved.fans.reduce((sum, item) => sum + item.pack, 0) + (included ?? 0) + (radUse?.count ?? 0);
+      compare(
+        {
+          group: "kuehlung", label: "Luftstrom", need: `${draw.game} W Abwärme im Spiel`, have: `${total} Lüfter${included ? `, ${included} liegen bei` : ""}`,
+          slots: ["fans"], parts: [box, ...resolved.fans], basis: box.included ? partBasis(box) : "katalog",
+        },
+        !total && { id: "no-fans", severity: "info", title: "Keine Gehäuselüfter", detail: box.included ? `${box.name} kommt ohne Lüfter. Plane mindestens zwei ein.` : "Ob diesem Gehäuse Lüfter beiliegen, steht nicht im Katalog. Prüfe den Lieferumfang." },
+        draw.game >= 450 && total < 3 && { id: "airflow", severity: "info", title: "Wenig Lüfter für die Abwärme", detail: `${draw.game} W im Spiel bei ${total} Gehäuselüftern. Ein bis zwei Lüfter mehr senken Temperatur und Lautstärke.` },
+      );
+    }
+  }
+
+  /* Nutzung */
+  if (build.profile === "server" && box && box.style !== "rack") {
+    note("nutzung", { id: "profile-rack", severity: "warn", title: "Kein Rackgehäuse gewählt", detail: "Für den 19-Zoll-Einbau ein Rackgehäuse auswählen und Einbautiefe sowie Höheneinheiten prüfen." }, ["case"], [box]);
+  }
+  if (build.profile === "sff" && box && box.style !== "sff" && box.style !== "htpc") {
+    note("nutzung", { id: "profile-sff", severity: "warn", title: "Kein Kompaktgehäuse", detail: `${box.name} fasst ${box.volumeL} Liter. Für das SFF-Profil ist das der falsche Rahmen.` }, ["case"], [box]);
+  }
+  if (build.profile === "nas" && box && box.drive35 < 4) {
+    note("nutzung", { id: "profile-nas", severity: "warn", title: "Wenig Plattenschächte", detail: `${box.name} hat ${box.drive35}× 3,5 Zoll. Für ein NAS sind vier oder mehr die übliche Basis.` }, ["case"], [box]);
+  }
+  if (build.profile === "htpc" && box && box.style !== "htpc" && box.style !== "sff" && box.volumeL > 25) {
+    note("nutzung", { id: "profile-htpc", severity: "warn", title: "Gehäuse ist kein Wohnzimmerformat", detail: `${box.name} mit ${box.volumeL} Litern steht eher unterm Schreibtisch als im Regal.` }, ["case"], [box]);
+  }
+  for (const slot of ["storage", "fans", "expansion"] as const) {
+    if (build.parts[slot].length > MAX_MULTI[slot]) {
+      note("nutzung", { id: `max-${slot}`, severity: "block", title: "Zu viele Teile in einem Slot", detail: `Höchstens ${MAX_MULTI[slot]}.` }, [slot], build.parts[slot].map((id) => getPart(id)));
+    }
+  }
+
+  return checks;
+}
+
+export function checkBuild(build: Build): Finding[] {
+  return auditBuild(build).filter((check): check is Finding => check.severity !== "ok");
+}
+
+export type Verdict = { severity: "ok" | "warn" | "open" | "block"; title: string; detail: string; counts: Record<Check["severity"], number> };
+
+/** Ein unvollständiger Build gilt nie als geprüft. */
+export function verdict(checks: Check[]): Verdict {
+  const counts = { ok: 0, info: 0, open: 0, warn: 0, block: 0 };
+  for (const check of checks) counts[check.severity] += 1;
+  const many = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`;
+  const passed = `${many(counts.ok + counts.info, "Prüfung", "Prüfungen")} bestanden`;
+  if (counts.block) return { severity: "block", title: many(counts.block, "Konflikt", "Konflikte"), detail: "So lässt sich der PC nicht bauen oder nicht starten.", counts };
+  if (counts.open) return { severity: "open", title: counts.ok ? "Bisher kein Konflikt" : "Noch nichts zu prüfen", detail: `${passed}, ${many(counts.open, "Teil fehlt", "Teile fehlen")} noch.`, counts };
+  if (counts.warn) return { severity: "warn", title: "Passt mit Einschränkung", detail: `${passed}, ${many(counts.warn, "Punkt", "Punkte")} solltest du ansehen.`, counts };
+  return { severity: "ok", title: "Alles passt", detail: `${passed}.`, counts };
+}
+
+export type Fit = { severity: "ok" | "warn" | "block"; title?: string; detail?: string; open?: boolean };
+
+const NEEDS: Partial<Record<SlotKey, [slot: "motherboard" | "case", text: string]>> = {
+  memory: ["motherboard", "Board fehlt, Typ und Riegelzahl sind noch offen."],
+  cpu: ["motherboard", "Board fehlt, der Sockel ist noch offen."],
+  gpu: ["case", "Gehäuse fehlt, Länge und Slots sind noch offen."],
+  cooler: ["case", "Gehäuse fehlt, Höhe und Radiator sind noch offen."],
+  psu: ["case", "Gehäuse fehlt, Format und Länge sind noch offen."],
+  storage: ["motherboard", "Board fehlt, M.2 und SATA sind noch offen."],
+  fans: ["case", "Gehäuse fehlt, die Plätze sind noch offen."],
+  expansion: ["motherboard", "Board fehlt, der Slot ist noch offen."],
+  motherboard: ["case", "Gehäuse fehlt, das Format ist noch offen."],
+};
+
+function stillOpen(build: Build, slot: SlotKey): string | undefined {
+  const { parts } = build;
+  if (slot === "case") return !parts.motherboard && !parts.gpu && !parts.cooler ? "Noch kaum Teile, das Maß ist noch offen." : undefined;
+  const need = NEEDS[slot];
+  return need && !parts[need[0]] ? need[1] : undefined;
+}
+
+export function previewFit(build: Build, slot: SlotKey, id: string): Fit {
+  if (isMulti(slot) && build.parts[slot].length >= MAX_MULTI[slot]) {
+    return { severity: "block", title: "Slot voll", detail: `Höchstens ${MAX_MULTI[slot]}.` };
+  }
+  const findings = checkBuild(install(build, slot, id)).filter((finding) => finding.partIds.includes(id) || finding.slots.includes(slot));
+  const block = findings.find((finding) => finding.severity === "block");
+  if (block) return { severity: "block", title: block.title, detail: block.detail };
+  const warn = findings.find((finding) => finding.severity === "warn");
+  if (warn) return { severity: "warn", title: warn.title, detail: warn.detail };
+  const gap = stillOpen(build, slot);
+  if (gap) return { severity: "ok", open: true, title: "Noch offen", detail: gap };
+  const part = getPart(id);
+  const box = getPart(build.parts.case);
+  if (part?.category === "cooler" && part.radiatorMm && box?.category === "case") {
+    const side = radiatorSide(box, part.radiatorMm, build.radiatorSide);
+    if (side) return { severity: "ok", title: `Passt mit Radiator: ${SIDE_LABEL[side]}` };
+  }
+  return { severity: "ok" };
+}
+
+/** Was sich ändert, wenn dieses Teil eingebaut wird. */
+export function swapDiff(build: Build, slot: SlotKey, id: string) {
+  const next = install(build, slot, id);
+  const serious = (list: Finding[]) => list.filter((finding) => finding.severity === "block" || finding.severity === "warn");
+  const before = serious(checkBuild(build));
+  const after = serious(checkBuild(next));
+  const old = isMulti(slot) ? undefined : getPart(build.parts[slot]);
+  return {
+    old,
+    added: after.filter((finding) => !before.some((item) => item.id === finding.id)),
+    solved: before.filter((finding) => !after.some((item) => item.id === finding.id)),
+    price: totalPrice(next) - totalPrice(build),
+    watts: powerDraw(resolve(next)).watts - powerDraw(resolve(build)).watts,
+  };
+}
+
+export type Fix = { findingId: string; slot: SlotKey; part: Part; title: string; delta: number };
+
+const isPro = (part: Part) => part.category === "gpu" && /\bAda\b|RTX Pro|RTX A\d|Quadro|Radeon Pro/i.test(part.name);
+
+/** Sucht je Konflikt und Steckplatz das Ersatzteil, das nichts Neues auslöst und preislich am nächsten liegt. */
+export function suggestFixes(build: Build): Fix[] {
+  const before = checkBuild(build);
+  const blocks = before.filter((finding) => finding.severity === "block");
+  const known = new Set(before.map((finding) => finding.id));
+  const owned = (slot: SlotKey) => !isMulti(slot) && !!build.owned?.includes(build.parts[slot] ?? "");
+  const fixes = new Map<string, Fix>();
+  for (const finding of blocks) {
+    // Was schon im Regal liegt, wird zuletzt ersetzt.
+    for (const slot of [...finding.slots].sort((a, b) => Number(owned(a)) - Number(owned(b)))) {
+      if (isMulti(slot)) continue;
+      const current = getPart(build.parts[slot]);
+      const distance = (part: Part) => (current ? Math.abs(part.price - current.price) : part.price);
+      let best: Part | undefined;
+      let least = Infinity;
+      for (const part of [...PARTS_BY[slot]].sort((a, b) => distance(a) - distance(b))) {
+        if (part.id === current?.id || (current && isPro(part) !== isPro(current))) continue;
+        const next = checkBuild(install(build, slot, part.id)).filter((item) => item.severity === "block" || item.severity === "warn");
+        if (next.some((item) => item.id === finding.id)) continue;
+        const cost = next.reduce((sum, item) => sum + (known.has(item.id) ? 0 : item.severity === "block" ? 10 : 1), 0);
+        if (cost < least) [best, least] = [part, cost];
+        if (cost === 0) break;
+      }
+      if (best && least < 10 && !fixes.has(best.id)) {
+        fixes.set(best.id, { findingId: finding.id, slot, part: best, title: finding.title, delta: best.price - (current?.price ?? 0) });
+      }
+    }
+  }
+  return [...fixes.values()].slice(0, 6);
+}

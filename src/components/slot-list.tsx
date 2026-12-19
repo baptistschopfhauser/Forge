@@ -1,0 +1,175 @@
+import { useState } from "react";
+import { ChevronDown, Minus, Plus, X } from "lucide-react";
+import { getPart } from "@/lib/hardware/catalog";
+import { closerDeals } from "@/lib/hardware/estimate";
+import { isMulti, MAX_MULTI } from "@/lib/hardware/mutate";
+import { SLOT_LABEL } from "@/lib/hardware/profiles";
+import { resolve } from "@/lib/hardware/resolve";
+import { blurb, eur } from "@/lib/hardware/specs";
+import { useForge } from "@/lib/hardware/store";
+import type { Build, Check, MultiSlot, Part, SingleSlot, SlotKey } from "@/lib/hardware/types";
+import { cn } from "@/lib/cn";
+import { RadiatorControl } from "./check-panel";
+import { SpecTable } from "./part-change";
+import { PartPhoto } from "./part-photo";
+import { StatusIcon, type Severity } from "./ui";
+
+const ORDER: SlotKey[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "storage", "case", "fans", "psu", "expansion"];
+const WORST: Severity[] = ["block", "warn", "open"];
+
+function worst(checks: Check[], slot: SlotKey): Check | undefined {
+  const own = checks.filter((check) => check.slots.includes(slot));
+  for (const severity of WORST) {
+    const hit = own.find((check) => check.severity === severity);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+export function SlotList({ build, checks, onPick, onShow }: { build: Build; checks: Check[]; onPick: (slot: SlotKey) => void; onShow: (slot: SlotKey) => void }) {
+  return (
+    <ul className="panel divide-y divide-line overflow-hidden">
+      {ORDER.map((slot) => isMulti(slot)
+        ? <MultiRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} />
+        : <SingleRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} onShow={onShow} />)}
+    </ul>
+  );
+}
+
+function Issue({ issue, filled }: { issue?: Check; filled: boolean }) {
+  if (!issue || (issue.severity === "open" && !filled)) return null;
+  return (
+    <span className={cn("mt-1 flex items-start gap-1.5 text-sm", issue.severity === "block" ? "text-bad" : issue.severity === "warn" ? "text-warn" : "text-open")}>
+      <StatusIcon severity={issue.severity} className="mt-0.5" />{issue.title}
+    </span>
+  );
+}
+
+function EmptyRow({ slot, needed, onPick }: { slot: SlotKey; needed: boolean; onPick: (slot: SlotKey) => void }) {
+  return (
+    <li>
+      <button type="button" className="flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left hover:bg-surface-2 sm:px-4" onClick={() => onPick(slot)}>
+        <span className="grid size-14 shrink-0 place-items-center rounded-md border border-dashed border-line text-muted"><Plus className="size-5" /></span>
+        <span><span className="block">{SLOT_LABEL[slot]}</span><span className="block text-sm text-muted">{needed ? "Fehlt noch" : "Nicht nötig, kann dazu"}</span></span>
+      </button>
+    </li>
+  );
+}
+
+function SingleRow({ slot, build, issue, onPick, onShow }: { slot: SingleSlot; build: Build; issue?: Check; onPick: (slot: SlotKey) => void; onShow: (slot: SlotKey) => void }) {
+  const removePart = useForge((state) => state.removePart);
+  const [open, setOpen] = useState(false);
+  const part = getPart(build.parts[slot]);
+  const soldered = slot === "cpu" && !part ? resolve(build).board?.integrated : undefined;
+  if (soldered) {
+    return (
+      <li className="flex min-h-16 items-center gap-3 px-3 py-3 sm:px-4">
+        <span className="tile grid size-14 shrink-0 place-items-center rounded-md text-xs text-muted">fest</span>
+        <span className="min-w-0">
+          <span className="block text-xs text-muted">{SLOT_LABEL[slot]}</span>
+          <span className="block">{soldered.name}</span>
+          <span className="block text-sm text-muted">Auf dem Mainboard verlötet, {soldered.cores} Kerne, {soldered.tdp} W</span>
+        </span>
+      </li>
+    );
+  }
+  if (!part) return <EmptyRow slot={slot} needed={!!issue} onPick={onPick} />;
+  return (
+    <li>
+      <button type="button" aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-surface-2 sm:px-4" onClick={() => setOpen((value) => !value)}>
+        <PartPhoto part={part} className="size-14 shrink-0 rounded-md" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-muted">{SLOT_LABEL[slot]}</span>
+          <span className="block leading-snug">{part.brand} {part.name}</span>
+          <span className="block text-sm text-muted">{blurb(part)}</span>
+          <Issue issue={issue} filled />
+        </span>
+        <span className="self-start text-right font-mono text-sm tabular-nums">{build.owned?.includes(part.id) ? <span className="text-muted">vorhanden</span> : eur(part.price)}</span>
+        <ChevronDown className={cn("size-4 shrink-0 text-muted transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <PartDetails part={part} slot={slot} build={build}>
+          <button type="button" className="btn btn-primary" onClick={() => onPick(slot)}>Tauschen</button>
+          <button type="button" className="btn" onClick={() => onShow(slot)}>Im Modell zeigen</button>
+          <button type="button" className="btn" onClick={() => removePart(slot)}>Ausbauen</button>
+        </PartDetails>
+      )}
+    </li>
+  );
+}
+
+function PartDetails({ part, slot, build, children }: { part: Part; slot: SlotKey; build: Build; children: React.ReactNode }) {
+  const installPart = useForge((state) => state.installPart);
+  const toggleOwned = useForge((state) => state.toggleOwned);
+  const deals = isMulti(slot) ? [] : closerDeals(part);
+  return (
+    <div className="space-y-4 border-t border-line bg-canvas p-4">
+      {part.category === "cooler" && <RadiatorControl build={build} />}
+      <div className="flex flex-wrap gap-2">{children}</div>
+      <label className="flex min-h-11 items-center gap-3 text-sm">
+        <input type="checkbox" className="size-5 accent-accent" checked={!!build.owned?.includes(part.id)} onChange={() => toggleOwned(part.id)} />
+        Habe ich schon, nicht mitrechnen
+      </label>
+      <SpecTable part={part} />
+      {part.sourceUrl && <a className="inline-flex min-h-11 items-center text-sm underline underline-offset-4" href={part.sourceUrl} target="_blank" rel="noreferrer">Angaben des Herstellers</a>}
+      {deals.length > 0 && (
+        <div>
+          <p className="text-sm text-muted">Ähnlich und günstiger</p>
+          <ul className="mt-1 divide-y divide-line">
+            {deals.map((deal) => (
+              <li key={deal.id} className="flex items-center justify-between gap-3 py-1 text-sm">
+                <span className="min-w-0">{deal.brand} {deal.name}</span>
+                <button type="button" className="btn shrink-0 font-mono" onClick={() => installPart(slot, deal.id)}>−{eur(part.price - deal.price)}</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MultiRow({ slot, build, issue, onPick }: { slot: MultiSlot; build: Build; issue?: Check; onPick: (slot: SlotKey) => void }) {
+  const installPart = useForge((state) => state.installPart);
+  const removePart = useForge((state) => state.removePart);
+  const [open, setOpen] = useState<string>();
+  const ids = build.parts[slot];
+  if (!ids.length) return <EmptyRow slot={slot} needed={!!issue} onPick={onPick} />;
+  const full = ids.length >= MAX_MULTI[slot];
+  return (
+    <li>
+      {[...new Set(ids)].map((id, index) => {
+        const part = getPart(id);
+        if (!part) return null;
+        const count = ids.filter((item) => item === id).length;
+        return (
+          <div key={id} className="border-b border-line last:border-b-0">
+            <div className="flex items-center gap-1 pr-2 hover:bg-surface-2 sm:pr-3">
+              <button type="button" aria-expanded={open === id} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3 text-left sm:pl-4" onClick={() => setOpen(open === id ? undefined : id)}>
+                <PartPhoto part={part} className="size-14 shrink-0 rounded-md" />
+                <span className="min-w-0 flex-1">
+                  {index === 0 && <span className="block text-xs text-muted">{SLOT_LABEL[slot]}</span>}
+                  <span className="block leading-snug">{part.brand} {part.name}</span>
+                  <span className="block text-sm text-muted">{blurb(part)}</span>
+                  {index === 0 && <Issue issue={issue} filled />}
+                </span>
+                <span className="self-start font-mono text-sm tabular-nums">{build.owned?.includes(id) ? <span className="text-muted">vorhanden</span> : eur(part.price * count)}</span>
+              </button>
+              <div className="flex shrink-0 items-center" role="group" aria-label={`Anzahl ${part.name}`}>
+                <button type="button" className="grid size-11 place-items-center text-muted hover:text-fg" aria-label={count > 1 ? "Eins weniger" : `${part.name} ausbauen`} onClick={() => removePart(slot, ids.lastIndexOf(id))}>
+                  {count > 1 ? <Minus className="size-4" /> : <X className="size-4" />}
+                </button>
+                <span className="w-5 text-center font-mono text-sm">{count}</span>
+                <button type="button" className="grid size-11 place-items-center text-muted hover:text-fg disabled:opacity-40" disabled={full} aria-label="Eins mehr" onClick={() => installPart(slot, id)}><Plus className="size-4" /></button>
+              </div>
+            </div>
+            {open === id && <PartDetails part={part} slot={slot} build={build}><button type="button" className="btn" onClick={() => onPick(slot)}>Anderes Teil dazu</button></PartDetails>}
+          </div>
+        );
+      })}
+      <button type="button" disabled={full} className="flex min-h-11 w-full items-center gap-2 border-t border-line px-4 text-sm text-muted hover:text-fg disabled:opacity-40" onClick={() => onPick(slot)}>
+        <Plus className="size-4" />{full ? `Höchstens ${MAX_MULTI[slot]}` : "Weiteres Teil"}
+      </button>
+    </li>
+  );
+}
