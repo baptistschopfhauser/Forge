@@ -3,6 +3,7 @@ import { enrichCpu, enrichGpu } from "./chips";
 import { ENTERPRISE_STORAGE } from "./enterprise-storage";
 import { LIBRARY } from "./library";
 import { marketPrice } from "./market";
+import { SERVER_PARTS } from "./server-parts";
 import type {
   CasePart,
   Cooler,
@@ -309,7 +310,7 @@ function enrich(part: Part): Part {
 }
 
 const map = new Map<string, Part>();
-for (const part of [...CORE, ...extra, ...ENTERPRISE_STORAGE]) {
+for (const part of [...CORE, ...extra, ...ENTERPRISE_STORAGE, ...SERVER_PARTS]) {
   if (map.has(part.id)) throw new Error(`Doppelte Teilenummer ${part.id}`);
   map.set(part.id, { ...enrich(part), ...marketPrice(part) });
 }

@@ -10,7 +10,7 @@ function opt(id: string, label: string, test: (part: Part) => boolean): FacetOpt
 export function facetGroups(slot: SlotKey): FacetGroup[] {
   if (slot === "cpu") {
     return [
-      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1200", "LGA1700", "LGA1851", "SP3", "SP5", "LGA4677"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
+      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1200", "LGA1700", "LGA1851", "SP3", "SP5", "SP6", "LGA4677", "LGA4710"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
       { key: "cores", label: "Kerne", options: [opt("6", "bis 6", (part) => part.category === "cpu" && part.cores <= 6), opt("8", "8", (part) => part.category === "cpu" && part.cores === 8), opt("16", "12–16", (part) => part.category === "cpu" && part.cores >= 12 && part.cores <= 16), opt("32", "24+", (part) => part.category === "cpu" && part.cores >= 24)] },
       { key: "igpu", label: "iGPU", options: [opt("ja", "mit iGPU", (part) => part.category === "cpu" && part.igpu), opt("nein", "ohne iGPU", (part) => part.category === "cpu" && !part.igpu)] },
       { key: "ecc", label: "ECC", options: [opt("ja", "ECC", (part) => part.category === "cpu" && part.ecc)] },
@@ -57,7 +57,7 @@ export function facetGroups(slot: SlotKey): FacetGroup[] {
   }
   if (slot === "psu") {
     return [
-      { key: "form", label: "Format", options: ["ATX", "SFX", "SFX-L", "CRPS"].map((id) => opt(id, id, (part) => part.category === "psu" && part.form === id)) },
+      { key: "form", label: "Format", options: ["ATX", "SFX", "SFX-L", "1U", "2U", "CRPS", "Supermicro"].map((id) => opt(id, id, (part) => part.category === "psu" && part.form === id)) },
       { key: "watt", label: "Watt", options: [opt("650", "bis 650 W", (part) => part.category === "psu" && part.watts <= 650), opt("850", "750–850 W", (part) => part.category === "psu" && part.watts >= 750 && part.watts <= 850), opt("1000", "1000 W+", (part) => part.category === "psu" && part.watts >= 1000)] },
       { key: "atx3", label: "ATX 3", options: [opt("ja", "ATX 3", (part) => part.category === "psu" && part.atx3)] },
     ];

@@ -1,4 +1,4 @@
-import { gpuPlugs } from "@/lib/hardware/facts";
+import { gpuPlugs, lowProfile } from "@/lib/hardware/facts";
 import { measuredModel } from "@/lib/hardware/part-visuals";
 import { chipAccent } from "@/lib/hardware/paint";
 import { ramLook } from "@/lib/hardware/specs";
@@ -45,7 +45,7 @@ const MOTIF: Record<string, GpuSpec["motif"]> = {
 const WIDE = ["Gigabyte", "Palit", "Gainward", "Inno3D", "PNY"];
 
 export function gpuSpec(gpu: Gpu): GpuSpec {
-  const low = /low profile|\bLP\b/i.test(gpu.name) || (gpu.slots <= 2 && gpu.lengthMm <= 185);
+  const low = lowProfile(gpu);
   const reference = /founders|\bFE\b/i.test(gpu.name) || (gpu.brand === "AMD" || (gpu.brand === "Intel" && /limited/i.test(gpu.name)));
   const pro = /\bpro\b|\bada\b|\bA\d{4}\b|blower|turbo/i.test(gpu.name) && gpu.brand === "NVIDIA";
   const known = measuredModel(gpu)?.dimensionsMm;
@@ -84,7 +84,7 @@ export function ramSpec(memory: Memory): RamSpec {
   };
 }
 
-const DUAL = /d15|d12|peerless|phantom|dark rock pro|ak620|ag620|assassin iv|fuma|se-207|ma824|silver soul|u12a/i;
+const DUAL = /d15|d12|nh-d9|peerless|phantom|dark rock pro|ak620|ag620|assassin iv|fuma|se-207|ma824|silver soul|u12a/i;
 
 export function airSpec(cooler: Cooler): AirSpec {
   const z = cooler.heightMm ?? 120;
@@ -94,8 +94,11 @@ export function airSpec(cooler: Cooler): AirSpec {
   const server = brand === "Dynatron" || brand === "Supermicro";
   const towers = !flat && DUAL.test(name) && !/u12a/i.test(name) ? 2 : 1;
   const wide = /d15|u14s|silent|royal|dark rock pro/i.test(name);
+  // Serverkühler: lange Seite quer zum Luftstrom, schmal genug für den Platz zwischen den Speicherbänken.
   const size: V3 = known ? [known[2], known[0], z]
-    : flat ? (server ? [92, 78, z] : /l12|120|shuriken|is-67/i.test(name) ? [120, 120, z] : [95, 95, z])
+    : server ? (cooler.sockets.some((socket) => /^(SP|LGA4)/.test(socket)) ? [82, 118, z] : [78, 107, z])
+    : /nh-d9/i.test(name) ? [130, 95, z]
+    : flat ? (/l12|120|shuriken|is-67/i.test(name) ? [120, 120, z] : [95, 95, z])
       : towers === 2 ? [wide ? 150 : 128, wide ? 150 : 125, z] : [wide ? 80 : 77, wide ? 150 : 123, z];
   const noctua = brand === "Noctua" && !/chromax/i.test(name);
   const black = brand === "be quiet!" || /black|stealth|halo|digital/i.test(name) || cooler.paint === "#1a1a1a";
@@ -131,9 +134,10 @@ export function aioSpec(cooler: Cooler, fans: { size: 120 | 140; count: number }
   };
 }
 
-const GRADE: Record<Psu["efficiency"], string> = { Bronze: "#a8703f", Gold: "#c9a24a", Platinum: "#a9bcc6", Titanium: "#7d8c97" };
+const GRADE: Record<Psu["efficiency"], string> = { Standard: "#8a9296", Silver: "#b9c3c8", Bronze: "#a8703f", Gold: "#c9a24a", Platinum: "#a9bcc6", Titanium: "#7d8c97" };
 
-export function psuSize(psu: Pick<Psu, "form" | "lengthMm">): V3 {
+export function psuSize(psu: Pick<Psu, "form" | "lengthMm" | "faceMm">): V3 {
+  if (psu.faceMm) return [psu.lengthMm, ...psu.faceMm];
   return psu.form === "CRPS" ? [psu.lengthMm, 40, 73.5] : psu.form === "ATX" ? [psu.lengthMm, 86, 150] : [psu.lengthMm, 63.5, 125];
 }
 
@@ -144,10 +148,11 @@ const PSU_LOOK: Record<string, Pick<PsuSpec, "grille" | "art">> = {
 };
 
 export function psuSpec(psu: Psu): PsuSpec {
+  const server = !/^(ATX|SFX)/.test(psu.form);
   return {
-    kind: "psu", size: psuSize(psu), watts: psu.watts, label: `${psu.brand} ${psu.name}`.replace(/[\s-]*\d{3,4} ?W?\b.*$/, "").toUpperCase(),
-    grade: `80 PLUS ${psu.efficiency}${psu.atx3 ? " · ATX 3" : ""}`, modular: psu.modular !== "non",
-    color: WHITE.test(psu.name) ? C.white : "#1a1e21", accent: GRADE[psu.efficiency], crps: psu.form === "CRPS", atx3: psu.atx3, ...(PSU_LOOK[psu.brand] ?? { grille: "rings", art: "line" }),
+    kind: "psu", size: psuSize(psu), watts: psu.watts, label: server ? `${psu.brand} ${psu.name.replace(/^\d× /, "")}` : `${psu.brand} ${psu.name}`.replace(/[\s-]*\d{3,4} ?W?\b.*$/, "").toUpperCase(),
+    grade: `80 PLUS${psu.efficiency === "Standard" ? "" : ` ${psu.efficiency}`}${psu.atx3 ? " · ATX 3" : ""}`, modular: psu.modular !== "non",
+    color: WHITE.test(psu.name) ? C.white : "#1a1e21", accent: GRADE[psu.efficiency], crps: server, modules: psu.modules ?? 1, fixed: !psu.modules && (psu.form === "1U" || psu.form === "2U"), atx3: psu.atx3, ...(PSU_LOOK[psu.brand] ?? { grille: "rings", art: "line" }),
   };
 }
 

@@ -31,13 +31,18 @@ function shoppingList(build: Build): Line[] {
   return [...lines.values()];
 }
 
+/** Netzteil, das mit dem Gehäuse kommt und deshalb nichts extra kostet. */
+const bundledPsu = (build: Build) => build.parts.psu ? undefined : resolve(build).psu;
+
 function asText(build: Build, lines: Line[], result: Verdict, checks: Finding[]) {
   const chip = resolve(build).board?.integrated;
+  const psu = bundledPsu(build);
   const text = [`${build.name} (${PROFILES.find((profile) => profile.id === build.profile)?.label})`, ""];
   if (chip) text.push(`Prozessor: ${chip.name}, auf dem Mainboard verlötet`);
   for (const { part, count, owned } of lines) {
     text.push(`${SLOT_LABEL[CATEGORY_SLOT[part.category]]}: ${count > 1 ? `${count}× ` : ""}${part.brand} ${part.name}, ${owned ? "vorhanden" : eur(part.price * count)}`);
   }
+  if (psu) text.push(`Netzteil: ${psu.brand} ${psu.name}, liegt dem Gehäuse bei`);
   text.push("", `Summe: ${eur(totalPrice(build))} (Richtpreise, ${PRICE_DATE})`, `Prüfung: ${result.title}. ${result.detail}`);
   for (const check of checks) if (check.severity === "block" || check.severity === "warn" || check.severity === "open") text.push(`- ${check.title}. ${check.detail}`);
   return text.join("\n");
@@ -56,6 +61,7 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
   const lines = useMemo(() => shoppingList(build), [build]);
   const squeeze = useMemo(() => squeezePlan(build), [build]);
   const total = totalPrice(build);
+  const psu = bundledPsu(build);
   const owned = lines.reduce((sum, line) => sum + (line.owned ? line.part.price * line.count : 0), 0);
   const trend = lines.some((line) => line.part.priceBasis !== "beleg");
 
@@ -90,6 +96,12 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
               <span className={cn("ml-auto w-20 text-right font-mono tabular-nums", has && "text-muted line-through")}>{eur(part.price * count)}</span>
             </li>
           ))}
+          {psu && (
+            <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+              <div className="min-w-0 flex-1 basis-40"><p className="text-xs text-muted">Netzteil</p><p>{psu.brand} {psu.name}</p></div>
+              <span className="text-muted">liegt dem Gehäuse bei</span>
+            </li>
+          )}
         </ul>
         <dl className="space-y-1 border-t border-line px-4 py-4 text-sm">
           {owned > 0 && <div className="flex justify-between gap-3 text-muted"><dt>Schon vorhanden</dt><dd className="font-mono">{eur(owned)}</dd></div>}
@@ -100,7 +112,7 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
             </div>
           )}
         </dl>
-        <p className="border-t border-line px-4 py-3 text-xs text-muted">Richtpreise, Stand {PRICE_DATE}.{trend ? " Ein Teil davon ist mit dem Markt hochgerechnet, nicht einzeln nachgeschlagen." : ""} Händler weichen ab.</p>
+        <p className="border-t border-line px-4 py-3 text-xs text-muted">Richtpreise, Stand {PRICE_DATE}.{trend ? " Ein Teil davon ist geschätzt oder mit dem Markt hochgerechnet, nicht einzeln nachgeschlagen." : ""} Händler weichen ab.</p>
       </section>
 
       <div className="no-print flex flex-wrap gap-2">

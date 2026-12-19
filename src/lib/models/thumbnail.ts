@@ -104,7 +104,9 @@ export function renderBuild(build: Build, width: number, height: number) {
   const { items, shape, outer } = layoutRig(resolve(build), []);
   const open = openStudio();
   const inner = new THREE.PointLight("#eef4ff", 1.1e5);
-  inner.position.set(outer[0] * 0.12, outer[1] * 0.28, outer[2] * 0.42);
+  // Flache Rackgehäuse sind oben offen, das Licht kommt von dort.
+  if (shape === "rack") inner.position.set(0, outer[1] / 2 + 260, outer[2] * 0.2);
+  else inner.position.set(outer[0] * 0.12, outer[1] * 0.28, outer[2] * 0.42);
   open?.scene.add(inner);
   const image = shoot(items.filter((item) => item.piece !== "window"), RIG_POSES[shape] ?? RIG_POSES.tower!, width, height);
   open?.scene.remove(inner);

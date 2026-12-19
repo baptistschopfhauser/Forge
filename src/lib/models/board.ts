@@ -1,6 +1,6 @@
 import { C, decal, type Kit, lettering, M, polygon, random, roundedRect, textWidthFont } from "./kit";
 
-export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA2066" | "SP3" | "SP5" | "LGA4677" | "SOLDERED";
+export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA2066" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "SOLDERED";
 export type Skin = "dark" | "white" | "green";
 
 export type BoardSpec = {
@@ -25,7 +25,7 @@ export type BoardSpec = {
   bare?: boolean;
 };
 
-const BIG: SocketKind[] = ["SP3", "SP5", "LGA4677", "LGA2066"];
+const BIG: SocketKind[] = ["SP3", "SP5", "SP6", "LGA4677", "LGA4710", "LGA2066"];
 export const isBigSocket = (socket: string) => BIG.includes(socket as SocketKind);
 
 /**

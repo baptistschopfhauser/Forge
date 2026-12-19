@@ -39,7 +39,7 @@ function retire(part: Part) {
   add({ ...part, retired: true });
 }
 
-function slug(value: string) {
+export function slug(value: string) {
   return value
     .toLowerCase()
     .replace(/&/g, " ")
@@ -47,14 +47,14 @@ function slug(value: string) {
     .replace(/^-|-$/g, "");
 }
 
-const cpu = (part: Omit<Cpu, "category" | "watt">): Cpu => ({ category: "cpu", watt: part.tdp, paint: part.paint ?? brandPaint(part.brand), ...part });
-const board = (part: Omit<Motherboard, "category" | "watt">): Motherboard => ({
+export const cpu = (part: Omit<Cpu, "category" | "watt">): Cpu => ({ category: "cpu", watt: part.tdp, paint: part.paint ?? brandPaint(part.brand), ...part });
+export const board = (part: Omit<Motherboard, "category" | "watt">): Motherboard => ({
   category: "motherboard",
   watt: part.form === "ITX" ? 25 : 40,
   paint: part.paint ?? (part.brand === "ASUS" && /rog|strix/i.test(part.name) ? "#111111" : brandPaint(part.brand)),
   ...part,
 });
-const memory = (part: Omit<Memory, "category" | "watt">): Memory => ({
+export const memory = (part: Omit<Memory, "category" | "watt">): Memory => ({
   category: "memory",
   watt: part.sticks * (part.type === "DDR5" ? 5 : 3),
   paint: part.paint ?? (part.rgb ? "#1b1b1b" : "#2a2e32"),
@@ -67,19 +67,19 @@ const drive = (part: Omit<Storage, "category" | "watt">): Storage => ({
   paint: part.paint ?? brandPaint(part.brand),
   ...part,
 });
-const cooler = (part: Omit<Cooler, "category" | "watt">): Cooler => ({
+export const cooler = (part: Omit<Cooler, "category" | "watt">): Cooler => ({
   category: "cooler",
   watt: part.kind === "aio" ? 8 : 2,
   paint: part.paint ?? brandPaint(part.brand),
   ...part,
 });
-const box = (part: Omit<CasePart, "category" | "watt">): CasePart => ({
+export const box = (part: Omit<CasePart, "category" | "watt">): CasePart => ({
   category: "case",
   watt: 0,
   paint: part.paint ?? brandPaint(part.brand),
   ...part,
 });
-const psu = (part: Omit<Psu, "category" | "watt">): Psu => ({ category: "psu", watt: 0, paint: part.paint ?? brandPaint(part.brand), ...part });
+export const psu = (part: Omit<Psu, "category" | "watt">): Psu => ({ category: "psu", watt: 0, paint: part.paint ?? brandPaint(part.brand), ...part });
 const fan = (part: Omit<Fan, "category" | "watt">): Fan => ({ category: "fan", watt: part.pack * (part.rgb ? 3 : 2), paint: part.paint ?? (part.rgb ? "#1a1a1a" : brandPaint(part.brand)), ...part });
 const card = (part: Omit<Expansion, "category">): Expansion => ({ category: "expansion", paint: part.paint ?? brandPaint(part.brand), ...part });
 
@@ -848,54 +848,23 @@ function buildCards() {
   }
 }
 
-function buildServer() {
-  const serverCpus: [string, string, Socket, number, number, number, MemType[], CpuFamily, number, number][] = [
+function buildMore() {
+  const oldCpus: [string, string, Socket, number, number, number, MemType[], CpuFamily, number, number][] = [
     ["Core i5-10400", "Intel", "LGA1200", 65, 6, 12, ["DDR4"], "cml", 52, 95],
     ["Core i5-11400", "Intel", "LGA1200", 65, 6, 12, ["DDR4"], "rkl", 58, 120],
     ["Core i7-11700K", "Intel", "LGA1200", 125, 8, 16, ["DDR4"], "rkl", 66, 210],
     ["Core i9-11900K", "Intel", "LGA1200", 125, 8, 16, ["DDR4"], "rkl", 70, 260],
-    ["EPYC 7313", "AMD", "SP3", 155, 16, 32, ["DDR4"], "epyc7", 46, 420],
-    ["EPYC 7763", "AMD", "SP3", 280, 64, 128, ["DDR4"], "epyc7", 58, 1680],
-    ["EPYC 9124", "AMD", "SP5", 200, 16, 32, ["DDR5"], "epyc9", 50, 980],
-    ["EPYC 9254", "AMD", "SP5", 200, 24, 48, ["DDR5"], "epyc9", 54, 1480],
-    ["EPYC 9354", "AMD", "SP5", 280, 32, 64, ["DDR5"], "epyc9", 58, 2100],
-    ["EPYC 9454", "AMD", "SP5", 290, 48, 96, ["DDR5"], "epyc9", 62, 3100],
-    ["EPYC 9554", "AMD", "SP5", 360, 64, 128, ["DDR5"], "epyc9", 66, 4600],
-    ["EPYC 9654", "AMD", "SP5", 360, 96, 192, ["DDR5"], "epyc9", 70, 6800],
-    ["Xeon Silver 4510", "Intel", "LGA4677", 150, 12, 24, ["DDR5"], "xeon", 48, 540],
-    ["Xeon Gold 5415+", "Intel", "LGA4677", 150, 8, 16, ["DDR5"], "xeon", 44, 690],
-    ["Xeon Gold 6530", "Intel", "LGA4677", 270, 32, 64, ["DDR5"], "xeon", 64, 2100],
-    ["Xeon w5-3435X", "Intel", "LGA4677", 270, 16, 32, ["DDR5"], "xeon", 72, 1380],
   ];
-  for (const [name, brand, socket, tdp, cores, threads, mem, family, score, price] of serverCpus) {
-    add(cpu({ id: `cpu-${slug(brand)}-${slug(name)}`, name, brand, price, socket, tdp, cores, threads, igpu: false, igpuTier: 0, mem, ecc: socket !== "LGA1200", family, score }));
+  for (const [name, brand, socket, tdp, cores, threads, mem, family, score, price] of oldCpus) {
+    add(cpu({ id: `cpu-${slug(brand)}-${slug(name)}`, name, brand, price, socket, tdp, cores, threads, igpu: false, igpuTier: 0, mem, ecc: false, family, score }));
   }
 
   const boards: Omit<Motherboard, "category" | "watt" | "paint">[] = [
     { id: "gigabyte-b560-aorus", name: "B560 AORUS PRO AX", brand: "Gigabyte", price: 110, socket: "LGA1200", form: "ATX", chipset: "B560", memoryType: "DDR4", dimm: "UDIMM", memorySlots: 4, maxMemoryGb: 128, maxMemoryMHz: 5333, ecc: "none", m2: 2, sata: 6, pcie: [16, 4, 1], wifi: true, ipmi: false, vrm: "mid", bios: ["cml", "rkl"] },
     { id: "msi-z590-a-pro", name: "Z590-A PRO", brand: "MSI", price: 140, socket: "LGA1200", form: "ATX", chipset: "Z590", memoryType: "DDR4", dimm: "UDIMM", memorySlots: 4, maxMemoryGb: 128, maxMemoryMHz: 5333, ecc: "none", m2: 3, sata: 6, pcie: [16, 4, 1], wifi: false, ipmi: false, vrm: "high", bios: ["cml", "rkl"] },
     { id: "asus-tuf-z590", name: "TUF Z590-PLUS WIFI", brand: "ASUS", price: 160, socket: "LGA1200", form: "ATX", chipset: "Z590", memoryType: "DDR4", dimm: "UDIMM", memorySlots: 4, maxMemoryGb: 128, maxMemoryMHz: 5133, ecc: "none", m2: 3, sata: 6, pcie: [16, 4, 1], wifi: true, ipmi: false, vrm: "high", bios: ["cml", "rkl"] },
-    { id: "sm-h12ssl-i", name: "H12SSL-i", brand: "Supermicro", sourceUrl: "https://www.supermicro.com/en/products/motherboard/h12ssl-i", price: 480, socket: "SP3", form: "ATX", chipset: "SP3", memoryType: "DDR4", dimm: "RDIMM", memorySlots: 8, maxMemoryGb: 2048, maxMemoryMHz: 3200, ecc: "required", m2: 2, sata: 8, pcie: [16, 8, 16, 8, 16, 16, 16], wifi: false, ipmi: true, vrm: "extreme", bios: ["epyc7"] },
-    { id: "sm-h13ssl-nt", name: "H13SSL-NT", brand: "Supermicro", sourceUrl: "https://www.supermicro.com/en/products/motherboard/H13SSL-NT", price: 920, socket: "SP5", form: "ATX", outlineMm: [256.5,304.8], chipset: "SP5", memoryType: "DDR5", dimm: "RDIMM", memorySlots: 12, maxMemoryGb: 3072, maxMemoryMHz: 4800, ecc: "required", m2: 2, sata: 8, pcie: [16,8,16,8,16], wifi: false, ipmi: true, vrm: "extreme", bios: ["epyc9"] },
-    { id: "asrock-rack-genoad8x", name: "GENOAD8X-2T", brand: "ASRock Rack", price: 780, socket: "SP5", form: "EATX", chipset: "SP5", memoryType: "DDR5", dimm: "RDIMM", memorySlots: 8, maxMemoryGb: 2048, maxMemoryMHz: 4800, ecc: "required", m2: 2, sata: 8, pcie: [16, 16, 16], wifi: false, ipmi: true, vrm: "extreme", bios: ["epyc9"] },
-    { id: "asus-pro-ws-w790e", name: "Pro WS W790E-SAGE SE", brand: "ASUS", sourceUrl: "https://www.asus.com/motherboards-components/motherboards/workstation/pro-ws-w790e-sage-se/techspec/", outlineMm: [330, 305], price: 1190, socket: "LGA4677", form: "EATX", chipset: "W790", memoryType: "DDR5", dimm: "RDIMM", memorySlots: 8, maxMemoryGb: 2048, maxMemoryMHz: 4800, ecc: "required", m2: 3, sata: 8, pcie: [16, 16, 16, 16, 16, 8, 16], wifi: false, ipmi: true, vrm: "extreme", bios: ["xeon"] },
-    { id: "asrock-w790-ws", name: "W790 WS", brand: "ASRock", price: 740, socket: "LGA4677", form: "EATX", chipset: "W790", memoryType: "DDR5", dimm: "RDIMM", memorySlots: 8, maxMemoryGb: 2048, maxMemoryMHz: 4800, ecc: "required", m2: 3, sata: 8, pcie: [16, 16, 8], wifi: false, ipmi: false, vrm: "extreme", bios: ["xeon"] },
   ];
   for (const part of boards) add(board(part));
-
-  const rdimm: [string, string, MemType, number, number, number, number, number][] = [
-    ["32 GB DDR5-5600 ECC RDIMM", "Samsung", "DDR5", 32, 1, 5600, 46, 189],
-    ["64 GB DDR5-5600 ECC RDIMM", "Samsung", "DDR5", 64, 1, 5600, 46, 480],
-    ["128 GB DDR5-5600 ECC RDIMM", "Samsung", "DDR5", 128, 1, 5600, 46, 980],
-    ["2×32 GB DDR5-5600 ECC RDIMM", "Micron", "DDR5", 64, 2, 5600, 46, 379],
-    ["4×32 GB DDR5-5600 ECC RDIMM", "SK Hynix", "DDR5", 128, 4, 5600, 46, 760],
-    ["32 GB DDR4-3200 ECC RDIMM", "Samsung", "DDR4", 32, 1, 3200, 22, 79],
-    ["64 GB DDR4-3200 ECC RDIMM", "Micron", "DDR4", 64, 1, 3200, 22, 169],
-    ["4×32 GB DDR4-3200 ECC RDIMM", "SK Hynix", "DDR4", 128, 4, 3200, 22, 319],
-  ];
-  for (const [name, brand, type, sizeGb, sticks, speed, cas, price] of rdimm) {
-    add(memory({ id: `mem-${slug(brand)}-${slug(name)}`, name, brand, price, type, dimm: "RDIMM", sizeGb, sticks, speed, cas, ecc: true, heightMm: 31, rgb: false }));
-  }
 
   for (const [name, chip, tdp, vram, tier, lengthMm, price] of [
     ["Radeon RX 9050", "Navi 44", 92, 8, 34, 200, 189],
@@ -918,29 +887,14 @@ function buildServer() {
     add(gpu({ id: `gpu-${slug(brand)}-${slug(name)}`, name, brand, price, chip, lengthMm, slots, tdp, vram, needsAtx3, pcie, tier }));
   }
 
-  add(cooler({ id: "air-dynatron-a26", name: "A26", brand: "Dynatron", price: 89, kind: "air", sockets: ["SP3"], heightMm: 65, ramClearanceMm: 0, tdpRating: 280 }));
-  add(cooler({ id: "air-dynatron-l32", name: "L32", brand: "Dynatron", price: 149, kind: "air", sockets: ["SP5"], heightMm: 150, ramClearanceMm: 20, tdpRating: 400 }));
-  add(cooler({ id: "air-sm-snk-p0088", name: "SNK-P0088AP4", brand: "Supermicro", price: 110, kind: "air", sockets: ["SP5"], heightMm: 65, ramClearanceMm: 0, tdpRating: 280 }));
-  add(cooler({ id: "air-noctua-dx-4677", name: "NH-U14S DX-4677", brand: "Noctua", price: 139, kind: "air", sockets: ["LGA4677"], heightMm: 165, ramClearanceMm: 32, tdpRating: 300, paint: "#74614a" }));
-  add(cooler({ id: "air-dynatron-j10", name: "J10", brand: "Dynatron", price: 99, kind: "air", sockets: ["SP5"], heightMm: 65, tdpRating: 460 }));
-  add(cooler({ id: "air-dynatron-j11", name: "J11", brand: "Dynatron", price: 79, kind: "air", sockets: ["LGA4677"], heightMm: 65, ramClearanceMm: 0, tdpRating: 250 }));
-  add(cooler({ id: "air-dynatron-a45", name: "A45", brand: "Dynatron", price: 69, kind: "air", sockets: ["SP3"], heightMm: 65, ramClearanceMm: 0, tdpRating: 280 }));
 
   const racks: CaseSpec[] = [
     { id: "rosewill-rsv-l4500", name: "RSV-L4500", brand: "Rosewill", price: 189, forms: ["ATX", "mATX", "ITX"], gpu: 340, slots: 7, cool: 155, rad: [120], psu: ["ATX"], psuMm: 220, d35: 15, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 42, shell: "rack", face: "bays", outer: [430, 560, 177], paint: "#1a1c1e", kg: 14.5 },
-    { id: "silverstone-rm43-320", name: "RM43-320", brand: "Silverstone", price: 340, forms: ["ATX", "mATX", "ITX"], gpu: 350, slots: 7, cool: 148, rad: [120], psu: ["ATX"], psuMm: 240, d35: 16, d25: 2, mounts: [{ size: 120, spots: 4 }], style: "rack", vol: 51, shell: "rack", face: "bays", outer: [442, 660, 175], paint: "#111214", kg: 16.2, source: "https://www.silverstonetek.com/en/product/info/server-nas/RM43-320-RS/" },
-    // Laut Supermicro 39 kg mit zwei Netzteilen, hier ohne sie.
-    { id: "sm-cse-846", name: "CSE-846", brand: "Supermicro", price: 520, forms: ["EATX", "ATX", "mATX", "ITX"], gpu: 320, slots: 7, cool: 140, rad: [120], psu: ["ATX", "CRPS"], psuMm: 280, d35: 24, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 48, shell: "rack", face: "bays", outer: [437, 660, 178], paint: "#1c1e22", kg: 37, source: "https://www.supermicro.com/en/products/chassis/4U/846/SC846BE1C-R1K23B" },
-    { id: "silverstone-rm21-308", name: "RM21-308", brand: "Silverstone", price: 290, forms: ["mATX", "ITX"], gpu: 267, slots: 2, cool: 68, rad: [], psu: ["CRPS"], psuMm: 200, d35: 8, d25: 0, mounts: [{ size: 120, spots: 2 }], style: "rack", vol: 18, shell: "rack", face: "bays", outer: [430, 480, 88], paint: "#1a1c1e", kg: 7.3, source: "https://www.silverstonetek.com/en/product/info/server-nas/RM21-308/" },
-    // Nur das Versandgewicht von 14 kg ist bekannt, die Verpackung ist mit 3 kg geschätzt.
-    { id: "sm-cse-813", name: "CSE-813", brand: "Supermicro", price: 240, forms: ["ATX", "mATX", "ITX"], gpu: 170, slots: 1, cool: 40, rad: [], psu: ["CRPS"], psuMm: 200, d35: 4, d25: 0, mounts: [{ size: 120, spots: 2 }], style: "rack", vol: 9.5, shell: "rack", face: "bays", outer: [437, 503, 43], paint: "#1c1e22", kg: 11, source: "https://www.supermicro.com/en/products/chassis/1U/813/SC813MFTQC-505CB" },
-    { id: "intertech-4u4088", name: "4U-4088-S", brand: "Inter-Tech", price: 160, forms: ["ATX", "mATX", "ITX"], gpu: 380, slots: 7, cool: 160, rad: [120, 240], psu: ["ATX"], psuMm: 220, d35: 8, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "rack", vol: 40, shell: "rack", face: "bays", outer: [427, 520, 177], paint: "#2a2e32" },
+    { id: "silverstone-rm43-320", name: "RM43-320", brand: "Silverstone", price: 750, forms: ["ATX", "mATX", "ITX"], gpu: 350, slots: 7, cool: 148, rad: [120], psu: ["ATX"], psuMm: 240, d35: 16, d25: 2, mounts: [{ size: 120, spots: 4 }], style: "rack", vol: 51, shell: "rack", face: "bays", outer: [442, 660, 175], paint: "#111214", kg: 16.2, source: "https://www.silverstonetek.com/en/product/info/server-nas/RM43-320-RS/" },
+    { id: "silverstone-rm21-308", name: "RM21-308", brand: "Silverstone", price: 409, forms: ["mATX", "ITX"], gpu: 267, slots: 2, cool: 68, rad: [], psu: ["CRPS"], psuMm: 200, d35: 8, d25: 0, mounts: [{ size: 120, spots: 2 }], style: "rack", vol: 18, shell: "rack", face: "bays", outer: [430, 480, 88], paint: "#1a1c1e", kg: 7.3, source: "https://www.silverstonetek.com/en/product/info/server-nas/RM21-308/" },
   ];
   for (const spec of racks) addCase(spec);
 
-  add(psu({ id: "psu-sm-pws-1k02", name: "PWS-1K02A-1R", brand: "Supermicro", price: 220, watts: 1000, form: "CRPS", lengthMm: 185, efficiency: "Platinum", modular: "full", atx3: false }));
-  add(psu({ id: "psu-sm-pws-1k62", name: "PWS-1K62A-1R", brand: "Supermicro", price: 310, watts: 1600, form: "CRPS", lengthMm: 185, efficiency: "Titanium", modular: "full", atx3: false }));
-  add(psu({ id: "psu-sm-pws-920", name: "PWS-920P-SQ", brand: "Supermicro", price: 150, watts: 920, form: "CRPS", lengthMm: 200, efficiency: "Platinum", modular: "full", atx3: false }));
 
   const disks: [string, string, number, "NVMe" | "SATA", "M.2" | "2.5" | "3.5", "SSD" | "HDD", number, number][] = [
     ["Exos X20 20 TB", "Seagate", 320, "SATA", "3.5", "HDD", 20000, 285],
@@ -1047,6 +1001,6 @@ buildCases();
 buildPsus();
 buildFans();
 buildCards();
-buildServer();
+buildMore();
 
 export const LIBRARY: Part[] = out;

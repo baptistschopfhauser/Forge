@@ -17,12 +17,12 @@ No account and no installation needed. The interface is in German.
 - **Plans a whole rack.** Pick a cabinet, then add servers, switches, storage and a UPS, including servers you built in Forge. Forge checks rack units, depth, weight, sockets, UPS load and heat.
 - **Shows the problem in 3D.** Parts that collide are highlighted inside the case.
 - **Helps you fix it.** Forge suggests replacement parts and shows what a swap changes. You can undo every step.
-- **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, or pick one of 11 templates.
+- **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, or pick one of 13 templates.
 - **Covers more than gaming.** There are profiles for gaming, workstation, small form factor, home server, rack server, NAS, living room and open bench.
 - **Estimates power and performance.** See power draw, load spikes, yearly electricity cost and approximate frame rates.
 - **Keeps your shopping list.** Mark parts you already own, compare builds and share one with a link.
 
-The catalog holds 1,389 parts, from processors and cases to fans and expansion cards.
+The catalog holds 1,549 parts, from processors and cases to fans and expansion cards. That includes server hardware: EPYC and Xeon processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
 
 ![A build with five conflicts, with the cooler sticking out of the case](docs/screenshots/conflicts.png)
 

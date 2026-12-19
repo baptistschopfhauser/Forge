@@ -85,11 +85,13 @@ const CPU_ROWS: Record<string, CpuRow> = {
   "Core i9-11900K": [125, 251, 3.5, 5.3, 16, 4, 16, { DDR4: [3200] }],
 };
 
-const FAMILY_GEN: Partial<Record<CpuFamily, PcieGen>> = { epyc7: 4, epyc9: 5, xeon: 5, "xeon-e": 5 };
+const FAMILY_GEN: Partial<Record<CpuFamily, PcieGen>> = { "xeon-e": 5 };
 const FRESH = /9850X3D|9950X3D2|250K Plus|270K Plus/;
 
 /** Ergänzt Nennleistung, Dauerlimit, Takt, Cache und Anbindung und korrigiert, was der Katalog falsch führt. */
 export function enrichCpu(part: Cpu): Cpu {
+  // Serverprozessoren bringen ihre Daten schon mit.
+  if (part.baseGhz) return part;
   const key = part.name.replace(" Dual Edition", "").replace(/(K|\d)F$/, "$1");
   const row = CPU_ROWS[part.name] ?? CPU_ROWS[key];
   const apu = /5\d00G|5600GT|8[4-7]00[FG]/.test(part.name);
@@ -238,11 +240,15 @@ const CHIPSETS: Record<string, Chipset> = {
   Z790: { gpuGen: 5, usbC: true, cpuOc: true, ramOc: true, year: 2022 },
   W680: { gpuGen: 5, usbC: true, cpuOc: false, ramOc: false, year: 2022 },
   C262: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2023 },
+  C266: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2023 },
+  C741: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2023 },
   B860: { gpuGen: 5, usbC: true, cpuOc: false, ramOc: true, year: 2025 },
   Z890: { gpuGen: 5, usbC: true, cpuOc: true, ramOc: true, year: 2024 },
   W790: { gpuGen: 5, usbC: true, cpuOc: true, ramOc: true, year: 2023 },
   SP3: { gpuGen: 4, usbC: false, cpuOc: false, ramOc: false, year: 2019 },
   SP5: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2022 },
+  SP6: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2023 },
+  LGA4710: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2025 },
   "Alder Lake-N": { gpuGen: 3, usbC: false, cpuOc: false, ramOc: false, year: 2023 },
 };
 
@@ -252,7 +258,8 @@ export function chipset(board: Motherboard): Chipset {
 
 /** Jahr, ab dem Boards diese CPU ab Werk kennen. 0 = der Katalog führt es über die BIOS-Liste des Boards. */
 export function cpuYear(cpu: { name: string; family: CpuFamily; fresh?: boolean }): number {
-  if (cpu.fresh) return 2026;
+  if (cpu.fresh || /Xeon 6377P/.test(cpu.name)) return 2026;
+  if (/Xeon 63\d\dP/.test(cpu.name)) return 2025;
   if (cpu.family === "zen5" || /-14\d00/.test(cpu.name)) return 2024;
   if (/-13\d00/.test(cpu.name)) return 2023;
   return 0;

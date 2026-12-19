@@ -3,7 +3,7 @@ import type { Build, BuildParts, MultiSlot, Resolution, SlotKey } from "./types"
 
 export const MAX_MULTI: Record<MultiSlot, number> = {
   memory: 12,
-  storage: 32,
+  storage: 40,
   fans: 6,
   expansion: 4,
 };

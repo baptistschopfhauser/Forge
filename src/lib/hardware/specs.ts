@@ -7,6 +7,8 @@ export function eur(value: number) {
   return new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
 }
 
+/** Höhen haben oft eine Nachkommastelle, im Deutschen mit Komma. */
+export const mm = (value = 0) => `${value.toLocaleString("de-DE")} mm`;
 const ghz = (value: number) => value.toLocaleString("de-DE", { minimumFractionDigits: 1 });
 
 export function tb(gb: number) {
@@ -41,17 +43,17 @@ export function blurb(part: Part): string {
         ? `${part.integrated.name} verlötet · ${part.form} · ${part.memoryType} ${part.dimm}`
         : `${part.socket} · ${part.form} · ${part.chipset} · ${part.memoryType}`;
     case "memory":
-      return `${part.sizeGb} GB · ${part.sticks}× · ${part.type} ${part.dimm} · ${part.speed} · ${part.heightMm} mm`;
+      return `${part.sizeGb} GB · ${part.sticks}× · ${part.type} ${part.dimm} · ${part.speed} · ${mm(part.heightMm)}`;
     case "gpu":
       return `${part.vram} GB · ${part.lengthMm} mm · ${part.slots} Slot · ${part.tdp} W`;
     case "storage":
       return `${part.kind} · ${tb(part.capacityGb)} · ${part.form === "M.2" ? "M.2" : part.form === "2.5" ? "2,5″" : "3,5″"} · ${part.iface}`;
     case "cooler":
-      return part.kind === "aio" ? `AiO ${part.radiatorMm} mm · bis ${part.tdpRating} W` : `Luft ${part.heightMm} mm · bis ${part.tdpRating} W`;
+      return part.kind === "aio" ? `AiO ${part.radiatorMm} mm · bis ${part.tdpRating} W` : `Luft ${mm(part.heightMm)} · bis ${part.tdpRating} W`;
     case "case":
-      return `${part.forms.join("/")} · GPU ${part.maxGpuMm} mm · Kühler ${part.maxCoolerMm} mm · ${part.drive35}× 3,5″`;
+      return `${part.forms.join("/")} · GPU ${part.maxGpuMm} mm · Kühler ${mm(part.maxCoolerMm)} · ${part.drive35 ? `${part.drive35}× 3,5″` : `${part.drive25}× 2,5″`}${part.psuId ? " · mit Netzteil" : ""}`;
     case "psu":
-      return `${part.watts} W · ${part.form} · ${part.lengthMm} mm · ${part.efficiency}${part.atx3 ? " · ATX 3" : ""}`;
+      return `${part.modules ? `${part.modules}× ` : ""}${part.watts} W · ${part.form} · ${part.lengthMm} mm · ${part.efficiency}${part.atx3 ? " · ATX 3" : ""}`;
     case "fan":
       return `${part.size} mm · ${part.pack}× · ${part.rpm} U/min${part.rgb ? " · RGB" : ""}`;
     case "expansion":
@@ -85,6 +87,7 @@ export function specRows(part: Part): [string, string][] {
         ["PCIe", part.pcie.length ? `${chipset(part).gpuGen}.0 · ${part.pcie.map((slot) => `x${slot}`).join(", ")}` : "—"],
         ["WLAN", part.wifi ? "ja" : "nein"],
         ["IPMI", part.ipmi ? "ja" : "nein"],
+        ...(part.cpuWatts ? [["Prozessoren bis", `${part.cpuWatts} W TDP`] as [string, string]] : []),
         ["Spannungswandler", { entry: "Einstieg", mid: "Mittelklasse", high: "stark", extreme: "sehr stark" }[part.vrm]],
       ];
     case "memory":
@@ -92,7 +95,7 @@ export function specRows(part: Part): [string, string][] {
         ["Kit", `${part.sizeGb} GB (${part.sticks}×)`],
         ["Typ", `${part.type} ${part.dimm}`],
         ["Takt", `${part.speed} CL${part.cas}`],
-        ["Höhe", `${part.heightMm} mm`],
+        ["Höhe", `${mm(part.heightMm)}`],
         ["Profil", ramLookLabel(part)],
         ["ECC", part.ecc ? "ja" : "nein"],
       ];
@@ -118,23 +121,24 @@ export function specRows(part: Part): [string, string][] {
     case "cooler":
       return [
         ["Art", part.kind === "aio" ? "AiO" : "Luft"],
-        ["Limit", part.kind === "aio" ? `${part.radiatorMm} mm` : `${part.heightMm} mm`],
+        ["Limit", part.kind === "aio" ? `${part.radiatorMm} mm` : `${mm(part.heightMm)}`],
         ["TDP", `${part.tdpRating} W`],
         ["Sockel", part.sockets.join(", ")],
-        ["RAM-Freigang", part.ramClearanceMm ? `${part.ramClearanceMm} mm` : "—"],
+        ["RAM-Freigang", part.ramClearanceMm ? `${mm(part.ramClearanceMm)}` : "—"],
       ];
     case "case":
       return [
         ["Formate", part.forms.join(", ")],
         ["GPU", `${part.maxGpuMm} mm · ${part.maxGpuSlots} Slot`],
-        ["Kühler", `${part.maxCoolerMm} mm`],
+        ["Kühler", `${mm(part.maxCoolerMm)}`],
         ...(part.outerMm ? [["Außenmaß B × T × H", `${part.outerMm.join(" × ")} mm`] as [string, string]] : []),
         ...(part.sides
           ? Object.entries(part.sides).flatMap(([side, spot]): [string, string][] =>
               spot.rads?.length ? [[`Radiator ${SIDE_LABEL[side as keyof typeof SIDE_LABEL]}`, `bis ${Math.max(...spot.rads)} mm`]] : [])
           : [["Radiatoren", part.radiators.length ? `${part.radiators.join(", ")} mm` : "keine"] as [string, string]]),
-        ["Netzteil", `${part.psuForm.join("/")} · max ${part.maxPsuMm} mm`],
-        ["Schächte", part.drive25 > 0 ? `${part.drive35}× 3,5″ · ${part.drive25}× 2,5″` : `${part.drive35}× 3,5″ oder 2,5″`],
+        ["Netzteil", `${part.psuForm.join("/")}${part.maxPsuMm ? ` · max ${part.maxPsuMm} mm` : ""}${part.psuId ? " · liegt bei" : ""}`],
+        ["Schächte", part.drive25 > 0 ? `${part.drive35 ? `${part.drive35}× 3,5″ · ` : ""}${part.drive25}× 2,5″` : `${part.drive35}× 3,5″ oder 2,5″`],
+        ...(part.expander ? [["Backplane", "SAS-Expander, braucht eine HBA-Karte"] as [string, string]] : []),
         ["Lüfterplätze", part.mounts.map((mount) => `${mount.spots}× ${mount.size} mm`).join(" oder ")],
         ...(part.included ? [["Mitgeliefert", part.included.map((item) => `${item.count}× ${item.size} mm`).join(", ") || "keine Lüfter"] as [string, string]] : []),
         ["USB-C vorn", caseUsbC(part) ? "ja" : "nein"],
@@ -142,10 +146,10 @@ export function specRows(part: Part): [string, string][] {
       ];
     case "psu":
       return [
-        ["Leistung", `${part.watts} W`],
+        ["Leistung", part.modules ? `${part.watts} W je Modul, ${part.modules} Module, eines genügt` : `${part.watts} W`],
         ["Format", `${part.form} · ${part.lengthMm} mm`],
         ["Effizienz", part.efficiency],
-        ["Kabel", { full: "voll modular", semi: "teilmodular", non: "fest" }[part.modular]],
+        ["Kabel", part.form === "CRPS" || part.form === "Supermicro" ? "am Stromverteiler des Gehäuses" : { full: "voll modular", semi: "teilmodular", non: "fest" }[part.modular]],
         ["ATX 3 mit 12V-2x6", part.atx3 ? "ja" : "nein"],
       ];
     case "fan":

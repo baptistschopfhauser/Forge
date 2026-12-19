@@ -25,6 +25,9 @@ export function gpuPlugs(gpu: Gpu): { v12: number; pin8: number } {
   return { v12: 0, pin8: Math.ceil((gpu.tdp - 60) / 150) };
 }
 
+/** Karten mit halber Höhe. Alles bis 185 mm im Katalog ist so gebaut. */
+export const lowProfile = (gpu: Gpu) => /low profile|\bLP\b/i.test(gpu.name) || (gpu.slots <= 2 && gpu.lengthMm <= 185);
+
 export function slotCovers(box: CasePart): number {
   if (box.slotCovers) return box.slotCovers;
   if (box.forms.includes("ATX") || box.forms.includes("EATX")) return 7;
@@ -46,7 +49,7 @@ export function psuLeads(psu: Psu): { v12: number; v12Watts: number; pin8: numbe
 
 export function boardEps(board: Motherboard): number {
   if (board.vrm === "extreme" || board.vrm === "high") return 2;
-  return board.socket === "SP5" || board.socket === "SP3" || board.socket === "LGA4677" ? 2 : 1;
+  return /^(SP|LGA4)/.test(board.socket) ? 2 : 1;
 }
 
 export function boardUsbC(board: Motherboard): boolean {
@@ -102,7 +105,8 @@ export function partGrams(part: Part): number {
       // Rackgehäuse: dickeres Blech, Schienenaufnahme und Backplanes.
       return Math.round(part.kg ? part.kg * 1000 : part.volumeL * (part.style === "rack" ? 280 : 140));
     case "psu":
-      return part.form === "ATX" ? 1600 : part.form === "CRPS" ? 900 : 800;
+      if (part.modules) return 900 * part.modules;
+      return { ATX: 1600, "1U": 1300, "2U": 1700, CRPS: 900, Supermicro: 900, SFX: 800, "SFX-L": 800 }[part.form];
     case "fan":
       return part.pack * (part.size === 140 ? 180 : 140);
     case "expansion":

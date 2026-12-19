@@ -96,6 +96,50 @@ test("Plattform: Sockel gleich, Chipsatz falsch; x8-Karte an PCIe 3", () => {
   assert.ok(ids(build({ cpu: find("cpu", "Ryzen 5 5600"), motherboard: a520, gpu: card })).includes("warn:pcie-gen"));
 });
 
+test("Server: Chipsatz, Freigabe und Grenzen der Hersteller", () => {
+  const gold = find("cpu", "Xeon Gold 6542Y");
+  const board = (id, chip = gold, more = {}) => ids(build({ cpu: chip, motherboard: id, ...more }, { profile: "server" }));
+  assert.ok(board("asus-pro-ws-w790e").includes("block:bios"), "Xeon Scalable startet nicht auf W790");
+  assert.ok(board("sm-x13sei-f", find("cpu", "Xeon w5-3435X")).includes("block:bios"), "Xeon W startet nicht auf C741");
+  assert.ok(board("sm-x13sei-f").includes("info:bios-needs"));
+  assert.ok(!board("sm-x13sch-f", find("cpu", "Xeon 6369P")).some((id) => id.startsWith("block")), "Xeon 6300 auf C266");
+  assert.ok(board("gigabyte-mz33-ar0", find("cpu", "EPYC 9355P")).includes("warn:bios"));
+  assert.ok(board("sm-h13ssl-nt", find("cpu", "EPYC 9755")).includes("block:vrm"), "500 W auf einem Board bis 400 W");
+  assert.ok(!board("sm-h14ssl-nt", find("cpu", "EPYC 9755")).some((id) => id.startsWith("block")));
+  const ram = (id) => board("sm-x14sbi-f", find("cpu", "Xeon 6520P"), { memory: [id] });
+  assert.ok(ram("mem-samsung-64-gb-ddr5-5600-ecc-rdimm").includes("block:ram-min"));
+  assert.ok(!ram("mem-kingston-64-gb-ddr5-6400-ecc-rdimm").includes("block:ram-min"));
+});
+
+test("Rackgehäuse: Netzteil liegt bei, flache Gehäuse nehmen nur passende Karten", () => {
+  const base = { cpu: "cpu-amd-epyc-9124", motherboard: "sm-h13ssl-nt", case: "sm-cse-826" };
+  const bundled = build(base, { profile: "server" });
+  assert.equal(lib.resolve(bundled).psu.id, "psu-sm-1k23a");
+  assert.equal(lib.totalPrice(bundled), lib.getPart(base.cpu).price + lib.getPart(base.motherboard).price + lib.getPart(base.case).price);
+  assert.ok(ids(build({ ...base, psu: "psu-gw-crps-800" })).includes("block:psu-form"), "gewähltes Netzteil geht vor");
+  const tall = lib.PARTS_BY.gpu.find((part) => part.slots === 2 && part.lengthMm > 200 && part.lengthMm < 260).id;
+  const low = lib.PARTS_BY.gpu.find((part) => /low profile|\bLP\b/i.test(part.name)).id;
+  assert.ok(ids(build({ ...base, gpu: tall })).includes("block:gpu-height"));
+  assert.ok(!ids(build({ ...base, gpu: low })).includes("block:gpu-height"));
+  assert.ok(ids(build({ ...base, case: "sm-cse-815", gpu: low })).includes("warn:riser"));
+  const disks = { ...base, storage: Array(12).fill("hdd-st20000nm002h") };
+  assert.ok(ids(build(disks)).includes("block:expander"), "SATA vom Board erreicht den Expander nicht");
+  assert.ok(!ids(build({ ...disks, expansion: ["hba-9300"] })).some((id) => /expander|sata/.test(id)), "acht Leitungen versorgen zwölf Platten");
+  for (const box of lib.PARTS_BY.case.filter((part) => part.psuId)) {
+    const psu = lib.getPart(box.psuId);
+    assert.ok(box.psuForm.includes(psu.form) && psu.lengthMm <= box.maxPsuMm, box.id);
+  }
+});
+
+test("Spartipp lässt einen Server ein Server bleiben", () => {
+  for (const id of ["web-1u", "storage-2u", "epyc-rack"]) for (const { from, to } of lib.squeezePlan(lib.templateById(id)).swaps) {
+    if (from.category === "case") assert.ok(to.psuId && to.outerMm[2] <= from.outerMm[2] + 5, to.name);
+    if (from.category === "cpu") assert.ok(to.cores >= from.cores, to.name);
+    if (from.category === "memory") assert.ok(to.ecc, to.name);
+    if (from.category === "motherboard") assert.ok(to.ipmi, to.name);
+  }
+});
+
 test("Teilen-Link: neue Felder bleiben erhalten, alte Links öffnen", () => {
   const source = build({ cpu: "amd-r7-9800x3d", case: "fractal-north" }, { budget: 1800, owned: ["fractal-north"], radiatorSide: "top" });
   const back = lib.decodeBuild(lib.encodeBuild(source));

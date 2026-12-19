@@ -29,7 +29,7 @@ function occupancy(build: Build, slot: MultiSlot): { text: string; full: boolean
   const disks = count((drive) => drive.form === "3.5");
   const text = slot !== "storage" ? [] : [
     board && m2 > 0 && `${m2} von ${board.m2} M.2`,
-    board && wired > 0 && `${wired} von ${board.sata + expansion.reduce((sum, card) => sum + card.extraSata, 0)} Anschlüssen`,
+    board && wired > 0 && !box?.expander && `${wired} von ${board.sata + expansion.reduce((sum, card) => sum + card.extraSata, 0)} Anschlüssen`,
     box && disks > 0 && `${disks} von ${box.drive35} Schächten`,
   ].filter(Boolean);
   return { text: text.length ? `${text.join(", ")} belegt` : "", full: build.parts[slot].length >= MAX_MULTI[slot] };
@@ -88,6 +88,23 @@ function SingleRow({ slot, build, issue, onPick, onShow }: { slot: SingleSlot; b
           <span className="block">{soldered.name}</span>
           <span className="block text-sm text-muted">Auf dem Mainboard verlötet, {soldered.cores} Kerne, {soldered.tdp} W</span>
         </span>
+      </li>
+    );
+  }
+  const bundled = slot === "psu" && !part ? resolve(build).psu : undefined;
+  if (bundled) {
+    return (
+      <li>
+        <button type="button" className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-surface-2 sm:px-4" onClick={() => onPick(slot)}>
+          <PartPhoto part={bundled} className="size-14 shrink-0 rounded-md" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs text-muted">{SLOT_LABEL[slot]}</span>
+            <span className="block leading-snug">{bundled.brand} {bundled.name}</span>
+            <span className="block text-sm text-muted">{blurb(bundled)}</span>
+            <Issue issue={issue} filled />
+          </span>
+          <span className="self-start text-right text-sm text-muted">liegt bei</span>
+        </button>
       </li>
     );
   }

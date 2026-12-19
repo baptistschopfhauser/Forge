@@ -2,12 +2,13 @@ import { radiatorDepth, radiatorSide, radiatorSides, SIDE_LABEL } from "./cases"
 import { PARTS_BY, getPart } from "./catalog";
 import { chipset, cpuYear } from "./chips";
 import { totalPrice } from "./estimate";
-import { boardEps, boardUsbC, caseUsbC, diskLine, gpuPlugs, hbaPlug, partBasis, pcieSpeed, psuLeads, slotCovers } from "./facts";
+import { boardEps, boardUsbC, caseUsbC, diskLine, gpuPlugs, hbaPlug, lowProfile, partBasis, pcieSpeed, psuLeads, slotCovers } from "./facts";
 import { ALL, install, isMulti, MAX_MULTI } from "./mutate";
 import { measuredModel } from "./part-visuals";
 import { powerDraw, psuExcursion } from "./power";
 import { isHeadlessProfile } from "./profiles";
 import { activeCpu, resolve } from "./resolve";
+import { mm } from "./specs";
 import type { Build, CasePart, Check, CheckGroup, Cooler, Finding, Motherboard, Part, SlotKey } from "./types";
 
 export { powerDraw } from "./power";
@@ -59,7 +60,7 @@ export function radiatorFans(mm: number): { size: 120 | 140; count: number } | u
 const VRM_WATTS: Record<Motherboard["vrm"], number> = { entry: 120, mid: 180, high: 260, extreme: 400 };
 
 /** Speicherkanäle, wo es nicht die üblichen zwei sind. */
-const CHANNELS: Partial<Record<Motherboard["socket"], number>> = { SP3: 8, SP5: 12, LGA4677: 8, SOLDERED: 1 };
+const CHANNELS: Partial<Record<Motherboard["socket"], number>> = { SP3: 8, SP5: 12, SP6: 6, LGA4677: 8, LGA4710: 8, SOLDERED: 1 };
 
 /** Grafikkartenlänge, die nach Abzug eines Radiators in der Front bleibt. */
 function gpuRoom(box: CasePart, cooler?: Cooler, side?: string): { mm: number; known: boolean } {
@@ -125,17 +126,31 @@ export function auditBuild(build: Build): Check[] {
     );
     if (cpu.socket === board.socket) {
       const chips = chipset(board);
-      // Xeon E-2400 und Core teilen sich den Sockel LGA1700, aber nicht den Chipsatz.
-      const serverChip = cpu.family === "xeon-e";
+      // Xeon E und Core teilen sich den Sockel LGA1700, Xeon W und Xeon Scalable den LGA4677, aber nicht den Chipsatz.
+      const [own, chipsets, kind]: [boolean, string[], string] = cpu.socket === "LGA1700" ? [cpu.family === "xeon-e", ["C262", "C266"], "Xeon E"] : [cpu.family === "xeon-w", ["W790"], "Xeon W"];
+      const shared = cpu.socket === "LGA1700" || cpu.socket === "LGA4677";
+      const listed = board.bios.includes(cpu.family);
       compare(
         { group: "plattform", label: "Chipsatz und BIOS", need: cpu.name, have: board.chipset, slots, parts },
-        cpu.socket === "LGA1700" && serverChip !== (board.chipset === "C262") && {
+        shared && own !== chipsets.includes(board.chipset) && {
           id: "bios", severity: "block", title: "Chipsatz nimmt den Prozessor nicht",
-          detail: serverChip ? `${cpu.name} läuft nur auf C262 und C266, nicht auf ${board.chipset}.` : `${board.chipset} ist für Xeon E gebaut und startet keinen ${cpu.name}.`,
+          detail: own ? `${cpu.name} läuft nur auf ${chipsets.join(" und ")}, nicht auf ${board.chipset}.` : `${board.chipset} ist für ${kind} gebaut und startet keinen ${cpu.name}.`,
         },
-        !board.bios.includes(cpu.family) && {
+        !listed && board.dimm === "RDIMM" && {
+          id: "bios", severity: "warn", title: "Prozessor nicht für das Board genannt",
+          detail: `Der Hersteller führt ${cpu.name} nicht bei ${board.name}. Frage vor dem Kauf nach einer Revision oder einem BIOS, das ihn kennt.`,
+        },
+        !listed && {
           id: "bios", severity: "warn", title: "BIOS-Update wahrscheinlich",
           detail: `${board.chipset} startet ${cpu.name} oft erst nach einem Update. Achte auf ein Board mit BIOS-Flashback.`,
+        },
+        !!board.needs?.[cpu.family] && {
+          id: "bios-needs", severity: "info", title: "Voraussetzung des Herstellers",
+          detail: `${board.name} verlangt für ${cpu.name} laut ${board.brand} ${board.needs[cpu.family]}. Vor dem Kauf nachfragen, sonst bleibt der Rechner dunkel.`,
+        },
+        cpu.socket === "AM5" && cpu.name.startsWith("EPYC") && !board.ipmi && {
+          id: "bios-epyc", severity: "info", title: "Prozessorliste des Boards prüfen",
+          detail: `${cpu.name} passt in den Sockel AM5, aber nicht jeder Hersteller gibt EPYC auf einem Desktop-Board frei.`,
         },
         cpuYear(cpu) > chips.year && {
           id: "bios-age", severity: "info", title: "Auf aktuellen BIOS-Stand achten",
@@ -150,11 +165,14 @@ export function auditBuild(build: Build): Check[] {
       { group: "speicher", label: "Speichertyp der CPU", need: board.memoryType, have: cpu.mem.join(" / "), slots, parts },
       !cpu.mem.includes(board.memoryType) && { id: "cpu-mem", severity: "block", title: "CPU und Board-Speicher widersprechen sich", detail: `${cpu.name} spricht ${cpu.mem.join("/")}, das Board ist ${board.memoryType}.` },
     );
-    const limit = VRM_WATTS[board.vrm];
+    // Nennt der Hersteller eine Grenze, gilt sie für die TDP. Sonst zählt die Dauerlast gegen den Faustwert.
+    const limit = board.cpuWatts ?? VRM_WATTS[board.vrm];
+    const load = board.cpuWatts ? cpu.tdp : cpu.watt;
     compare(
-      { group: "strom", label: "Spannungswandler", fill: cpu.watt / limit, need: `${cpu.watt} W`, have: `etwa ${limit} W`, slots, parts, basis: "norm" },
-      cpu.watt > limit * 1.25 && { id: "vrm", severity: "warn", title: "Spannungswandler unter der CPU-Last", detail: `${cpu.name} zieht dauerhaft bis ${cpu.watt} W. Boards dieser Klasse tragen etwa ${limit} W und drosseln dann.` },
-      cpu.watt > limit && { id: "vrm-limit", severity: "info", title: "Board begrenzt den Dauerturbo", detail: `${cpu.watt} W Turboleistung an einem Board für etwa ${limit} W. Im Spiel unkritisch, bei langem Rendern fällt der Takt.` },
+      { group: "strom", label: "Spannungswandler", fill: load / limit, need: `${load} W`, have: board.cpuWatts ? `bis ${limit} W TDP` : `etwa ${limit} W`, slots, parts, basis: board.cpuWatts ? "hersteller" : "norm" },
+      !!board.cpuWatts && load > limit && { id: "vrm", severity: "block", title: "Prozessor über der Grenze des Boards", detail: `${board.name} ist für Prozessoren bis ${limit} W freigegeben, ${cpu.name} hat ${load} W.` },
+      load > limit * 1.25 && { id: "vrm", severity: "warn", title: "Spannungswandler unter der CPU-Last", detail: `${cpu.name} zieht dauerhaft bis ${cpu.watt} W. Boards dieser Klasse tragen etwa ${limit} W und drosseln dann.` },
+      load > limit && { id: "vrm-limit", severity: "info", title: "Board begrenzt den Dauerturbo", detail: `${cpu.watt} W Turboleistung an einem Board für etwa ${limit} W. Im Spiel unkritisch, bei langem Rendern fällt der Takt.` },
     );
   }
 
@@ -204,6 +222,8 @@ export function auditBuild(build: Build): Check[] {
       const promised = native && (full ? (native[1] ?? native[0]) : native[0]);
       compare(
         { group: "speicher", label: "Speichertakt", need: `${memory.speed} MT/s`, have: `Board ${board.maxMemoryMHz}${promised ? `, CPU ${promised}` : ""} MT/s`, slots, parts },
+        !!board.minMemoryMHz && memory.speed < board.minMemoryMHz && { id: "ram-min", severity: "block", title: "Speicher zu langsam für das Board", detail: `${board.name} nimmt laut ${board.brand} nur Module ab ${board.minMemoryMHz} MT/s, hier stecken ${memory.speed} MT/s.` },
+        !!board.fullMemoryMHz && memory.sticks > channels && memory.speed > board.fullMemoryMHz && { id: "ram-2dpc", severity: "info", title: "Zwei Module je Kanal laufen langsamer", detail: `Mit ${memory.sticks} Modulen auf ${channels} Kanälen fällt der Takt laut ${board.brand} auf ${board.fullMemoryMHz} MT/s.` },
         memory.speed > board.maxMemoryMHz && { id: "ram-speed", severity: memory.ecc ? "info" : "warn", title: "RAM taktet herunter", detail: `${memory.speed} MT/s, das Board nennt ${board.maxMemoryMHz} MT/s. Es läuft, aber nicht mit dem Kit-Takt.` },
         full && memory.dimm === "UDIMM" && memory.type === "DDR5" && memory.speed >= 5600 && {
           id: "ram-quad", severity: "warn", title: "Vier Riegel halten den Takt selten",
@@ -273,6 +293,13 @@ export function auditBuild(build: Build): Check[] {
       { group: "masse", label: "Dicke der Grafikkarte", fill: gpu.slots / box.maxGpuSlots, need: `${gpu.slots} Slots`, have: `max. ${box.maxGpuSlots} Slots`, slots, parts },
       gpu.slots > box.maxGpuSlots && { id: "gpu-slots", severity: "block", title: "Grafikkarte zu dick", detail: `${gpu.slots} Slots bei maximal ${box.maxGpuSlots} im Gehäuse.` },
     );
+    const tall = box.style === "rack" && box.outerMm ? box.outerMm[2] : Infinity;
+    if (box.lowProfile || (tall > 50 && tall < 100)) {
+      compare(
+        { group: "masse", label: "Bauhöhe der Grafikkarte", need: lowProfile(gpu) ? "halbe Höhe" : "volle Höhe", have: "halbe Höhe", slots, parts },
+        !lowProfile(gpu) && { id: "gpu-height", severity: "block", title: "Grafikkarte zu hoch", detail: `${box.name} nimmt nur Karten mit halber Höhe (Low Profile). ${gpu.name} steht oben über.` },
+      );
+    }
     const dimensions = box.id === "fractal-terra" ? measuredModel(gpu)?.dimensionsMm : undefined;
     if (dimensions) {
       const [, thickness, height] = dimensions;
@@ -314,9 +341,9 @@ export function auditBuild(build: Build): Check[] {
     if (cooler.kind === "air" && cooler.heightMm) {
       const rest = Math.round((box.maxCoolerMm - cooler.heightMm) * 10) / 10;
       compare(
-        { group: "kuehlung", label: "Kühlerhöhe", fill: cooler.heightMm / box.maxCoolerMm, need: `${cooler.heightMm} mm`, have: `max. ${box.maxCoolerMm} mm`, slots, parts: [cooler, box], note: `${rest} mm Luft.` },
-        rest < 0 && { id: "cooler-height", severity: "block", title: "Kühler zu hoch", detail: `${cooler.heightMm} mm Turm, ${box.name} erlaubt ${box.maxCoolerMm} mm.` },
-        rest < 4 && box.style !== "rack" && { id: "cooler-tight", severity: "warn", title: "Kühlerhöhe ist knapp", detail: `${rest} mm bis zur Seitenwand. Das liegt im Bereich der Fertigungstoleranz.` },
+        { group: "kuehlung", label: "Kühlerhöhe", fill: cooler.heightMm / box.maxCoolerMm, need: `${mm(cooler.heightMm)}`, have: `max. ${mm(box.maxCoolerMm)}`, slots, parts: [cooler, box], note: `${mm(rest)} Luft.` },
+        rest < 0 && { id: "cooler-height", severity: "block", title: "Kühler zu hoch", detail: `${mm(cooler.heightMm)} Turm, ${box.name} erlaubt ${mm(box.maxCoolerMm)}.` },
+        rest < 4 && box.style !== "rack" && { id: "cooler-tight", severity: "warn", title: "Kühlerhöhe ist knapp", detail: `${mm(rest)} bis zur Seitenwand. Das liegt im Bereich der Fertigungstoleranz.` },
       );
     }
     if (rad) {
@@ -333,8 +360,8 @@ export function auditBuild(build: Build): Check[] {
   }
   if (cooler?.kind === "air" && memory && cooler.ramClearanceMm) {
     compare(
-      { group: "kuehlung", label: "Platz über dem RAM", fill: memory.heightMm / cooler.ramClearanceMm, need: `${memory.heightMm} mm`, have: `${cooler.ramClearanceMm} mm`, slots: ["cooler", "memory"], parts: [cooler, ...kits] },
-      memory.heightMm > cooler.ramClearanceMm && { id: "ram-clearance", severity: "block", title: "RAM stößt an den Kühler", detail: `Module ${memory.heightMm} mm, Freigang unter ${cooler.name} nur ${cooler.ramClearanceMm} mm.` },
+      { group: "kuehlung", label: "Platz über dem RAM", fill: memory.heightMm / cooler.ramClearanceMm, need: `${mm(memory.heightMm)}`, have: `${mm(cooler.ramClearanceMm)}`, slots: ["cooler", "memory"], parts: [cooler, ...kits] },
+      memory.heightMm > cooler.ramClearanceMm && { id: "ram-clearance", severity: "block", title: "RAM stößt an den Kühler", detail: `Module ${mm(memory.heightMm)}, Freigang unter ${cooler.name} nur ${mm(cooler.ramClearanceMm)}.` },
     );
   }
 
@@ -355,6 +382,9 @@ export function auditBuild(build: Build): Check[] {
       !pcieOk && { id: "pcie", severity: "block", title: "PCIe-Slots reichen nicht", detail: `Belegt werden ${wanted}. Das Board hat ${offered || "keine nutzbaren Slots"}.` },
       expansion.length > free && { id: "pcie-cover", severity: "block", title: "Grafikkarte verdeckt die Steckplätze", detail: `${board.form} hat ${bays} mechanische Slots. Die Grafikkarte belegt ${span}, für ${expansion.length} Karte${expansion.length === 1 ? "" : "n"} bleibt ${free}.` },
     );
+  }
+  if (box?.style === "rack" && box.outerMm && box.outerMm[2] < 50 && demands.length) {
+    note("anschluss", { id: "riser", severity: "warn", title: "Riserkarte nötig", detail: "In einer Höheneinheit liegt jede Steckkarte flach. Dafür braucht es eine Riserkarte, die zu Board und Gehäuse passt." }, ["gpu", "expansion", "case"], [box, ...cards]);
   }
   if (box && demands.length) {
     const covers = slotCovers(box);
@@ -403,7 +433,7 @@ export function auditBuild(build: Build): Check[] {
       !box.psuForm.includes(psu.form) && { id: "psu-form", severity: "block", title: "Netzteilformat passt nicht", detail: `${psu.form} in einem Gehäuse für ${box.psuForm.join(" / ")}.` },
       psu.form === "CRPS" && psu.brand !== box.brand && { id: "crps-distribution", severity: "warn", title: "CRPS-Stromverteiler prüfen", detail: "Für den korrekten Anschluss von Netzteil, Mainboard und Backplane wird der zum Gehäuse passende Stromverteiler benötigt." },
     );
-    compare(
+    if (box.maxPsuMm) compare(
       { group: "masse", label: "Netzteillänge", fill: psu.lengthMm / box.maxPsuMm, need: `${psu.lengthMm} mm`, have: `max. ${box.maxPsuMm} mm`, slots: ["psu", "case"], parts: [psu, box] },
       psu.lengthMm > box.maxPsuMm && { id: "psu-length", severity: "block", title: "Netzteil zu lang", detail: `${psu.lengthMm} mm bei maximal ${box.maxPsuMm} mm.` },
     );
@@ -412,7 +442,7 @@ export function auditBuild(build: Build): Check[] {
     const load = draw.watts / psu.watts;
     const percent = Math.round(load * 100);
     compare(
-      { group: "strom", label: "Dauerlast", fill: draw.watts / psu.watts, need: `${draw.watts} W`, have: `${psu.watts} W`, slots: ["psu"], parts: [psu, gpu, cpu], basis: "norm", note: `${percent} % Auslastung, wenn CPU und Grafikkarte gleichzeitig voll arbeiten.` },
+      { group: "strom", label: "Dauerlast", fill: draw.watts / psu.watts, need: `${draw.watts} W`, have: `${psu.watts} W`, slots: ["psu"], parts: [psu, gpu, cpu], basis: "norm", note: `${percent} % Auslastung, wenn CPU und Grafikkarte gleichzeitig voll arbeiten.${psu.modules ? " Gerechnet auf ein Modul, das andere springt beim Ausfall ein." : ""}` },
       load > 1 && { id: "psu-watt", severity: "block", title: "Netzteil zu schwach", detail: `Dauerlast etwa ${draw.watts} W, kurze Spitzen bis ${draw.peak} W, Netzteil ${psu.watts} W.` },
       load > 0.9 && { id: "psu-headroom", severity: "warn", title: "Wenig Leistungsreserve", detail: `${draw.watts} W an ${psu.watts} W sind ${percent} % Auslastung. Für Alterung, Wärme und leisen Betrieb ist mehr Luft besser.` },
       load < 0.2 && psu.watts > 450 && { id: "psu-oversize", severity: "info", title: "Netzteil weit überdimensioniert", detail: `Selbst unter Volllast liegen nur ${percent} % an. Im Leerlauf arbeitet das Netzteil dann außerhalb seines effizienten Bereichs.` },
@@ -470,7 +500,7 @@ export function auditBuild(build: Build): Check[] {
     );
   }
   const powered = storage.filter((drive) => drive.form !== "M.2" && drive.iface !== "NVMe");
-  if (psu && powered.length && psu.form !== "CRPS" && box?.style !== "rack") {
+  if (psu && powered.length && box?.style !== "rack") {
     const leads = psuLeads(psu);
     compare(
       { group: "strom", label: "Laufwerksstrom", need: `${powered.length} Stecker, ${draw.spinUp || draw.idle} W beim Anlauf`, have: `etwa ${leads.sata} Stecker`, slots: ["psu", "storage"], parts: [psu, ...powered], basis: "norm" },
@@ -510,7 +540,13 @@ export function auditBuild(build: Build): Check[] {
     }
     const extraSata = pcieOk ? expansion.reduce((sum, card) => sum + card.extraSata, 0) : 0;
     const sasPorts = pcieOk ? expansion.reduce((sum, card) => sum + (card.kind === "hba" && /SAS/i.test(card.ports) ? card.extraSata : 0), 0) : 0;
-    if (sasDrives.length) {
+    if (box?.expander && sasDrives.length + sataDrives.length) {
+      const ready = pcieOk && expansion.some((card) => card.kind === "hba");
+      compare(
+        { group: "laufwerke", label: "Backplane mit Expander", need: "ein SAS-HBA", have: ready ? "vorhanden" : "keiner", slots: ["storage", "expansion", "case"], parts: [box, ...expansion] },
+        !ready && { id: "expander", severity: "block", title: "SAS-HBA für die Backplane fehlt", detail: `${box.name} führt alle Schächte über einen SAS-Expander. SATA-Anschlüsse am Mainboard erreichen ihn nicht, eine HBA-Karte versorgt dagegen alle auf einmal.` },
+      );
+    } else if (sasDrives.length) {
       compare(
         { group: "laufwerke", label: "SAS-Anschlüsse", fill: sasDrives.length / sasPorts, need: `${sasDrives.length}`, have: `${sasPorts}`, slots: ["storage", "expansion", "motherboard"], parts: [board, ...sasDrives] },
         sasDrives.length > sasPorts && { id: "sas", severity: "block", title: "SAS-HBA fehlt oder hat zu wenige Anschlüsse", detail: `${sasDrives.length} SAS-Laufwerke, ${sasPorts} Anschlüsse über passende HBA-Steckplätze. SATA-Ports am Mainboard können SAS-Laufwerke nicht ansprechen.` },
@@ -520,7 +556,7 @@ export function auditBuild(build: Build): Check[] {
     const hbaPorts = Math.max(0, extraSata - sasDrives.length);
     const sataPorts = board.sata + hbaPorts;
     const viaHba = hbaPorts ? " inkl. HBA" : "";
-    if (sataDrives.length) {
+    if (sataDrives.length && !box?.expander) {
       compare(
         { group: "laufwerke", label: "SATA-Anschlüsse", fill: sataDrives.length / sataPorts, need: `${sataDrives.length}`, have: `${sataPorts}${viaHba}`, slots: ["storage", "expansion", "motherboard"], parts: [board, ...sataDrives] },
         sataDrives.length > sataPorts && { id: "sata", severity: "block", title: "Zu wenig SATA", detail: `${sataDrives.length} Laufwerke, ${sataPorts} Ports${viaHba}. Eine HBA-Karte bringt acht oder mehr dazu.` },

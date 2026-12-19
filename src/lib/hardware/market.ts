@@ -41,6 +41,7 @@ const EXACT: Record<string, number> = {
 };
 
 export function marketPrice(part: Part): Pick<Part, "price" | "priceBasis"> {
+  if (part.priceBasis) return { price: part.price, priceBasis: part.priceBasis };
   const exact = EXACT[part.id];
   if (exact) return { price: exact, priceBasis: "beleg" };
   const trend = (factor: number) => ({ price: Math.round(part.price * factor), priceBasis: "trend" as const });

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
-import { Camera, Expand, Lightbulb, LightbulbOff, Pause, Play, Shrink, Square, SquareDashed } from "lucide-react";
+import { Camera, Expand, Pause, Play, Shrink, Square, SquareDashed } from "lucide-react";
 import * as THREE from "three";
 import { layoutRig, type RigFocus, type RigItem } from "@/lib/hardware/rig-layout";
 import type { Resolved } from "@/lib/hardware/resolve";
@@ -90,7 +90,6 @@ export default function ChassisStage({ resolved, findings, focus, onFocus }: { r
   const [still, setStill] = useState(false);
   const [explode, setExplode] = useState(false);
   const [glass, setGlass] = useState(true);
-  const [bright, setBright] = useState(false);
   const [paused, setPaused] = useState(false);
   const [nonce, setNonce] = useState(0);
   const [shot, setShot] = useState(0);
@@ -120,7 +119,6 @@ export default function ChassisStage({ resolved, findings, focus, onFocus }: { r
     { label: paused ? "Lüfter drehen" : "Lüfter anhalten", icon: paused ? Play : Pause, on: () => setPaused((value) => !value), pressed: paused },
     ...(whole ? [{ label: glass ? "Seitenteile abnehmen" : "Seitenteile einsetzen", icon: glass ? SquareDashed : Square, on: () => setGlass((value) => !value), pressed: !glass }] : []),
     ...(whole ? [{ label: explode ? "Zusammenbauen" : "Auseinanderziehen", icon: explode ? Shrink : Expand, on: () => setExplode((value) => !value), pressed: explode }] : []),
-    { label: bright ? "Studiolicht" : "Helles Licht", icon: bright ? LightbulbOff : Lightbulb, on: () => setBright((value) => !value), pressed: bright },
     { label: "Bild speichern", icon: Camera, on: () => setShot((value) => value + 1), pressed: false },
   ];
 
@@ -135,9 +133,9 @@ export default function ChassisStage({ resolved, findings, focus, onFocus }: { r
           gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         >
           <Spin.Provider value={!still && !paused}>
-            <StudioLight size={radius} bright={bright} />
+            <StudioLight size={radius} />
             {/* Innenlicht, damit das Mainboard nicht im Gehäuseschatten verschwindet. */}
-            {whole && <pointLight position={[D * 0.12, H * 0.28, W * 0.42]} intensity={bright ? 2.6e5 : 1.7e5} color="#eef4ff" />}
+            {whole && <pointLight position={layout.shape === "rack" ? [0, H / 2 + 260, W * 0.2] : [D * 0.12, H * 0.28, W * 0.42]} intensity={1.7e5} color="#eef4ff" />}
             {visible.map((item) => <Item key={item.key} item={item} explode={whole && explode} onHover={setHover} />)}
             {whole && <ContactShadows key={layout.shape + D + W} position={[0, -H / 2 - (explode ? 60 : 1), 0]} scale={Math.max(D, W) * 2.4} far={H * 0.5} blur={2.4} opacity={0.75} resolution={512} frames={explode ? Infinity : 1} />}
             <OrbitControls

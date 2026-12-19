@@ -34,9 +34,9 @@ export function powerDraw(resolved: Resolved) {
     rows.push({ slot, label, idle: Math.round(idle * 10) / 10, game: Math.round(game), full: Math.round(full) });
   };
   const chip = activeCpu(resolved);
-  const { board, memory, gpu, cooler } = resolved;
+  const { board, memory, gpu, cooler, box } = resolved;
   if (chip) {
-    const server = /EPYC|Xeon (Silver|Gold|w)/.test(chip.name);
+    const server = /^(SP|LGA4)/.test(chip.socket ?? "");
     const chiplet = chip.socket === "AM5" || /X3D|00X$|50X$/.test(chip.name);
     const idle = chip.tdp <= 35 ? 2 : server ? chip.tdp * 0.35 : chiplet ? 22 : 9;
     add("cpu", chip.name, idle, Math.max(idle, gpu ? chip.maxW * 0.55 : chip.maxW * 0.35), chip.maxW);
@@ -53,6 +53,9 @@ export function powerDraw(resolved: Resolved) {
   }
   if (cooler) add("cooler", cooler.kind === "aio" ? "Pumpe und Radiatorlüfter" : "CPU-Lüfter", cooler.watt * 0.5, cooler.watt * 0.8, cooler.watt);
   for (const item of resolved.fans) add("fans", item.name, item.watt * 0.3, item.watt * 0.6, item.watt);
+  // Lüfter im Rackgehäuse drehen weit schneller als im Tower, unter Last rund 8 W je Stück.
+  const blowers = box?.style === "rack" ? (box.included ?? []).reduce((sum, item) => sum + item.count, 0) : 0;
+  if (blowers) add("fans", "Gehäuselüfter", blowers * 2, blowers * 3, blowers * 8);
   for (const card of resolved.expansion) add("expansion", card.name, card.watt * 0.7, card.watt, card.watt);
 
   const sum = (load: Load) => Math.round(rows.reduce((total, row) => total + row[load], 0));
@@ -76,7 +79,9 @@ export type Draw = ReturnType<typeof powerDraw>;
 
 /** Wirkungsgrad bei 10, 20, 50 und 100 % Last nach 80 PLUS 230 V EU. Nur Titanium nennt den 10-%-Punkt, der Rest ist geschätzt. */
 const CURVES: Record<Psu["efficiency"], [number, number, number, number]> = {
+  Standard: [0.76, 0.82, 0.85, 0.82],
   Bronze: [0.78, 0.85, 0.88, 0.85],
+  Silver: [0.81, 0.87, 0.9, 0.87],
   Gold: [0.84, 0.9, 0.92, 0.89],
   Platinum: [0.87, 0.92, 0.94, 0.9],
   Titanium: [0.9, 0.93, 0.95, 0.91],

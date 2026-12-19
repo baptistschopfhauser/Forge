@@ -31,7 +31,7 @@ export function buildUnit(build: Pick<Build, "name" | "parts"> & Partial<Build>,
   return {
     id: `rack-${box.id}`, brand: "Eigener Build", name: build.name, kind: "server", box, paint: box.paint ?? "#1a1c1e",
     u: Math.max(1, Math.round(box.outerMm[2] / HE)), depthMm: box.outerMm[1], kg: rigGrams(resolved) / 1000,
-    watt: Math.round(wallWatts(powerDraw(resolved).watts, resolved.psu)), price: totalPrice(full), cords: 1,
+    watt: Math.round(wallWatts(powerDraw(resolved).watts, resolved.psu)), price: totalPrice(full), cords: resolved.psu?.modules ?? 1,
   };
 }
 

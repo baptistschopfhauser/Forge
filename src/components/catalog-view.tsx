@@ -242,9 +242,9 @@ function matchesArea(part: Part, area: Exclude<Area, "alle">) {
         area === "server" ? part.kind === "HDD" || part.form === "2.5" :
         area === "workstation" ? part.kind === "SSD" && part.capacityGb >= 2000 : part.iface === "NVMe" || part.kind === "HDD";
     case "psu":
-      return area === "server" ? part.form === "CRPS" : area === "workstation" ? part.watts >= 750 : part.watts <= 650;
+      return area === "server" ? !/^(ATX|SFX)/.test(part.form) : area === "workstation" ? part.watts >= 750 : part.watts <= 650;
     case "cooler":
-      return area === "server" ? part.sockets.some((socket) => /SP[35]|4677/.test(socket)) :
+      return area === "server" ? part.sockets.some((socket) => /^(SP|LGA4)/.test(socket)) :
         area === "workstation" ? part.tdpRating >= 180 : part.kind === "air";
     case "expansion":
       return area === "workstation" || part.kind !== "capture";

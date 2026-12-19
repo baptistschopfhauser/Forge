@@ -99,6 +99,10 @@ function drawFront(kit: Kit, spec: CaseSpec) {
   const paint = M.paint(spec.paint);
   const text = light(spec.paint) ? "#4a5258" : "#8d969c";
   const deep = frontDepth(spec);
+  if (spec.shape === "rack") for (const side of [-1, 1]) {
+    kit.box(paint, [3, height, 24], [D / 2 - 1.5, y, side * (W / 2 + 10)], 0.8);
+    kit.path(M.metal("#8f989e", 0.35), [[D / 2, -H * 0.28, side * (W / 2 + 12)], [D / 2 + 26, -H * 0.24, side * (W / 2 + 12)], [D / 2 + 26, H * 0.24, side * (W / 2 + 12)], [D / 2, H * 0.28, side * (W / 2 + 12)]], 4);
+  }
   if (spec.front === "glass") {
     kit.box(M.glass(), [4, height - 4, W - 4], [D / 2 - 2, y, 0], 1);
     kit.box(paint, [8, 10, W], [D / 2 - 4, -H / 2 + FOOT + 5, 0], 1);
@@ -125,12 +129,6 @@ function drawFront(kit: Kit, spec: CaseSpec) {
     if (free > 24) {
       if (spec.wood) for (let index = 0; index < Math.floor((W - 8) / 12); index++) kit.box(M.wood(), [9, free - 4, 9], [D / 2 - 4, above + free / 2 + 1, -W / 2 + 10 + index * 12], 1.6);
       else grille(kit, spec.paint, W - 4, free - 2, [D / 2, above + free / 2 + 2, 0], face);
-    }
-    if (spec.shape === "rack") {
-      for (const side of [-1, 1]) {
-        kit.box(paint, [3, height, 24], [D / 2 - 1.5, y, side * (W / 2 + 10)], 0.8);
-        kit.path(M.metal("#8f989e", 0.35), [[D / 2, -H * 0.28, side * (W / 2 + 12)], [D / 2 + 26, -H * 0.24, side * (W / 2 + 12)], [D / 2 + 26, H * 0.24, side * (W / 2 + 12)], [D / 2, H * 0.28, side * (W / 2 + 12)]], 4);
-      }
     }
     return;
   }

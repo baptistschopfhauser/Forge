@@ -517,46 +517,64 @@ export function drawRadiator(kit: Kit, spec: RadSpec) {
 
 /* ---------- Netzteil ---------- */
 
-export type PsuSpec = { kind: "psu"; size: V3; watts: number; label: string; grade: string; modular: boolean; color: string; accent: string; crps: boolean; atx3: boolean; grille: "rings" | "holes" | "slats"; art: "line" | "block" | "stripes" };
+export type PsuSpec = { kind: "psu"; size: V3; watts: number; label: string; grade: string; modular: boolean; color: string; accent: string; atx3: boolean;
+  /** Servernetzteil aus blankem Blech. `fixed`: fest verschraubt mit Kabeln statt Einschub. */
+  crps: boolean; modules: number; fixed: boolean;
+  grille: "rings" | "holes" | "slats"; art: "line" | "block" | "stripes" };
+
+/** Servernetzteil: hinten Lüfter und Netzbuchse, ein Einschub dazu mit Griff und Kontaktleiste. */
+function drawModule(kit: Kit, spec: PsuSpec, [L, H, W]: V3) {
+  const sheet = M.metal("#9aa2a7", 0.42);
+  kit.box(sheet, [L, H, W], [0, 0, 0], 0.8);
+  for (const side of [-1, 1]) for (let index = 0; index < 9; index++) kit.box(M.plastic("#08090a"), [12, 2.4, 0.4], [L * 0.12 + (index % 5) * 15, index < 5 ? 6 : -2, (side * W) / 2]);
+  kit.print(decal(`crps${spec.label}${spec.watts}`, 768, 384, (context, w, h) => {
+    context.fillStyle = "#f1f2ee";
+    context.fillRect(0, 0, w, h);
+    context.fillStyle = spec.accent;
+    context.fillRect(0, 0, w, h * 0.12);
+    context.fillStyle = "#1b1f22";
+    textWidthFont(context, spec.label, w * 0.56, h * 0.16, 800);
+    context.fillText(spec.label, w * 0.05, h * 0.34);
+    textWidthFont(context, spec.grade, w * 0.5, h * 0.1, 500);
+    context.fillText(spec.grade, w * 0.05, h * 0.5);
+    context.textAlign = "right";
+    textWidthFont(context, `${spec.watts} W`, w * 0.34, h * 0.24, 800);
+    context.fillText(`${spec.watts} W`, w * 0.95, h * 0.4);
+    context.globalAlpha = 0.5;
+    for (let row = 0; row < 5; row++) for (let column = 0; column < 6; column++) context.fillRect(w * (0.05 + column * 0.15), h * (0.6 + row * 0.07), w * 0.11, h * 0.025);
+  }), Math.min(96, L * 0.5), Math.min(48, L * 0.25), [-L * 0.14, H / 2 + 0.15, 0], [-Math.PI / 2, 0, 0]);
+  kit.box(M.plastic("#17191b"), [2, H - 1, W - 1], [-L / 2 - 0.6, 0, 0], 0.6);
+  const fan = Math.min(17.5, (W - 36) / 2);
+  kit.at([-L / 2 - 1.6, 0, -W / 2 + fan + 3.5], [0, -Math.PI / 2, 0], () => {
+    kit.cyl(M.plastic("#050607"), fan, 0.6, [0, 0, 0], "z", 40);
+    for (const r of [0.29, 0.54, 0.8, 1.03]) kit.torus(M.metal("#8f989e", 0.35), r * fan, 0.7, [0, 0, 1], 36);
+    for (const angle of [0.785, 2.356]) kit.box(M.metal("#8f989e", 0.35), [fan * 2.06, 1.4, 1], [0, 0, 1], 0, [0, 0, angle]);
+  });
+  kit.box(M.plastic("#0c0e0f"), [3, 21, 28], [-L / 2 - 1.4, 5, W / 2 - 17], 1);
+  for (const [py, pz] of [[0, -6], [0, 6], [-4, 0]]) kit.box(M.metal(C.alu), [2, 4.6, 1.8], [-L / 2 - 2.6, 5 + py, W / 2 - 17 + pz]);
+  kit.box(M.glow("#7fe08a", 1.8), [0.8, 2.2, 2.2], [-L / 2 - 1.8, -H / 2 + 5, W / 2 - 8]);
+  if (spec.fixed) {
+    kit.cyl(M.rubber(), 9, 6, [L / 2 + 2, 0, -W / 4], "x", 24);
+    return;
+  }
+  kit.box(M.plastic("#c7372f"), [12, 6, 12], [-L / 2 - 6, -H / 2 + 6, W / 2 - 24], 1.6);
+  kit.path(M.metal("#3a4146", 0.4), [[-L / 2, -H / 2 + 5, -W / 2 + 6], [-L / 2 - 26, -H / 2 + 5, -W / 2 + 8], [-L / 2 - 28, -H / 2 + 5, 0], [-L / 2 - 26, -H / 2 + 5, 6], [-L / 2, -H / 2 + 5, 8]], 2.4, 30);
+  kit.box(M.plastic("#14533a"), [13, 1.6, W * 0.74], [L / 2 + 6, -6, 0]);
+  for (let index = 0; index < 22; index++) kit.box(M.metal(C.gold, 0.3), [9, 1.9, 1.5], [L / 2 + 7, -6, -W * 0.34 + index * W * 0.0324]);
+}
 
 /** Länge x, Höhe y, Breite z. Kabel bei +x, Netzbuchse bei -x, Lüfter unten. */
 export function drawPsu(kit: Kit, spec: PsuSpec) {
   const [L, H, W] = spec.size;
   const paint = M.paint(spec.color);
   if (spec.crps) {
-    // Einschub für Server: hinten Griff, Lüfter und Netzbuchse, vorn die Kontaktleiste.
-    const sheet = M.metal("#9aa2a7", 0.42);
-    kit.box(sheet, [L, H, W], [0, 0, 0], 0.8);
-    for (const side of [-1, 1]) for (let index = 0; index < 9; index++) kit.box(M.plastic("#08090a"), [12, 2.4, 0.4], [L * 0.12 + (index % 5) * 15, index < 5 ? 6 : -2, (side * W) / 2]);
-    kit.print(decal(`crps${spec.label}${spec.watts}`, 768, 384, (context, w, h) => {
-      context.fillStyle = "#f1f2ee";
-      context.fillRect(0, 0, w, h);
-      context.fillStyle = spec.accent;
-      context.fillRect(0, 0, w, h * 0.12);
-      context.fillStyle = "#1b1f22";
-      textWidthFont(context, spec.label, w * 0.56, h * 0.16, 800);
-      context.fillText(spec.label, w * 0.05, h * 0.34);
-      textWidthFont(context, spec.grade, w * 0.5, h * 0.1, 500);
-      context.fillText(spec.grade, w * 0.05, h * 0.5);
-      context.textAlign = "right";
-      textWidthFont(context, `${spec.watts} W`, w * 0.34, h * 0.24, 800);
-      context.fillText(`${spec.watts} W`, w * 0.95, h * 0.4);
-      context.globalAlpha = 0.5;
-      for (let row = 0; row < 5; row++) for (let column = 0; column < 6; column++) context.fillRect(w * (0.05 + column * 0.15), h * (0.6 + row * 0.07), w * 0.11, h * 0.025);
-    }), Math.min(96, L * 0.5), Math.min(48, L * 0.25), [-L * 0.14, H / 2 + 0.15, 0], [-Math.PI / 2, 0, 0]);
-    kit.box(M.plastic("#17191b"), [2, H - 1, W - 1], [-L / 2 - 0.6, 0, 0], 0.6);
-    kit.at([-L / 2 - 1.6, 0, -W / 2 + 21], [0, -Math.PI / 2, 0], () => {
-      kit.cyl(M.plastic("#050607"), 17.5, 0.6, [0, 0, 0], "z", 40);
-      for (const r of [5, 9.5, 14, 18]) kit.torus(M.metal("#8f989e", 0.35), r, 0.7, [0, 0, 1], 36);
-      for (const angle of [0.785, 2.356]) kit.box(M.metal("#8f989e", 0.35), [36, 1.4, 1], [0, 0, 1], 0, [0, 0, angle]);
-    });
-    kit.box(M.plastic("#0c0e0f"), [3, 21, 28], [-L / 2 - 1.4, 5, W / 2 - 17], 1);
-    for (const [py, pz] of [[0, -6], [0, 6], [-4, 0]]) kit.box(M.metal(C.alu), [2, 4.6, 1.8], [-L / 2 - 2.6, 5 + py, W / 2 - 17 + pz]);
-    kit.box(M.glow("#7fe08a", 1.8), [0.8, 2.2, 2.2], [-L / 2 - 1.8, -H / 2 + 5, W / 2 - 8]);
-    kit.box(M.plastic("#c7372f"), [12, 6, 12], [-L / 2 - 6, -H / 2 + 6, W / 2 - 24], 1.6);
-    kit.path(M.metal("#3a4146", 0.4), [[-L / 2, -H / 2 + 5, -W / 2 + 6], [-L / 2 - 26, -H / 2 + 5, -W / 2 + 8], [-L / 2 - 28, -H / 2 + 5, 0], [-L / 2 - 26, -H / 2 + 5, 6], [-L / 2, -H / 2 + 5, 8]], 2.4, 30);
-    kit.box(M.plastic("#14533a"), [13, 1.6, W * 0.74], [L / 2 + 6, -6, 0]);
-    for (let index = 0; index < 22; index++) kit.box(M.metal(C.gold, 0.3), [9, 1.9, 1.5], [L / 2 + 7, -6, -W * 0.34 + index * W * 0.0324]);
+    // Zwei Einschübe liegen übereinander, in einer Höheneinheit nebeneinander.
+    const stacked = H > 60;
+    const share: V3 = [L, stacked ? H / spec.modules : H, stacked ? W : W / spec.modules];
+    for (let index = 0; index < spec.modules; index++) {
+      const shift = index - (spec.modules - 1) / 2;
+      kit.at([0, stacked ? shift * share[1] : 0, stacked ? 0 : shift * share[2]], [0, 0, 0], () => drawModule(kit, spec, spec.modules > 1 ? [L, share[1] - 1, share[2] - 1] : share));
+    }
     return;
   }
   kit.box(paint, [L, H, W], [0, 0, 0], 1.6);
@@ -861,7 +879,7 @@ export function drawCard(kit: Kit, spec: CardSpec) {
 
 export type CpuSpec = { kind: "cpu"; socket: string; name: string; brand: string };
 
-const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], LGA4677: [56.5, 77.5], LGA2066: [45, 52.5], LGA1200: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
+const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], SP6: [58.5, 75.4], LGA4677: [56.5, 77.5], LGA4710: [56.5, 77.5], LGA2066: [45, 52.5], LGA1200: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
 
 /** Unterseite bei z=0, Beschriftung nach +z, oben ist +y. */
 export function drawCpu(kit: Kit, spec: CpuSpec) {

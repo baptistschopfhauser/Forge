@@ -1,5 +1,8 @@
-export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "SP3" | "SP5" | "LGA4677";
-export type CpuFamily = "zen3" | "zen4" | "zen5" | "intel14" | "arl" | "cml" | "rkl" | "epyc7" | "epyc9" | "xeon" | "xeon-e";
+export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710";
+/** "epyc7" = 7003, "epyc9" = 9004, "xeon" = Scalable der 4. Generation, "xeon-e" = E-2400 und 6300. */
+export type CpuFamily =
+  | "zen3" | "zen4" | "zen5" | "intel14" | "arl" | "cml" | "rkl"
+  | "epyc7" | "epyc8004" | "epyc8005" | "epyc9" | "epyc9005" | "xeon" | "xeon5" | "xeon6" | "xeon-w" | "xeon-e";
 export type PcieGen = 3 | 4 | 5;
 export type Side = "front" | "top" | "side" | "bottom" | "rear";
 export type MemType = "DDR4" | "DDR5";
@@ -10,7 +13,8 @@ export type VrmTier = "entry" | "mid" | "high" | "extreme";
 export type CaseStyle = "gaming" | "silent" | "sff" | "nas" | "htpc" | "open" | "workstation" | "rack";
 export type CaseShell = "tower" | "dual" | "sandwich" | "console" | "column" | "open" | "nas" | "rack";
 export type CaseFace = "mesh" | "wood" | "solid" | "bays" | "glass";
-export type PsuForm = "ATX" | "SFX" | "SFX-L" | "CRPS";
+/** "1U" und "2U" sind Servernetzteile mit Kabeln, "Supermicro" die Einschübe für Gehäuse dieser Marke. */
+export type PsuForm = "ATX" | "SFX" | "SFX-L" | "1U" | "2U" | "CRPS" | "Supermicro";
 export type ProfileId = "gaming" | "creator" | "sff" | "nas" | "homeserver" | "server" | "htpc" | "bench";
 export type Resolution = "1080" | "1440" | "4k";
 
@@ -42,7 +46,7 @@ type Base = {
   guessed?: boolean;
   /** Nicht mehr im Katalog, aber in gespeicherten Builds noch auflösbar. */
   retired?: boolean;
-  /** "beleg": Marktpreis nachgeschlagen, "trend": mit dem Markt hochgerechnet. */
+  /** "beleg": Marktpreis nachgeschlagen, "trend": geschätzt oder mit dem Markt hochgerechnet. */
   priceBasis?: "beleg" | "trend";
 };
 
@@ -102,6 +106,14 @@ export type Motherboard = Base & {
   ipmi: boolean;
   vrm: VrmTier;
   bios: CpuFamily[];
+  /** Was der Hersteller für eine Baureihe verlangt, etwa eine BIOS-Version. */
+  needs?: Partial<Record<CpuFamily, string>>;
+  /** Höchste TDP, die der Hersteller für das Board nennt. */
+  cpuWatts?: number;
+  /** Langsamerer Speicher startet laut Hersteller nicht. */
+  minMemoryMHz?: number;
+  /** Takt, sobald zwei Module an einem Kanal hängen. */
+  fullMemoryMHz?: number;
   integrated?: IntegratedCpu;
 };
 
@@ -165,10 +177,13 @@ export type CasePart = Base & {
   maxCoolerMm: number;
   radiators: number[];
   psuForm: PsuForm[];
-  maxPsuMm: number;
+  /** Fehlt, wenn der Hersteller keine Grenze nennt. */
+  maxPsuMm?: number;
+  /** Netzteil, das dem Gehäuse beiliegt. */
+  psuId?: string;
   drive35: number;
   drive25: number;
-  mounts: { size: 80 | 92 | 100 | 120 | 140; spots: number }[];
+  mounts: { size: 40 | 60 | 80 | 92 | 100 | 120 | 140; spots: number }[];
   style: CaseStyle;
   volumeL: number;
   /** Leergewicht, sonst aus dem Volumen geschätzt. */
@@ -181,9 +196,13 @@ export type CasePart = Base & {
   /** Herstellerangaben je Einbauort. Fehlt das Feld, ist nur die Summe bekannt. */
   sides?: Partial<Record<Side, { rads?: number[]; fans?: { 120?: number; 140?: number } }>>;
   gpuWithFrontRadMm?: number;
-  included?: { size: number; count: number }[];
+  included?: { size: number; count: number; rear?: boolean }[];
   frontUsbC?: boolean;
   slotCovers?: number;
+  /** Nimmt nur Karten mit halber Höhe. */
+  lowProfile?: boolean;
+  /** SAS-Expander auf der Backplane: ein HBA erreicht alle Schächte, SATA vom Mainboard keinen. */
+  expander?: boolean;
 };
 
 export type Psu = Base & {
@@ -191,9 +210,14 @@ export type Psu = Base & {
   watts: number;
   form: PsuForm;
   lengthMm: number;
-  efficiency: "Bronze" | "Gold" | "Platinum" | "Titanium";
+  /** 80 PLUS. "Standard" ist die Grundstufe ohne Metall im Namen. */
+  efficiency: "Standard" | "Bronze" | "Silver" | "Gold" | "Platinum" | "Titanium";
   modular: "non" | "semi" | "full";
   atx3: boolean;
+  /** Höhe und Breite, wo die Bauform sie nicht festlegt. Bei mehreren Modulen das ganze Paket. */
+  faceMm?: [number, number];
+  /** Redundant: so viele gleiche Module. `watts` gilt je Modul, eines allein trägt die Last. */
+  modules?: number;
 };
 
 export type Fan = Base & {

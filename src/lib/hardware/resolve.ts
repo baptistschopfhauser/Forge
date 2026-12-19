@@ -41,6 +41,7 @@ export function resolve(build: Build): Resolved {
     ids.map((id) => getPart(id)).filter((part): part is T => !!part && part.category === category);
 
   const kits = many<Memory>(build.parts.memory, "memory");
+  const box = pick<CasePart>(build.parts.case, "case");
   return {
     cpu: pick<Cpu>(build.parts.cpu, "cpu"),
     board: pick<Motherboard>(build.parts.motherboard, "motherboard"),
@@ -48,8 +49,9 @@ export function resolve(build: Build): Resolved {
     kits,
     gpu: pick<Gpu>(build.parts.gpu, "gpu"),
     cooler: pick<Cooler>(build.parts.cooler, "cooler"),
-    box: pick<CasePart>(build.parts.case, "case"),
-    psu: pick<Psu>(build.parts.psu, "psu"),
+    box,
+    // Servergehäuse bringen ihr Netzteil mit, ein gewähltes geht vor.
+    psu: pick<Psu>(build.parts.psu, "psu") ?? pick<Psu>(box?.psuId, "psu"),
     storage: many<Storage>(build.parts.storage, "storage"),
     fans: many<Fan>(build.parts.fans, "fan"),
     expansion: many<Expansion>(build.parts.expansion, "expansion"),

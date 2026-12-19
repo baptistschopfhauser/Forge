@@ -61,15 +61,19 @@ export function workTable(build: Build) {
 function sameClass(current: Part, next: Part) {
   if (current.category !== next.category) return false;
   if (current.category === "gpu" && next.category === "gpu") return next.tier >= current.tier;
-  if (current.category === "cpu" && next.category === "cpu") return next.score >= current.score;
-  if (current.category === "memory" && next.category === "memory") return next.sizeGb >= current.sizeGb && next.speed >= current.speed * 0.9;
+  if (current.category === "cpu" && next.category === "cpu") return next.score >= current.score && (!/EPYC|Xeon/.test(current.name) || next.cores >= current.cores);
+  if (current.category === "memory" && next.category === "memory") return next.sizeGb >= current.sizeGb && next.speed >= current.speed * 0.9 && (next.ecc || !current.ecc);
   if (current.category === "psu" && next.category === "psu") return next.watts >= current.watts * 0.85;
   if (current.category === "cooler" && next.category === "cooler") return next.tdpRating >= current.tdpRating * 0.9;
   if (current.category === "storage" && next.category === "storage") return next.capacityGb >= current.capacityGb && next.iface === current.iface;
   if (current.category === "motherboard" && next.category === "motherboard") {
-    return next.form === current.form && next.chipset === current.chipset && next.m2 >= current.m2 && (next.wifi || !current.wifi) && next.vrm === current.vrm;
+    return next.form === current.form && next.chipset === current.chipset && next.m2 >= current.m2 && (next.wifi || !current.wifi) && (next.ipmi || !current.ipmi) && next.vrm === current.vrm;
   }
-  if (current.category === "case" && next.category === "case") return next.style === current.style && next.maxGpuMm >= current.maxGpuMm * 0.9;
+  if (current.category === "case" && next.category === "case") {
+    // Ein Rackgehäuse darf weder mehr Höheneinheiten brauchen noch Netzteil oder Backplane verlieren.
+    const rack = current.style !== "rack" || ((next.outerMm?.[2] ?? Infinity) <= (current.outerMm?.[2] ?? 0) + 5 && (!!next.psuId || !current.psuId) && (!!next.expander || !current.expander));
+    return rack && next.style === current.style && next.maxGpuMm >= current.maxGpuMm * 0.9;
+  }
   return true;
 }
 
