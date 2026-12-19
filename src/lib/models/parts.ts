@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { C, decal, hole, type Kit, lettering, M, polygon, random, roundedRect, slot, textWidthFont, type V3 } from "./kit";
+import { pcbSurface } from "./board";
 
 /*
  * Alle Teile stehen in Millimetern in ihrem eigenen Raum.
@@ -325,6 +326,10 @@ export function drawRam(kit: Kit, spec: RamSpec) {
   if (bare) {
     const chips = spec.chips;
     const size = Math.min(11, H * 0.36);
+    for (const side of [-1, 1]) kit.print(pcbSurface({ depth: L, height: H, skin: "green" }), L - 0.6, H - 7, [side * 0.68, 0, H / 2 + 2.6], [Math.PI / 2, (side * Math.PI) / 2, 0]);
+    // Kleine Bausteine an der Oberkante: Spannungsregler, Kennchip und Widerstände.
+    const next = random(spec.label);
+    for (let index = 0; index < 16; index++) kit.box(M.plastic(next() > 0.5 ? "#8b7a5e" : "#202428"), [0.8, 1.4 + next() * 1.6, 1], [1, -L * 0.44 + (index * L * 0.88) / 15, 6.2 + next() * 1.6]);
     for (const side of spec.look === "so" ? [1] : [-1, 1]) for (let index = 0; index < chips; index++) {
       const y = -L * 0.46 + ((index + 0.5) * L * 0.92) / chips;
       if (Math.abs(y) < L * 0.05 && spec.look !== "so") continue;
@@ -366,10 +371,46 @@ export function drawRam(kit: Kit, spec: RamSpec) {
 
 /* ---------- Luftkühler ---------- */
 
-export type AirSpec = { kind: "air"; size: V3; low: boolean; towers: number; fans: number; fin: string; frame: string; blade: string; cap?: string; name: string; rgb: boolean };
+export type AirSpec = { kind: "air"; size: V3; low: boolean; towers: number; fans: number; fin: string; frame: string; blade: string; cap?: string; name: string; rgb: boolean; /** Flacher Kühler für Rackgehäuse, die Luft streicht von vorn durch. */ server?: boolean };
+
+/** Lamellen längs zum Luftstrom auf einer durchgehenden Bodenplatte. Zwei HE mit stehendem Lüfter vorn, eine HE mit liegendem Gebläse. */
+function drawServerAir(kit: Kit, spec: AirSpec) {
+  const [sx, sy, sz] = spec.size;
+  const tall = sz > 40;
+  const alu = M.metal("#a3abb0", 0.42);
+  kit.box(M.metal(C.copper, 0.24), [60, 72, 2], [0, 0, 1], 0.4);
+  kit.box(M.metal("#8d959b", 0.4), [sx, sy, 4], [0, 0, 4], 0.6);
+  for (const x of [-1, 1]) for (const y of [-1, 1]) {
+    kit.cyl(M.metal(C.steel), 3.4, 12, [x * (sx / 2 - 6), y * (sy / 2 - 5), 8], "z", 16);
+    kit.cyl(M.plastic("#15181a"), 1.6, 0.4, [x * (sx / 2 - 6), y * (sy / 2 - 5), 14.1], "z", 6);
+  }
+  const deep = 25;
+  const stack = sz - 6 - (tall ? 0 : 1);
+  const blower = Math.min(62, sx * 0.76);
+  const blowerX = sx / 2 - blower / 2;
+  const count = Math.floor((sy - 18) / 1.9);
+  for (let index = 0; index < count; index++) {
+    const y = -sy / 2 + 9 + (index * (sy - 18)) / (count - 1);
+    // Das Gebläse ist in die Lamellen eingelassen.
+    const free = tall ? sx / 2 - deep - 1 : Math.abs(y) < blower / 2 + 1 ? blowerX - Math.sqrt(Math.max(0, (blower / 2 + 1) ** 2 - y * y)) : sx / 2;
+    kit.box(alu, [free + sx / 2, 0.5, stack], [(free - sx / 2) / 2, y, 6 + stack / 2]);
+  }
+  if (!tall) {
+    kit.tube(M.plastic("#15181a"), blower / 2 + 0.6, blower / 2 - 1.4, sz - 8, [blowerX, 0, 3 + sz / 2], "z", 40);
+    kit.rotor(blower / 2 - 2.4, sz - 14, { blades: 21, rpm: 4200, color: "#23292d", pos: [blowerX, 0, sz - 10] });
+    return;
+  }
+  for (let index = 0; index < 6; index++) {
+    const y = (index - 2.5) * ((sy - 30) / 5);
+    kit.path(M.metal(C.copper, 0.28), [[-sx * 0.1, y * 0.5, 6], [sx * 0.16, y * 0.8, 7], [sx / 2 - deep - 4, y, 14], [sx / 2 - deep - 10, y, sz * 0.62], [-sx / 2 + 4, y, sz * 0.62]], 3, 30);
+  }
+  const size = Math.min(60, sz - 4);
+  kit.at([sx / 2 - deep / 2, 0, 6 + size / 2], [0, Math.PI / 2, 0], () => drawFan(kit, { kind: "fan", rgb: false, frame: spec.frame, blade: spec.blade, size, depth: deep, rpm: 3800 }));
+}
 
 /** Steht auf dem Prozessor, z=0 ist dessen Oberseite. Der Luftstrom läuft von +x nach -x. */
 export function drawAir(kit: Kit, spec: AirSpec) {
+  if (spec.server) return drawServerAir(kit, spec);
   const [sx, sy, sz] = spec.size;
   const plain = spec.fin === C.alu;
   const fin = plain ? M.metal("#949ca1", 0.45) : M.paint(spec.fin);
@@ -796,10 +837,14 @@ export function drawCage(kit: Kit, { rows, pitch, color, backplane }: CageSpec) 
 /* ---------- Erweiterungskarte ---------- */
 
 export type CardSpec = {
+  /** Schwarze Platine, üblich bei Karten für den Heimgebrauch. */
+  dark?: boolean;
   kind: "card"; size: V3; type: "hba" | "nic" | "capture"; lanes: number; label: string;
   /** Anschlüsse in der Blende und, beim HBA, die internen SAS-Stecker. */
   ports: { type: "rj45" | "sfp" | "hdmi"; count: number };
   sas: number;
+  /** SATA-Buchsen am hinteren Ende, je zwei übereinander. */
+  sata?: number;
 };
 
 /** Gleicher Raum wie die Grafikkarte, Bauteile zeigen nach unten (-y). */
@@ -810,7 +855,9 @@ export function drawCard(kit: Kit, spec: CardSpec) {
   const capture = spec.type === "capture";
   const nickel = M.metal(C.nickel, 0.34);
   const black = M.plastic("#040505");
-  kit.box(M.plastic(spec.type === "hba" ? "#14533a" : spec.type === "nic" ? "#10402e" : "#13171a"), [L - 4, 1.6, H - 10], [2, y, 4]);
+  const skin = capture || spec.dark ? "dark" : "green";
+  kit.box(M.plastic(skin === "dark" ? "#1b1f23" : "#0f4630"), [L - 4, 1.6, H - 10], [2, y, 4]);
+  for (const side of [-1, 1]) kit.print(pcbSurface({ depth: L, height: H, skin }), L - 4.4, H - 10.4, [2, y + side * 0.83, 4], [(-side * Math.PI) / 2, 0, 0]);
   const finger = Math.min(spec.lanes >= 8 ? 56 : spec.lanes >= 4 ? 38 : 25, L - 56);
   kit.box(M.plastic("#12211b"), [finger, 1.6, 10], [x0 + 50 + finger / 2, y, -H / 2 + 5]);
   for (let index = 0; index < finger / 2 - 1; index++) kit.box(M.metal(C.gold, 0.3), [1.1, 1.8, 6], [x0 + 51 + index * 2, y, -H / 2 + 3.6]);
@@ -822,7 +869,12 @@ export function drawCard(kit: Kit, spec: CardSpec) {
   const face = roundedRect(H, Math.min(18.4, T), 0.6);
   const [w, h, deep] = type === "sfp" ? [14, 10, 46] : type === "hdmi" ? [15.4, 6, 12] : [Math.min(pitch - 0.8, 16), 13, 20];
   if (!count) for (let index = 0; index < 7; index++) slot(face, -H * 0.34 + index * H * 0.115, 0, 4.4, 11);
-  kit.plate(nickel, face, 1, [x0, T / 2 - Math.min(18.4, T) / 2, 0], [0, Math.PI / 2, 0]);
+  const middle = T / 2 - Math.min(18.4, T) / 2;
+  kit.plate(nickel, face, 1, [x0, middle, 0], [0, Math.PI / 2, 0]);
+  // Oben abgewinkelt mit der Kerbe für die Schraube, unten die Zunge fürs Gehäuse.
+  for (const side of [-1, 1]) kit.box(nickel, [11, 6.4, 1], [x0 - 5, middle + side * 6, H / 2 - 0.5], 0.2);
+  kit.box(nickel, [4, 18.4, 1], [x0 - 1.5, middle, H / 2 - 0.5], 0.2);
+  kit.box(nickel, [1, 9, 8], [x0 + 0.5, middle, -H / 2 - 3.5], 0.2);
   for (const [index, z] of places.entries()) {
     const py = y - 1.2 - h / 2;
     kit.box(M.metal("#9aa2a8", 0.35), [deep, h + 1, w + 1], [x0 + deep / 2 - 1, py, z], 0.4);
@@ -853,7 +905,7 @@ export function drawCard(kit: Kit, spec: CardSpec) {
   const sink = spec.lanes >= 8 ? Math.min(44, H * 0.6) : spec.lanes >= 4 ? 32 : 18;
   const sinkX = x0 + (count ? Math.max(L * 0.55, deep + 14 + sink / 2) : L * 0.46);
   const tall = Math.max(4, spec.lanes >= 4 ? T - 8 : 5);
-  const alu = spec.type === "hba" ? M.metal("#8f989e", 0.42) : M.paint("#2c3237");
+  const alu = spec.type === "hba" ? M.metal("#8f989e", 0.42) : M.paint(spec.dark ? "#1f2428" : "#2c3237");
   kit.box(alu, [sink, 2, sink], [sinkX, y - 1.8, 5], 0.6);
   const ribs = Math.round(sink / 4.2);
   for (let index = 0; index < ribs; index++) kit.box(alu, [1.3, tall, sink], [sinkX - sink / 2 + 1 + (index * (sink - 2)) / (ribs - 1), y - 2 - tall / 2, 5]);
@@ -866,20 +918,43 @@ export function drawCard(kit: Kit, spec: CardSpec) {
     kit.box(black, [0.5, 5.4, wide - 4], [px + 8.5, y - 5.2, z]);
     kit.box(M.plastic("#2c69b8"), [4, 1, 8], [px + 5, y - 9.9, z], 0.3);
   }
+  for (let index = 0; index < (spec.sata ?? 0); index++) {
+    const [px, py, z] = [L / 2 - 8, y - 5 - (index % 2) * 8, -14 + Math.floor(index / 2) * 18];
+    kit.box(black, [17, 7.6, 15.5], [px, py, z], 0.4);
+    kit.box(M.plastic("#3a4046"), [0.5, 4.6, 12.6], [px + 8.5, py, z]);
+    kit.box(black, [0.8, 1.4, 10.4], [px + 8.6, py + 0.4, z]);
+    kit.box(black, [0.8, 2.6, 1.4], [px + 8.6, py - 0.6, z + 4.5]);
+  }
+  const freeX = sinkX + sink / 2 + 15;
+  const labelled = L / 2 - freeX > 24 && spec.type !== "hba";
   const next = random(spec.label);
   for (let index = 0; index < 46; index++) {
-    kit.box(M.plastic(next() > 0.5 ? "#8b7a5e" : "#202428"), [1.6 + next() * 2.6, 1.2, 1.2 + next() * 1.8], [x0 + 14 + next() * (L - 30), y - 1.2, -H / 2 + 16 + next() * (H - 26)]);
+    const size: V3 = [1.6 + next() * 2.6, 1.2, 1.2 + next() * 1.8];
+    const [px, pz] = [x0 + 14 + next() * (L - 30), -H / 2 + 16 + next() * (H - 26)];
+    const onLabel = labelled && px > freeX - 3 && px < freeX + 27 && pz > 13;
+    if (!onLabel) kit.box(M.plastic(next() > 0.5 ? "#8b7a5e" : "#202428"), size, [px, y - 1.2, pz]);
   }
-  for (const [dx, dz] of [[0.3, -16], [0.76, 20], [0.8, -12]]) kit.box(M.plastic("#15181a"), [7, 1.4, 7], [x0 + L * dx, y - 1.4, dz * 0.9], 0.2);
+  for (const [dx, dz] of [[0.3, -16], ...(labelled ? [] : [[0.76, 20]]), [0.8, -12]]) kit.box(M.plastic("#15181a"), [7, 1.4, 7], [x0 + L * dx, y - 1.4, dz * 0.9], 0.2);
   for (let index = 0; index < 3; index++) kit.cyl(M.metal("#c2a25a", 0.4), 2.2, 5, [sinkX + sink / 2 + 9, y - 3, -14 + index * 6], "y", 12);
-  kit.print(lettering(spec.label, "#dfe7e2", { ratio: 8, weight: 600 }), 40, 5, [sinkX - sink * 0.2, y + 1, 12], [-Math.PI / 2, 0, 0]);
+  // Aufkleber mit Typ und Strichcode, vorn neben dem Kühlkörper und groß auf der Rückseite.
+  const sticker = decal(`aufkleber${spec.label}`, 512, 192, (context, w, h) => {
+    context.fillStyle = "#eef1ef";
+    context.fillRect(0, 0, w, h);
+    context.fillStyle = "#14181a";
+    textWidthFont(context, spec.label, w * 0.9, 62, 700);
+    context.fillText(spec.label, w * 0.05, h * 0.38);
+    const bar = random(spec.label);
+    for (let x = w * 0.05; x < w * 0.8; x += 4 + bar() * 7) context.fillRect(x, h * 0.52, 2 + bar() * 4, h * 0.34);
+  });
+  if (labelled) kit.print(sticker, 24, 9, [freeX + 12, y - 0.95, 20], [Math.PI / 2, 0, 0]);
+  kit.print(sticker, 40, 15, [sinkX, y + 0.95, 10], [-Math.PI / 2, 0, 0]);
 }
 
 /* ---------- Prozessor ---------- */
 
 export type CpuSpec = { kind: "cpu"; socket: string; name: string; brand: string };
 
-const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], SP6: [58.5, 75.4], LGA4677: [56.5, 77.5], LGA4710: [56.5, 77.5], LGA2066: [45, 52.5], LGA1200: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
+const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], SP6: [58.5, 75.4], LGA4677: [56.5, 77.5], LGA4710: [56.5, 77.5], LGA2066: [45, 52.5], LGA1200: [37.5, 37.5], LGA1151: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
 
 /** Unterseite bei z=0, Beschriftung nach +z, oben ist +y. */
 export function drawCpu(kit: Kit, spec: CpuSpec) {

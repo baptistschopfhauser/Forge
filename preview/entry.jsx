@@ -1,5 +1,5 @@
 // Entry for the standalone preview (scripts/build-preview.mjs): the real pages behind a hash router,
-// so they work from a file: URL.
+// so they work on a host that only serves files.
 import { createRoot } from "react-dom/client";
 import { createHashHistory, createRootRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { Route as Home } from "@/routes/index";

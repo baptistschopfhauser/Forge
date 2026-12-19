@@ -1,3 +1,4 @@
+import { GPU_MODELS } from "./gpu-models";
 import type { Part } from "./types";
 
 export type MeasuredModel = {
@@ -6,6 +7,8 @@ export type MeasuredModel = {
   render?: string;
   dimensionsMm: [width: number, height: number, depth: number];
   source: string;
+  /** Maße aus einem Test oder vom Händler. */
+  retail?: boolean;
 };
 
 type LicensedPhoto = { url: string; author: string; source: string; license: string; licenseUrl: string };
@@ -57,7 +60,7 @@ const exosSource = "https://www.seagate.com/content/dam/seagate/en_gb/content-fr
 const measured = (dimensionsMm: MeasuredModel["dimensionsMm"], source: string): MeasuredModel => ({ dimensionsMm, source });
 function model(asset: string, dimensionsMm: MeasuredModel["dimensionsMm"], source: string): MeasuredModel {
   return {
-    mesh: "/hardware/models/" + asset + ".json", render: "/hardware/models/" + asset + ".png", dimensionsMm, source,
+    mesh: `${import.meta.env.BASE_URL}hardware/models/${asset}.json`, render: `${import.meta.env.BASE_URL}hardware/models/${asset}.webp`, dimensionsMm, source,
   };
 }
 
@@ -119,14 +122,16 @@ const knownModels: Partial<Record<string, MeasuredModel>> = {
   "asrock-b650d4u": measured([244,20.2,244],"https://www.asrockrack.com/general/productdetail.asp?Model=B650D4U"),
 };
 
-export function measuredModel(part: Part) {
+export function measuredModel(part: Part): MeasuredModel | undefined {
   const match = knownModels[part.id];
   if (match) return match;
+  const card = GPU_MODELS[part.id];
+  if (card?.size && card.source) return { dimensionsMm: [card.size[0], card.size[2], card.size[1]] as MeasuredModel["dimensionsMm"], source: card.source, retail: card.retail };
   if (part.category === "storage" && part.form === "M.2") {
     if (part.brand === "WD" && /^(?:WD )?(?:Black )?SN850X (?:1|2) TB$/.test(part.name)) return sn850xSingle;
     if (part.brand === "WD" && /^(?:WD )?(?:Black )?SN850X (?:4|8) TB$/.test(part.name)) return sn850xDouble;
     if (part.brand === "Samsung" && /^990 PRO (1|2|4) TB$/.test(part.name)) return samsung990;
-    if (part.brand === "Samsung" && /^990 PRO (1|2|4) TB mit Kühlkörper$/.test(part.name)) return samsung990Heatsink;
+    if (part.brand === "Samsung" && /^990 PRO (1|2|4) TB ./.test(part.name)) return samsung990Heatsink;
     if (part.brand === "WD" && /^(WD )?Black SN7100 (500 GB|1 TB|2 TB)$/.test(part.name)) return wdSn7100;
   }
   if (part.category === "fan" && part.brand === "Arctic" && !part.rgb) {

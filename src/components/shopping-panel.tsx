@@ -1,16 +1,18 @@
-import { useMemo, useState } from "react";
-import { Check, Copy, ExternalLink, Link2, Printer } from "lucide-react";
+import { useMemo } from "react";
+import { Copy, ExternalLink, Link2, Printer } from "lucide-react";
 import { verdict, type Verdict } from "@/lib/hardware/compatibility";
 import { getPart } from "@/lib/hardware/catalog";
 import { partIds, squeezePlan, totalPrice } from "@/lib/hardware/estimate";
 import { PRICE_DATE } from "@/lib/hardware/market";
 import { PROFILES, SLOT_LABEL } from "@/lib/hardware/profiles";
 import { resolve } from "@/lib/hardware/resolve";
-import { encodeBuild } from "@/lib/hardware/share";
+import { copyLink, encodeBuild } from "@/lib/hardware/share";
 import { eur } from "@/lib/hardware/specs";
 import { useForge } from "@/lib/hardware/store";
 import type { Build, Category, Check as Finding, Part } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
+import { PriceField } from "./price-field";
+import { useCopy } from "./ui";
 
 const CATEGORY_SLOT: Record<Category, keyof typeof SLOT_LABEL> = {
   cpu: "cpu", motherboard: "motherboard", memory: "memory", gpu: "gpu", storage: "storage",
@@ -48,31 +50,16 @@ function asText(build: Build, lines: Line[], result: Verdict, checks: Finding[])
   return text.join("\n");
 }
 
-export async function copyShareLink(build: Build) {
-  const url = new URL(window.location.href);
-  url.search = `?b=${encodeURIComponent(encodeBuild(build))}`;
-  await navigator.clipboard.writeText(url.toString());
-}
-
 export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding[] }) {
   const toggleOwned = useForge((state) => state.toggleOwned);
   const applySwaps = useForge((state) => state.applySwaps);
-  const [message, setMessage] = useState("");
+  const [message, copy] = useCopy();
   const lines = useMemo(() => shoppingList(build), [build]);
   const squeeze = useMemo(() => squeezePlan(build), [build]);
   const total = totalPrice(build);
   const psu = bundledPsu(build);
   const owned = lines.reduce((sum, line) => sum + (line.owned ? line.part.price * line.count : 0), 0);
   const trend = lines.some((line) => line.part.priceBasis !== "beleg");
-
-  const copy = async (work: () => Promise<void>, done: string) => {
-    try {
-      await work();
-      setMessage(done);
-    } catch {
-      setMessage("Der Browser hat das Kopieren verhindert.");
-    }
-  };
 
   if (!lines.length) return <p className="panel p-4 text-sm text-muted">Noch keine Teile gewählt. Sobald etwas im Build steckt, entsteht hier die Einkaufsliste.</p>;
 
@@ -93,7 +80,7 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
               <a className="no-print btn w-11 px-0" href={`https://geizhals.eu/?fs=${encodeURIComponent(`${part.brand} ${part.name}`)}`} target="_blank" rel="noreferrer" aria-label={`Preise für ${part.name} bei Geizhals suchen`} title="Preise bei Geizhals suchen">
                 <ExternalLink className="size-4" />
               </a>
-              <span className={cn("ml-auto w-20 text-right font-mono tabular-nums", has && "text-muted line-through")}>{eur(part.price * count)}</span>
+              <span className="ml-auto"><PriceField id={part.id} name={part.name} price={part.price} count={count} muted={has} /></span>
             </li>
           ))}
           {psu && (
@@ -112,14 +99,14 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
             </div>
           )}
         </dl>
-        <p className="border-t border-line px-4 py-3 text-xs text-muted">Richtpreise, Stand {PRICE_DATE}.{trend ? " Ein Teil davon ist geschätzt oder mit dem Markt hochgerechnet, nicht einzeln nachgeschlagen." : ""} Händler weichen ab.</p>
+        <p className="border-t border-line px-4 py-3 text-xs text-muted">Richtpreise, Stand {PRICE_DATE}.{trend ? " Ein Teil davon ist geschätzt oder mit dem Markt hochgerechnet, nicht einzeln nachgeschlagen." : ""} Händler weichen ab. Findest du es günstiger, tipp auf den Preis und trag deinen ein.</p>
       </section>
 
       <div className="no-print flex flex-wrap gap-2">
-        <button type="button" className="btn btn-primary" onClick={() => void copy(() => copyShareLink(build), "Link kopiert. Er enthält Teile, Budget und Einbauort.")}><Link2 className="size-4" />Link kopieren</button>
+        <button type="button" className="btn btn-primary" onClick={() => void copy(() => copyLink("/bauen", `?b=${encodeBuild(build)}`), "Link kopiert. Er enthält Teile, Budget und Einbauort.")}><Link2 className="size-4" />Link kopieren</button>
         <button type="button" className="btn" onClick={() => void copy(() => navigator.clipboard.writeText(asText(build, lines, verdict(checks), checks)), "Stückliste kopiert.")}><Copy className="size-4" />Stückliste kopieren</button>
         <button type="button" className="btn" onClick={() => window.print()}><Printer className="size-4" />Drucken</button>
-        <p role="status" className="flex min-h-11 items-center gap-2 text-sm text-ok">{message && <><Check className="size-4" />{message}</>}</p>
+        {message}
       </div>
 
       {squeeze.saved > 0 && (

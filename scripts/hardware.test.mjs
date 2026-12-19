@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "vite";
+import { EN, forgotten, translate } from "./translate.mjs";
 
 const lib = {};
 let server;
 
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
-  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan"]) {
+  process.env.FORGE_LANG = "de";
+  server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
+  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
 });
@@ -322,4 +325,228 @@ test("Rack: eigene Builds zählen mit, gelöschte fallen auf", () => {
   assert.ok(unit.kg > 38 && unit.kg < 46, `${unit.kg} kg`);
   assert.equal(rackFinding(lib.resolveRack(plan, []), "gone"), "warn");
   assert.equal(lib.buildUnit(lib.templateById("terra-5080") ?? lib.TEMPLATES[0], "build:x"), undefined, "kein Rackgehäuse");
+});
+
+test("Rack: wie viele Geräte noch hineinpassen", () => {
+  const unit = (id) => lib.RACK_UNITS.find((item) => item.id === id);
+  const room = (rack, id, range) => lib.spotsFor(rack, unit(id), lib.auditRack(rack), range).length;
+  const fill = (rack, id) => ({ ...rack, units: [...rack.units, ...lib.spotsFor(rack, unit(id), lib.auditRack(rack)).map((pos) => ({ ...unit(id), key: `${id}-${pos}`, pos }))] });
+  assert.equal(room(planWith("apc-42"), "r760xs"), 21, "42 HE mit 2 HE je Server");
+  assert.equal(room(planWith("startech-25"), "r660xs"), 21, "25 kg je Server an 544 kg Traglast");
+  assert.equal(room(planWith("digitus-12he"), "r760xs"), 0, "zu tief");
+  assert.equal(room(planWith("apc-42", "smt1500"), "r760xs"), 1, "die USV trägt nur einen");
+  assert.equal(room(planWith("apc-42"), "r760xs", [10, 13]), 2, "nur in der Lücke");
+
+  const full = fill(planWith("apc-42"), "r760xs");
+  assert.equal(room(full, "blank-1"), 0);
+  assert.equal(rackFinding(full, "units"), "ok");
+  assert.ok(lib.auditRack(full).some((check) => check.title === "4 Stromkreise nötig"), "21 Server mit 600 W");
+  // Viele gleiche Geräte ergeben eine Meldung, und ein weiteres zählt trotzdem als neuer Konflikt.
+  const deep = planWith("digitus-12he", "r760xs", "r760xs");
+  assert.equal(lib.auditRack(deep).filter((check) => check.id.startsWith("depth")).length, 1);
+  assert.equal(lib.unitFit(deep, unit("r760xs"), lib.auditRack(deep)).severity, "block");
+});
+
+test("Voll bestücken: Schächte, M.2 und RAM-Bänke", () => {
+  const box = (test) => lib.PARTS_BY.case.find(test);
+  const eight = box((part) => part.drive35 === 8 && part.drive25 === 0) ?? box((part) => part.drive35 >= 8);
+  const target = build({ case: eight.id, storage: ["seagate-iron-8"] });
+  assert.equal(lib.spare(target, "seagate-iron-8"), eight.drive35 - 1);
+  const full = Array.from({ length: lib.spare(target, "seagate-iron-8") }).reduce((next) => lib.install(next, "storage", "seagate-iron-8"), target);
+  assert.equal(lib.spare(full, "seagate-iron-8"), 0);
+  assert.ok(!ids(full).includes("block:bays"));
+  const epyc = lib.templateById("epyc-rack");
+  const { board, memory } = lib.resolve(epyc);
+  assert.equal(lib.spare(epyc, epyc.parts.memory[0]), Math.floor((board.memorySlots - memory.sticks) / lib.PARTS_BY.memory.find((part) => part.id === epyc.parts.memory[0]).sticks));
+  assert.equal(lib.spare(build({}), "seagate-iron-8"), 0, "ohne Gehäuse kein Schacht");
+});
+
+test("Kennungen sind über alle Kataloge eindeutig", () => {
+  const all = [...lib.PARTS, ...lib.RACK_UNITS, ...lib.CABINETS].map((item) => item.id);
+  assert.deepEqual(all.filter((id, index) => all.indexOf(id) !== index), []);
+});
+
+test("SATA-Karte: mehr Anschlüsse, aber kein SAS und kein Expander", () => {
+  const parts = { cpu: find("cpu", "Ryzen 5 5600GT"), motherboard: lib.PARTS_BY.motherboard.find((part) => part.socket === "AM4" && part.sata === 4 && part.pcie.includes(4)).id, expansion: ["sata-startech-asm1166"] };
+  assert.ok(!ids(build({ ...parts, storage: Array(10).fill("seagate-iron-8") })).includes("block:sata"), "4 am Board, 6 an der Karte");
+  assert.ok(ids(build({ ...parts, storage: Array(11).fill("seagate-iron-8") })).includes("block:sata"));
+  assert.ok(ids(build({ ...parts, storage: [lib.PARTS_BY.storage.find((part) => part.iface === "SAS").id] })).includes("block:sas"));
+  const shelf = lib.PARTS_BY.case.find((part) => part.expander);
+  assert.ok(ids(build({ ...parts, case: shelf.id, storage: ["seagate-iron-8"] })).includes("block:expander"));
+});
+
+test("NAS-Vorschlag: genug Platz, Reserve und keine Warnung", () => {
+  for (const [profile, space, loss] of [["nas", 1, 0], ["nas", 12, 1], ["homeserver", 40, 2], ["nas", 150, 1], ["homeserver", 280, 0]]) {
+    const found = lib.suggestStorage({ profile, space, loss });
+    assert.ok(found, `${profile} ${space} TB`);
+    const target = build(found.parts, { profile });
+    assert.equal(lib.verdict(lib.auditBuild(target)).severity, "ok", `${profile} ${space} TB`);
+    const disks = lib.resolve(target).storage.filter((drive) => drive.kind === "HDD");
+    assert.ok((disks.length - loss) * disks[0].capacityGb >= space * 1000, `${profile} ${space} TB mit ${disks.length} Platten`);
+    assert.ok(loss < 2 || disks.length >= 4);
+  }
+  assert.equal(lib.suggestStorage({ profile: "nas", space: 5000, loss: 1 }), undefined);
+});
+
+test("Lautstärke: Pegel addieren sich, mehr Last ist nie leiser", () => {
+  assert.equal(Math.round(lib.addLevels([30, 30])), 33);
+  assert.equal(lib.addLevels([0, 0]), 0);
+  for (const template of lib.TEMPLATES) {
+    const { idle, game, full, rows } = lib.noise(lib.resolve(build(template.parts)));
+    assert.ok(idle <= game && game <= full && full < 80, `${template.id}: ${idle}/${game}/${full}`);
+    assert.ok(full >= Math.round(Math.max(...rows.map((row) => row.full))), template.id);
+  }
+  const deep = lib.templateById("epyc-rack");
+  assert.equal(lib.buildUnit(deep, "build:x").db, lib.noise(lib.resolve(build(deep.parts))).full);
+});
+
+test("Rack: senkrechte Leisten brauchen keine Höheneinheit, Platten und Kleinteile zählen zum Preis", () => {
+  const strip = lib.RACK_UNITS.find((unit) => unit.kind === "pdu" && !unit.u);
+  const rack = planWith("apc-42", "r760xs", strip.id);
+  assert.ok(lib.SIDE_SPOTS.includes(rack.units.find((unit) => unit.id === strip.id).pos));
+  assert.equal(lib.rackTotals(rack).used, 2);
+  assert.deepEqual(lib.spotsFor(rack, strip, lib.auditRack(rack)).length, 1, "eine Seite ist noch frei");
+  assert.equal(lib.spotsFor(planWith("digitus-9he"), strip, lib.auditRack(planWith("digitus-9he"))).length, 0, "Wandgehäuse ohne Platz an der Seite");
+
+  const plan = lib.fromTemplate({ id: "t", name: "Test", blurb: "", cabinet: "apc-42", refs: ["rs822"] });
+  const bare = lib.rackTotals(lib.resolveRack(plan, [])).price;
+  const full = lib.resolveRack({ ...plan, items: [{ ...plan.items[0], disks: { id: "seagate-iron-8", count: 4 } }] }, []);
+  assert.equal(lib.rackTotals(full).price, bare + 4 * lib.getPart("seagate-iron-8").price);
+  assert.ok(lib.rackExtras(full.units).some((extra) => extra.id === "rails" && extra.count === 1));
+});
+
+test("Eigene Preise gelten überall und lassen sich zurücknehmen", () => {
+  const { setPrice, setPrices } = lib.useForge.getState();
+  const list = lib.getPart("seagate-iron-8").price;
+  setPrice("seagate-iron-8", 111);
+  assert.equal(lib.totalPrice(build({ storage: ["seagate-iron-8", "seagate-iron-8"] })), 222);
+  setPrice("seagate-iron-8", undefined);
+  assert.equal(lib.getPart("seagate-iron-8").price, list);
+  assert.deepEqual(lib.readPrices({ "seagate-iron-8": 5, unbekannt: 5, "wd-red-4": "x", "apc-42": -1 }), { "seagate-iron-8": 5 });
+  setPrices({});
+});
+
+test("Rack-Link und Sicherung: Server reisen mit, nichts kommt doppelt", () => {
+  const forge = lib.useForge;
+  const racks = lib.useRack;
+  const server = forge.getState().adopt({ ...lib.templateById("epyc-rack"), name: "Mein Server" });
+  const plan = { name: "Keller", cabinet: "apc-24", items: [{ key: "a", ref: `build:${server.id}`, pos: 1 }, { key: "b", ref: "rs822", pos: 9, disks: { id: "seagate-iron-8", count: 4 } }] };
+  racks.getState().put(plan);
+  const link = lib.encodeRack(plan, forge.getState().builds);
+  const text = lib.backupText();
+  assert.deepEqual(lib.restore(text), { builds: 0, racks: 0 }, "alles schon da");
+
+  // Anderer Browser: leer anfangen.
+  const start = { builds: forge.getInitialState().builds, activeId: forge.getInitialState().activeId, prices: {} };
+  forge.setState(start);
+  racks.setState(racks.getInitialState());
+  assert.deepEqual(lib.restore(text), { builds: 1, racks: 1 });
+  const [back] = lib.savedRacks(racks.getState());
+  const landed = lib.resolveRack(back, forge.getState().builds);
+  assert.deepEqual([back.name, landed.gone.length, landed.units[0].disks.count, landed.units[1].name], ["Keller", 0, 4, "Mein Server"]);
+
+  forge.setState(start);
+  const shared = lib.landRack(lib.decodeRack(link));
+  assert.equal(lib.resolveRack(shared, forge.getState().builds).units[1].name, "Mein Server");
+  assert.equal(lib.restore("{}"), undefined);
+  assert.equal(lib.restore("kein JSON"), undefined);
+  assert.equal(lib.decodeRack("unsinn"), undefined);
+  forge.setState(start);
+  racks.setState(racks.getInitialState());
+});
+
+test("Rack aus Version 1.4 bleibt beim Umstieg erhalten", () => {
+  const { migrate } = lib.useRack.persist.getOptions();
+  const old = { plan: { name: "Alt", cabinet: "apc-24", items: [{ key: "a", ref: "r760xs", pos: 1 }] }, history: [] };
+  const { plan, shelf } = migrate(old, 1);
+  assert.deepEqual([plan.name, plan.cabinet, plan.items.length, plan.id, shelf], ["Alt", "apc-24", 1, "rack-local", []]);
+});
+
+test("Nachgeschlagene Grafikkarten gibt es im Katalog, und ihre Dicke passt zu den Steckplätzen", () => {
+  for (const [id, model] of Object.entries(lib.GPU_MODELS)) {
+    const card = lib.PARTS.find((part) => part.id === id);
+    assert.ok(card, id);
+    if (model.price) assert.deepEqual([card.price, card.priceBasis], [model.price, "beleg"], id);
+    if (!model.size) continue;
+    assert.equal(card.guessed, undefined, id);
+    assert.equal(card.lengthMm, model.size[0], id);
+    assert.ok(model.source, id);
+    assert.ok(Math.abs(model.size[2] - model.slots * 20.32) < 7, `${id}: ${model.size[2]} mm, ${model.slots} Steckplätze`);
+  }
+});
+
+test("Aufrüsten: nur neue Teile, die passen, samt allem, was mit muss", () => {
+  const old = build({
+    cpu: find("cpu", "Ryzen 5 3600"), motherboard: find("motherboard", "B450 Tomahawk Max"), gpu: find("gpu", "GeForce GTX 1660 Super"),
+    memory: [find("memory", "Ripjaws 16 GB DDR4-3200")], case: find("case", "fractal-terra"), psu: lib.PARTS_BY.psu.find((part) => part.form === "SFX" && part.watts === 450)?.id,
+  });
+  const serious = (target) => ids(target).filter((id) => /^(block|warn)/.test(id));
+  const plan = lib.upgradePlan(old);
+  assert.ok(plan.options.length >= 3);
+  for (const item of [...plan.options, ...plan.extras]) {
+    const next = lib.applyUpgrade(old, item, lib.partIds(old));
+    assert.deepEqual(serious(next).filter((id) => !serious(old).includes(id)), [], item.steps.map((step) => step.part.name).join(" + "));
+    assert.ok(item.steps.every((step) => !step.part.gone));
+    // Bezahlt wird nur, was dazukommt. Ein zweites gleiches Speicherkit trägt dieselbe Kennung wie das vorhandene.
+    if (item.kind !== "memory") assert.equal(lib.totalPrice(next), item.cost);
+  }
+  for (const item of plan.options) assert.ok(item.gain > 8 && item.after > plan.before);
+  assert.ok(lib.upgradePlan({ ...old, budget: 500 }).options.every((item) => item.cost <= 500));
+  // Bremst der Prozessor, hilft keine Grafikkarte.
+  const slow = build({ cpu: find("cpu", "Ryzen 5 1600"), motherboard: old.parts.motherboard, gpu: find("gpu", "gpu-gigabyte-geforce-rtx-5080-aorus-master") }, { resolution: "1080" });
+  const next = lib.upgradePlan(slow);
+  assert.equal(next.limit, "cpu");
+  assert.ok(next.reach.cpu > next.reach.gpu && next.options[0].kind !== "gpu");
+  assert.equal(lib.upgradePlan(build({})).options.length, 0);
+});
+
+test("Gebrauchtteile werden nie vorgeschlagen", () => {
+  assert.ok(lib.PARTS.some((part) => part.gone));
+  assert.ok(Object.values(lib.NEW_BY).flat().every((part) => !part.gone));
+  const tight = lib.suggestBuild({ profile: "gaming", resolution: "1080", budget: 1100 });
+  assert.ok(lib.partIds(tight).every((id) => !lib.getPart(id).gone));
+});
+
+test("Ein Prozessor ohne Grafikeinheit lässt sich vor der Grafikkarte wählen", () => {
+  const chip = find("cpu", "Ryzen 5 3600");
+  assert.notEqual(lib.previewFit(build({}), "cpu", chip).severity, "block");
+  assert.ok(ids(build({ cpu: chip })).includes("open:missing:gpu"));
+  assert.ok(ids(build({ cpu: chip }, { profile: "htpc" })).includes("block:display"));
+});
+
+test("Jeder deutsche Text hat eine englische Fassung, und keine ist übrig", () => {
+  const used = new Set();
+  const open = [];
+  for (const file of readdirSync("src", { recursive: true }).map((name) => `src/${name.replaceAll("\\", "/")}`).filter((name) => /\.tsx?$/.test(name) && !/wasm|routeTree/.test(name))) {
+    const code = readFileSync(file, "utf8");
+    translate(code, file, used);
+    open.push(...forgotten(code, file).map((text) => `${file}: ${text}`));
+  }
+  assert.deepEqual(open, [], "fehlt in scripts/en.json");
+  assert.deepEqual(Object.keys(EN).filter((key) => !used.has(key)), [], "steht unnötig in scripts/en.json");
+  const slots = (text) => (text.match(/\{\d/g) ?? []).sort().join();
+  for (const [key, value] of Object.entries(EN)) assert.equal(slots(key), slots(value), key);
+});
+
+test("Auf Englisch bleiben Kennungen, Prüfungen und Vorschläge gleich", async () => {
+  delete process.env.FORGE_LANG;
+  const other = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
+  try {
+    const load = (name) => other.ssrLoadModule(`/src/lib/hardware/${name}.ts`);
+    const { PARTS } = await load("catalog");
+    const { checkBuild } = await load("compatibility");
+    const { CABINETS, RACK_UNITS, RACK_TEMPLATES } = await load("racks");
+    const same = (list) => list.map((item) => item.id);
+    assert.deepEqual(same(PARTS), same(lib.PARTS));
+    assert.deepEqual([same(CABINETS), same(RACK_UNITS), same(RACK_TEMPLATES)], [same(lib.CABINETS), same(lib.RACK_UNITS), same(lib.RACK_TEMPLATES)]);
+    for (const template of lib.TEMPLATES) {
+      const target = { ...template, updatedAt: 0 };
+      const checks = checkBuild(target);
+      assert.deepEqual(same(checks), same(lib.checkBuild(target)), template.id);
+      for (const { title, detail, need, have } of checks) assert.doesNotMatch([title, detail, need, have].join(" "), /[äöüß]|\b(und|nicht|für|mit)\b/);
+    }
+    assert.match(checkBuild(build({}))[0].title, /^No /);
+  } finally {
+    await other.close();
+  }
 });

@@ -1,4 +1,4 @@
-import { PARTS_BY, getPart } from "./catalog";
+import { NEW_BY, getPart } from "./catalog";
 import { checkBuild, resolve } from "./compatibility";
 import { install } from "./mutate";
 import type { Build, Part, Resolution, SlotKey } from "./types";
@@ -84,7 +84,7 @@ function cheaperSwap(build: Build, slot: SlotKey, current: Part): Part | undefin
   const serious = (next: Build) => checkBuild(next).filter((finding) => finding.severity === "block" || finding.severity === "warn");
   const before = serious(build);
   if (before.some((finding) => finding.severity === "block")) return undefined;
-  const pool = PARTS_BY[current.category]
+  const pool = NEW_BY[current.category]
     .filter((part) => part.id !== current.id && part.price < current.price - 10 && sameClass(current, part))
     .sort((a, b) => a.price - b.price);
   for (const part of pool) {
@@ -114,7 +114,7 @@ export function squeezePlan(build: Build): { swaps: Swap[]; saved: number } {
 }
 
 export function closerDeals(part: Part): Part[] {
-  return PARTS_BY[part.category]
+  return NEW_BY[part.category]
     .filter((item) => item.id !== part.id && item.price < part.price && item.price >= part.price * 0.6 && kin(part, item))
     .sort((a, b) => b.price - a.price)
     .slice(0, 2);

@@ -4,23 +4,22 @@ import { PARTS } from "@/lib/hardware/catalog";
 import { auditBuild, verdict } from "@/lib/hardware/compatibility";
 import { totalPrice } from "@/lib/hardware/estimate";
 import { PRICE_DATE } from "@/lib/hardware/market";
-import { isHeadlessProfile, isProfile, PROFILES } from "@/lib/hardware/profiles";
-import { fromTemplate, rackTotals, resolveRack } from "@/lib/hardware/rack-plan";
-import { RACK_TEMPLATES } from "@/lib/hardware/racks";
+import { isHeadlessProfile, isProfile, profileOf, PROFILES } from "@/lib/hardware/profiles";
 import type { RigFocus } from "@/lib/hardware/rig-layout";
 import { encodeBuild } from "@/lib/hardware/share";
 import { eur } from "@/lib/hardware/specs";
-import { suggestBuild, SUGGESTABLE } from "@/lib/hardware/suggest";
+import { suggestBuild, suggestStorage, STORAGE_FIRST, SUGGESTABLE, type Loss } from "@/lib/hardware/suggest";
 import { TEMPLATES, type Template } from "@/lib/hardware/templates";
 import type { Build, ProfileId, Resolution } from "@/lib/hardware/types";
+import { BuildImage } from "./build-image";
 import { Chassis } from "./chassis";
 import { RESOLUTIONS } from "./performance-panel";
+import { RackTemplates } from "./rack-start";
 import { Segmented, StatusIcon } from "./ui";
 
-/** Vorab gerendert mit scripts/render-builds.mjs. */
-const imageOf = (id: string) => "/hardware/builds/" + id + ".webp";
 const asBuild = (template: Template): Build => ({ ...template, updatedAt: 0 });
 const EXAMPLE = asBuild(TEMPLATES[0]);
+const LOSSES = [{ id: "0", label: "Keine" }, { id: "1", label: "Eine" }, { id: "2", label: "Zwei" }] as const;
 /** Vergleiche, an denen die meisten Fehlkäufe hängen. */
 const SHOWN = ["Sockel", "Länge der Grafikkarte", "Kühlerhöhe", "Platz über dem RAM", "Dauerlast", "Lastspitzen", "PCIe-Stromstecker", "Kühlleistung"];
 
@@ -35,6 +34,7 @@ export function HomeView() {
           <h1 className="max-w-lg text-4xl leading-[1.08] font-medium tracking-tight sm:text-5xl">Erst prüfen, ob alles passt. Dann bestellen.</h1>
           <p className="mt-4 max-w-lg text-lg text-muted">Forge vergleicht Sockel, Maße, Strom und Anschlüsse deiner PC-Teile und zeigt dir den fertigen Rechner in 3D.</p>
           <StartForm />
+          <p className="mt-4 max-w-xl text-muted">Du hast schon einen PC? <Link to="/bauen" search={{ pc: "1" }} className="inline-block min-h-11 content-center text-fg underline underline-offset-4">Zeig, welche Aufrüstung am meisten bringt</Link></p>
         </div>
         <div className="min-w-0">
           <Chassis build={EXAMPLE} checks={checks} focus={focus} onFocus={setFocus} />
@@ -72,9 +72,7 @@ export function HomeView() {
           {TEMPLATES.map((template) => (
             <li key={template.id}>
               <Link to="/bauen" search={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">
-                <span className="stage block overflow-hidden">
-                  <img src={imageOf(template.id)} alt="" width={640} height={400} loading="lazy" className="aspect-[8/5] w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]" />
-                </span>
+                <BuildImage id={template.id} />
                 <span className="flex flex-1 flex-col p-4">
                   <span className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium">{template.name}</span><span className="font-mono text-sm">{eur(totalPrice(asBuild(template)))}</span></span>
                   <span className="mt-1 text-sm text-muted">{template.blurb}</span>
@@ -87,25 +85,11 @@ export function HomeView() {
         <div className="mt-14 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-2xl font-medium">Ein ganzes Rack planen</h2>
-            <p className="mt-2 max-w-2xl text-muted">Setz Server, Switch, NAS und USV in einen Schrank. Forge prüft Höheneinheiten, Einbautiefe, Gewicht, Steckdosen und ob die USV reicht.</p>
+            <p className="mt-2 max-w-2xl text-muted">Such dir ein Rack aus und füll es mit Servern, Switch, NAS und USV. Forge prüft Höheneinheiten, Einbautiefe, Gewicht, Steckdosen und ob die USV reicht.</p>
           </div>
-          <Link to="/rack" className="btn">Rackplaner öffnen</Link>
+          <Link to="/rack" search={{ neu: "1" }} className="btn">Rack auswählen</Link>
         </div>
-        <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {RACK_TEMPLATES.map((template) => (
-            <li key={template.id}>
-              <Link to="/rack" search={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">
-                <span className="stage block overflow-hidden">
-                  <img src={imageOf(`rack-${template.id}`)} alt="" width={640} height={400} loading="lazy" className="aspect-[8/5] w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]" />
-                </span>
-                <span className="flex flex-1 flex-col p-4">
-                  <span className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium">{template.name}</span><span className="font-mono text-sm">{eur(rackTotals(resolveRack(fromTemplate(template), [])).price)}</span></span>
-                  <span className="mt-1 text-sm text-muted">{template.blurb}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <RackTemplates />
         <p className="mt-8 text-muted">
           Lieber erst stöbern? Im <Link to="/katalog" className="text-fg underline underline-offset-4">Katalog</Link> stehen {PARTS.length.toLocaleString("de")} Teile mit 3D-Modell und Datenblatt.
         </p>
@@ -119,15 +103,25 @@ function StartForm() {
   const [profile, setProfile] = useState<ProfileId>("gaming");
   const [resolution, setResolution] = useState<Resolution>("1440");
   const [budget, setBudget] = useState("2000");
+  const [space, setSpace] = useState("12");
+  const [loss, setLoss] = useState<(typeof LOSSES)[number]["id"]>("1");
   const [message, setMessage] = useState("");
   const amount = Number(budget.replace(/\D/g, ""));
-  const guided = SUGGESTABLE.includes(profile);
+  const storage = STORAGE_FIRST.includes(profile);
+  const guided = storage || SUGGESTABLE.includes(profile);
   const template = TEMPLATES.find((item) => item.profile === profile);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!guided) {
       void navigate({ to: "/bauen", search: template ? { vorlage: template.id } : { profil: profile } });
+      return;
+    }
+    if (storage) {
+      if (!Number(space)) return setMessage("Trag ein, wie viel Platz du brauchst, dann baut Forge einen Vorschlag.");
+      const build = suggestStorage({ profile, space: Number(space), loss: Number(loss) as Loss });
+      if (!build) return setMessage(`${Number(space).toLocaleString("de")} TB passen in kein einzelnes Gehäuse. Im Rackplaner verteilst du sie auf mehrere Geräte.`);
+      void navigate({ to: "/bauen", search: { b: encodeBuild({ ...build, id: "", updatedAt: 0 }) } });
       return;
     }
     if (!amount) return setMessage("Trag ein Budget ein, dann baut Forge einen Vorschlag.");
@@ -145,7 +139,13 @@ function StartForm() {
             {PROFILES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
-        {guided && (
+        {storage && (
+          <label className="text-sm text-muted">
+            Nutzbarer Platz in TB
+            <input inputMode="numeric" value={space} onChange={(event) => { setSpace(event.target.value.replace(/\D/g, "").slice(0, 4)); setMessage(""); }} className="field mt-1 w-full px-3 font-mono text-base" />
+          </label>
+        )}
+        {guided && !storage && (
           <label className="text-sm text-muted">
             Budget in Euro
             <input inputMode="numeric" value={budget} onChange={(event) => { setBudget(event.target.value.replace(/\D/g, "").slice(0, 6)); setMessage(""); }} className="field mt-1 w-full px-3 font-mono text-base" />
@@ -155,9 +155,13 @@ function StartForm() {
       {!isHeadlessProfile(profile) && (
         <div className="text-sm text-muted">Auflösung deines Monitors<div className="mt-1"><Segmented label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTIONS} className="flex" /></div></div>
       )}
+      {storage && <div className="text-sm text-muted">Festplatten, die ausfallen dürfen<div className="mt-1"><Segmented label="Festplatten, die ausfallen dürfen" value={loss} onChange={setLoss} options={LOSSES} className="flex" /></div></div>}
+      <p className="text-sm text-muted">{storage ? "Forge vergleicht Plattengrößen, Board und Gehäuse und nimmt, was samt Strom für drei Jahre am wenigsten kostet." : profileOf(profile).text}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="btn btn-primary flex-1">{guided ? "Vorschlag bauen" : template ? "Mit Vorlage anfangen" : "Anfangen"}</button>
-        <Link to="/bauen" search={{ neu: "1", profil: profile, ziel: resolution, budget: guided && amount ? amount : undefined }} className="btn flex-1">Selbst zusammenstellen</Link>
+        {profile === "server"
+          ? <Link to="/rack" search={{ neu: "1" }} className="btn btn-primary flex-1">Rack auswählen</Link>
+          : <button type="submit" className="btn btn-primary flex-1">{guided ? "Vorschlag bauen" : template ? "Mit Vorlage anfangen" : "Anfangen"}</button>}
+        <Link to="/bauen" search={{ neu: "1", profil: profile, ziel: resolution, budget: guided && !storage && amount ? amount : undefined }} className="btn flex-1">{profile === "server" ? "Nur einen Server bauen" : "Selbst zusammenstellen"}</Link>
       </div>
       {message && <p role="alert" className="text-sm text-warn">{message}</p>}
     </form>

@@ -1,22 +1,29 @@
 import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowDown, ArrowDownUp, ArrowUp, ExternalLink, LayoutTemplate, Plus, Trash2, Undo2 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowDown, ArrowDownUp, ArrowLeftRight, ArrowUp, Copy, ExternalLink, FolderOpen, Link2, Plus, Printer, Trash2, Undo2, Wrench } from "lucide-react";
+import { raidTable } from "@/lib/hardware/estimate";
 import { PRICE_DATE } from "@/lib/hardware/market";
-import { arrange, auditRack, cabinetById, fromTemplate, gaps, rackTotals, rackVerdict, resolveRack, shiftSlot, type Rack } from "@/lib/hardware/rack-plan";
-import { RACK_TEMPLATES, type Cabinet, type RackUnit } from "@/lib/hardware/racks";
-import { useRack } from "@/lib/hardware/rack-store";
-import { eur } from "@/lib/hardware/specs";
+import { arrange, auditRack, diskChoices, gaps, rackTotals, rackVerdict, resolveRack, shiftSlot, type Placed, type Rack, type RackItem } from "@/lib/hardware/rack-plan";
+import { hasSides, SIDE_SPOTS, type Cabinet, type RackUnit } from "@/lib/hardware/racks";
+import { savedRacks, useRack } from "@/lib/hardware/rack-store";
+import { copyLink, encodeRack } from "@/lib/hardware/share";
+import { eur, tb } from "@/lib/hardware/specs";
 import { useForge } from "@/lib/hardware/store";
 import type { Check } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
 import { Comparison } from "./check-panel";
 import { CabinetList, UnitPicker } from "./rack-picker";
+import { RackStart } from "./rack-start";
 import { PartImage } from "./part-photo";
-import { CABINET_STYLE, levels, number, unitFacts } from "./rack-text";
-import { Sheet, STATUS, StatusIcon, TabList } from "./ui";
+import { PriceField } from "./price-field";
+import { RackPrint } from "./rack-print";
+import { CABINET_STYLE, levels, number, shoppingLines, unitFacts } from "./rack-text";
+import { RacksSheet } from "./racks-sheet";
+import { Meter, Sheet, STATUS, StatusIcon, Stepper, TabList, useCopy } from "./ui";
 
 const Stage = lazy(() => import("./rack-stage"));
-const TABS = [["aufbau", "Aufbau"], ["pruefung", "Prüfung"], ["einkauf", "Einkauf"]] as const;
+const TABS = [["geraete", "Geräte"], ["aufbau", "Aufbau"], ["pruefung", "Prüfung"], ["einkauf", "Einkauf"]] as const;
 type Tab = (typeof TABS)[number][0];
 const RANK = ["block", "warn", "open", "info"] as const;
 
@@ -29,13 +36,17 @@ class StageBoundary extends Component<{ children: ReactNode }, { bad: boolean }>
 export function RackView() {
   const plan = useRack((state) => state.plan);
   const canUndo = useRack((state) => state.history.length > 0);
-  const { change, rename, undo } = useRack.getState();
+  const last = useRack((state) => state.shelf[0]);
+  const count = useRack((state) => savedRacks(state).length);
+  const { change, add, rename, undo, open } = useRack.getState();
+  const navigate = useNavigate();
   const builds = useForge((state) => state.builds);
   const cent = useForge((state) => state.energy.server.cent);
-  const [tab, setTab] = useState<Tab>("aufbau");
+  const [tab, setTab] = useState<Tab>("geraete");
   const [selected, setSelected] = useState<string>();
-  const [adding, setAdding] = useState<[number, number] | "any">();
-  const [sheet, setSheet] = useState<"cabinet" | "templates">();
+  const [adding, setAdding] = useState<[number, number]>();
+  const [swapping, setSwapping] = useState(false);
+  const [showRacks, setShowRacks] = useState(false);
 
   const { items, cabinet: cabinetId } = plan;
   const rack = useMemo(() => resolveRack({ name: "", cabinet: cabinetId, items }, builds), [cabinetId, items, builds]);
@@ -52,29 +63,47 @@ export function RackView() {
     change({ cabinet: target.cabinet.id, items: items.map((item) => ({ ...item, pos: spots.get(item.key) ?? item.pos })) });
   };
   const pickCabinet = (next: Cabinet) => {
-    setSheet(undefined);
+    setSwapping(false);
     if (units.some((unit) => unit.pos + unit.u - 1 > next.units)) spread({ ...rack, cabinet: next });
     else change({ cabinet: next.id });
   };
-  const insert = (ref: string, pos: number) => {
-    const key = `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    change({ items: [...items, { key, ref, pos }] });
+  const insert = (ref: string, spots: number[]) => {
+    add(ref, spots);
+    setSelected(spots.length === 1 ? useRack.getState().plan.items.at(-1)!.key : undefined);
+  };
+  const edit = (ref: string) => {
+    const [kind, id] = ref.split(":");
+    const forge = useForge.getState();
+    if (kind === "template") {
+      // Aus der Vorlage wird ein eigener Build, im Rack tritt er an ihre Stelle.
+      forge.ensureTemplate(id);
+      const own = `build:${useForge.getState().activeId}`;
+      if (items.some((item) => item.ref === ref)) change({ items: items.map((item) => (item.ref === ref ? { ...item, ref: own } : item)) });
+    } else forge.activate(id);
+    void navigate({ to: "/bauen" });
+  };
+  const patch = (key: string, next: Partial<RackItem>) => change({ items: items.map((item) => (item.key === key ? { ...item, ...next } : item)) });
+  const remove = (key: string) => change({ items: items.filter((item) => item.key !== key) });
+  const select = (key?: string) => {
     setSelected(key);
-  };
-  const open = (next: Parameters<typeof change>[0]) => {
-    change(next);
-    setSelected(undefined);
-    setSheet(undefined);
-  };
-  const select = (key: string) => {
+    if (!key) return;
     setTab("aufbau");
-    setSelected(key);
     requestAnimationFrame(() => document.getElementById(`geraet-${key}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   const show = (key: string) => {
     setSelected(key);
     document.getElementById("rack")?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
+
+  const shelf = <RacksSheet open={showRacks} onClose={() => setShowRacks(false)} />;
+  if (!cabinetId) {
+    return (
+      <>
+        <RackStart previous={last?.name} saved={count} onBack={() => open(last.id)} onSaved={() => setShowRacks(true)} onPick={(next) => { change({ cabinet: next.id }); setTab("geraete"); setSelected(undefined); window.scrollTo({ top: 0 }); }} />
+        {shelf}
+      </>
+    );
+  }
 
   const { icon: Icon, text } = STATUS[result.severity];
   const stats: [string, string, string][] = [
@@ -85,28 +114,30 @@ export function RackView() {
   ];
 
   return (
-    <main className="mx-auto max-w-[96rem] px-3 pt-4 sm:px-5">
-      <div className="no-print mb-4 flex flex-wrap items-end gap-x-3 gap-y-3">
+    <>
+    <RackPrint name={plan.name} rack={rack} checks={checks} />
+    <main className="no-print mx-auto max-w-[96rem] px-3 pt-4 sm:px-5">
+      <div className="mb-4 flex flex-wrap items-end gap-x-3 gap-y-3">
         <input value={plan.name} maxLength={60} onChange={(event) => rename(event.target.value)} aria-label="Name des Racks"
           className="min-w-0 flex-1 basis-56 rounded-md bg-transparent py-1.5 text-2xl font-medium outline-none hover:bg-surface focus:bg-surface" />
         <div className="flex gap-2">
           <button type="button" className="btn px-3" onClick={undo} disabled={!canUndo}><Undo2 className="size-4" />Rückgängig</button>
-          <button type="button" className="btn px-3" onClick={() => setSheet("templates")}><LayoutTemplate className="size-4" />Vorlagen</button>
+          <button type="button" className="btn px-3" onClick={() => setShowRacks(true)}><FolderOpen className="size-4" />Racks ({count})</button>
         </div>
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-        <figure id="rack" className="no-print panel min-w-0 overflow-hidden lg:sticky lg:top-20">
+        <figure id="rack" className="panel min-w-0 overflow-hidden lg:sticky lg:top-20">
           <figcaption className="flex items-center gap-3 p-2 pl-3">
             <div className="min-w-0 flex-1">
               <p className="truncate">{cabinet.brand} {cabinet.name}</p>
               <p className="truncate text-sm text-muted">{CABINET_STYLE[cabinet.style]}, bis {number(cabinet.railsMm[1])} mm Einbautiefe</p>
             </div>
-            <button type="button" className="btn shrink-0" onClick={() => setSheet("cabinet")}>Rack wechseln</button>
+            <button type="button" className="btn shrink-0" onClick={() => setSwapping(true)}>Rack wechseln</button>
           </figcaption>
           <StageBoundary>
             <Suspense fallback={<p role="status" className="stage grid h-96 place-items-center text-sm text-muted sm:h-[36rem]">3D-Ansicht lädt</p>}>
-              <Stage rack={rack} checks={checks} selected={selected} onSelect={select} />
+              <Stage rack={rack} checks={checks} selected={selected} onSelect={select} onMove={(key, pos) => patch(key, { pos })} onRemove={remove} />
             </Suspense>
           </StageBoundary>
         </figure>
@@ -121,109 +152,142 @@ export function RackView() {
               </div>
               <p className="shrink-0 font-mono text-xl tabular-nums">{eur(total.price)}</p>
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-3 sm:grid-cols-4">
+            <div className="mt-4"><Meter share={total.used / cabinet.units} tone={total.used > cabinet.units ? "block" : "ok"} label="Belegte Höheneinheiten" /></div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               {stats.map(([label, value, note]) => (
                 <div key={label}><dt className="text-xs text-muted">{label}</dt><dd><span className="font-mono tabular-nums">{value}</span><span className="block text-xs text-muted">{note}</span></dd></div>
               ))}
             </dl>
-            {problems > 0 && tab !== "pruefung" && <button type="button" className={cn("btn no-print mt-4", result.counts.block > 0 && "btn-primary")} onClick={() => setTab("pruefung")}>{result.counts.block ? "Konflikt ansehen" : "Hinweise ansehen"}</button>}
+            {problems > 0 && tab !== "pruefung" && <button type="button" className={cn("btn mt-4", result.counts.block > 0 && "btn-primary")} onClick={() => setTab("pruefung")}>{result.counts.block ? "Konflikt ansehen" : "Hinweise ansehen"}</button>}
           </section>
 
           <Tabs.Root value={tab} onValueChange={(value) => setTab(value as Tab)}>
             <TabList tabs={TABS} badge={problems > 0 ? { id: "pruefung", count: problems, severity: result.counts.block ? "block" : "warn" } : undefined} />
+            <Tabs.Content value="geraete" className="pt-4 outline-none">
+              <div className="panel overflow-hidden"><UnitPicker rack={rack} checks={checks} onAdd={insert} onEdit={edit} /></div>
+            </Tabs.Content>
             <Tabs.Content value="aufbau" className="space-y-3 pt-4 outline-none">
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={cn("btn flex-1", !result.counts.block && "btn-primary")} onClick={() => setAdding("any")}><Plus className="size-4" />Gerät hinzufügen</button>
+              <div className="flex">
                 <button type="button" className="btn flex-1" disabled={units.length < 2} onClick={() => spread(rack)}><ArrowDownUp className="size-4" />Automatisch anordnen</button>
               </div>
               <Elevation rack={rack} checks={checks} selected={selected} onSelect={setSelected} onAdd={setAdding}
-                onMove={(key, pos) => change({ items: items.map((item) => (item.key === key ? { ...item, pos } : item)) })}
-                onRemove={(key) => change({ items: items.filter((item) => item.key !== key) })} />
+                onEdit={(key) => edit(items.find((item) => item.key === key)!.ref)}
+                onPatch={patch} onRemove={remove} />
             </Tabs.Content>
             <Tabs.Content value="pruefung" className="pt-4 outline-none">
               <Checks rack={rack} checks={checks} onShow={show} onDropGone={() => change({ items: items.filter((item) => !rack.gone.includes(item)) })} />
             </Tabs.Content>
-            <Tabs.Content value="einkauf" className="pt-4 outline-none"><Shopping rack={rack} total={total.price} /></Tabs.Content>
+            <Tabs.Content value="einkauf" className="pt-4 outline-none"><Shopping name={plan.name} rack={rack} total={total.price} verdict={`${result.title}. ${result.detail}`} link={() => `?r=${encodeRack(plan, builds)}`} /></Tabs.Content>
           </Tabs.Root>
         </div>
       </div>
 
-      <Sheet open={!!adding} onClose={() => setAdding(undefined)} kicker={adding && adding !== "any" ? `Höheneinheit ${levels({ pos: adding[0], u: adding[1] - adding[0] + 1 })}` : "Forge sucht den passenden Platz"} title="Gerät hinzufügen">
-        {adding && <UnitPicker rack={rack} checks={checks} range={adding === "any" ? undefined : adding} onPick={insert} />}
+      <Sheet open={!!adding} onClose={() => setAdding(undefined)} kicker={adding && (adding[1] < 1 ? `Hinten ${levels({ pos: adding[0], u: 0 })}` : `Höheneinheit ${levels({ pos: adding[0], u: adding[1] - adding[0] + 1 })}`)} title={adding && adding[1] < 1 ? "Senkrechte Leiste einhängen" : "Gerät einsetzen"}>
+        {adding && <UnitPicker rack={rack} checks={checks} range={adding} onAdd={insert} onEdit={edit} />}
       </Sheet>
-      <Sheet open={sheet === "cabinet"} onClose={() => setSheet(undefined)} kicker="Deine Geräte bleiben eingebaut" title="Rack wählen">
+      <Sheet open={swapping} onClose={() => setSwapping(false)} kicker="Deine Geräte bleiben eingebaut" title="Rack wählen">
         <CabinetList rack={rack} onPick={pickCabinet} />
       </Sheet>
-      <Sheet open={sheet === "templates"} onClose={() => setSheet(undefined)} kicker="Ersetzt dein Rack, mit Rückgängig kommt es wieder" title="Vorlagen">
-        <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          {RACK_TEMPLATES.map((template) => (
-            <li key={template.id}>
-              <button type="button" className="panel w-full p-4 text-left hover:border-muted" onClick={() => open(fromTemplate(template))}>
-                <span className="block text-lg font-medium">{template.name}</span>
-                <span className="block text-sm text-muted">{template.blurb}</span>
-                <span className="mt-1 block text-sm text-muted">{cabinetById(template.cabinet).brand} {cabinetById(template.cabinet).name}, {eur(rackTotals(resolveRack(fromTemplate(template), [])).price)}</span>
-              </button>
-            </li>
-          ))}
-          <li><button type="button" className="btn w-full" onClick={() => open({ name: "Neues Rack", items: [] })}>Leer anfangen</button></li>
-        </ul>
-      </Sheet>
     </main>
+    {shelf}
+    </>
   );
 }
 
-/** Das Rack von oben nach unten, freie Höheneinheiten zusammengefasst. */
-function Elevation({ rack, checks, selected, onSelect, onAdd, onMove, onRemove }: {
-  rack: Rack; checks: Check[]; selected?: string; onSelect: (key?: string) => void; onAdd: (range: [number, number]) => void; onMove: (key: string, pos: number) => void; onRemove: (key: string) => void;
-}) {
-  const rows = [...rack.units.map((unit) => ({ top: unit.pos + unit.u - 1, unit })), ...gaps(rack).map((gap) => ({ top: gap[1], gap }))].sort((a, b) => b.top - a.top);
+type RowActions = { onSelect: (key?: string) => void; onAdd: (range: [number, number]) => void; onEdit: (key: string) => void; onPatch: (key: string, patch: Partial<RackItem>) => void; onRemove: (key: string) => void };
+
+/** Das Rack von oben nach unten, freie Höheneinheiten zusammengefasst. Darunter die senkrechten Leisten. */
+function Elevation({ rack, checks, selected, ...actions }: { rack: Rack; checks: Check[]; selected?: string } & RowActions) {
+  const { cabinet, units } = rack;
+  const rows = [...units.filter((unit) => unit.u).map((unit) => ({ top: unit.pos + unit.u - 1, unit })), ...gaps(rack).map((gap) => ({ top: gap[1], gap }))].sort((a, b) => b.top - a.top);
+  const row = (unit: Placed) => <UnitRow key={unit.key} rack={rack} unit={unit} checks={checks} open={unit.key === selected} {...actions} />;
+  const strips = units.filter((unit) => !unit.u);
   return (
-    <ol className="panel divide-y divide-line overflow-hidden" aria-label="Höheneinheiten von oben nach unten">
-      {rows.map((row) => {
-        if ("gap" in row) {
-          const [from, to] = row.gap;
-          const free = to - from + 1;
-          return (
-            <li key={`frei-${from}`}>
-              <button type="button" className="flex min-h-11 w-full items-center gap-3 bg-canvas px-3 text-left text-sm text-muted hover:text-fg" onClick={() => onAdd(row.gap)}>
-                <span className="w-14 shrink-0 font-mono text-xs">{levels({ pos: from, u: free })}</span>
-                <span className="flex-1">{free} HE frei</span>
-                <Plus aria-hidden className="size-4" /><span className="sr-only">Gerät hier einsetzen</span>
-              </button>
-            </li>
-          );
-        }
-        const { unit } = row;
-        const open = unit.key === selected;
-        const worst = RANK.find((severity) => severity !== "info" && checks.some((check) => check.severity === severity && check.partIds.includes(unit.key)));
-        const up = open ? shiftSlot(rack, unit.key, 1) : undefined;
-        const down = open ? shiftSlot(rack, unit.key, -1) : undefined;
-        return (
-          <li key={unit.key} id={`geraet-${unit.key}`} className={cn("scroll-mt-32", open && "bg-surface-2")}>
-            <button type="button" aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2" onClick={() => onSelect(open ? undefined : unit.key)}>
-              <span className="w-14 shrink-0 font-mono text-xs text-muted">{levels(unit)}</span>
-              <span className="tile block w-20 shrink-0 rounded-sm p-1 sm:w-32"><PartImage part={unit} className="aspect-[8/3] w-full object-contain" /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs text-muted">{unit.brand}</span>
-                <span className="block truncate">{unit.name}</span>
-              </span>
-              {worst && <StatusIcon severity={worst} />}
-            </button>
-            {open && (
-              <div className="space-y-3 px-3 pb-3">
-                <p className="text-sm text-muted">{unitFacts(unit)}</p>
-                <Origin unit={unit} />
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="btn px-3" disabled={up === undefined} onClick={() => onMove(unit.key, up!)}><ArrowUp className="size-4" />Höher</button>
-                  <button type="button" className="btn px-3" disabled={down === undefined} onClick={() => onMove(unit.key, down!)}><ArrowDown className="size-4" />Tiefer</button>
-                  <button type="button" className="btn px-3" onClick={() => onRemove(unit.key)}><Trash2 className="size-4" />Entfernen</button>
-                </div>
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      <ol className="panel divide-y divide-line overflow-hidden" aria-label="Höheneinheiten von oben nach unten">
+        {rows.map((item) => ("unit" in item ? row(item.unit) : <FreeRow key={`frei-${item.gap[0]}`} label={levels({ pos: item.gap[0], u: item.gap[1] - item.gap[0] + 1 })} text={`${item.gap[1] - item.gap[0] + 1} HE frei`} onAdd={() => actions.onAdd(item.gap)} />))}
+      </ol>
+      {(hasSides(cabinet) || strips.length > 0) && (
+        <section>
+          <h2 className="mb-2 text-sm text-muted">Hinten neben den Schienen, ohne Höheneinheit</h2>
+          <ul className="panel divide-y divide-line overflow-hidden">
+            {strips.map(row)}
+            {hasSides(cabinet) && SIDE_SPOTS.filter((pos) => !strips.some((unit) => unit.pos === pos)).map((pos) => <FreeRow key={pos} label={levels({ pos, u: 0 })} text="Platz für eine senkrechte Steckdosenleiste" onAdd={() => actions.onAdd([pos, pos])} />)}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+function FreeRow({ label, text, onAdd }: { label: string; text: string; onAdd: () => void }) {
+  return (
+    <li>
+      <button type="button" className="flex min-h-11 w-full items-center gap-3 bg-canvas px-3 text-left text-sm text-muted hover:text-fg" onClick={onAdd}>
+        <span className="w-14 shrink-0 font-mono text-xs">{label}</span>
+        <span className="flex-1">{text}</span>
+        <Plus aria-hidden className="size-4" /><span className="sr-only">Gerät hier einsetzen</span>
+      </button>
+    </li>
+  );
+}
+
+function UnitRow({ rack, unit, checks, open, onSelect, onEdit, onPatch, onRemove }: { rack: Rack; unit: Placed; checks: Check[]; open: boolean } & RowActions) {
+  const worst = RANK.find((severity) => severity !== "info" && checks.some((check) => check.severity === severity && check.partIds.includes(unit.key)));
+  const up = open ? shiftSlot(rack, unit.key, 1) : undefined;
+  const down = open ? shiftSlot(rack, unit.key, -1) : undefined;
+  return (
+    <li id={`geraet-${unit.key}`} className={cn("scroll-mt-32", open && "bg-surface-2")}>
+      <button type="button" aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2" onClick={() => onSelect(open ? undefined : unit.key)}>
+        <span className="w-14 shrink-0 font-mono text-xs text-muted">{levels(unit)}</span>
+        <span className="tile block w-20 shrink-0 rounded-sm p-1 sm:w-32"><PartImage part={unit} className="aspect-[8/3] w-full object-contain" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-muted">{unit.brand}{unit.disks && `, ${unit.disks.count}× ${tb(unit.disks.part.capacityGb)}`}</span>
+          <span className="block truncate">{unit.name}</span>
+        </span>
+        {worst && <StatusIcon severity={worst} />}
+      </button>
+      {open && (
+        <div className="space-y-3 px-3 pb-3">
+          <p className="text-sm text-muted">{unitFacts(unit)}</p>
+          <Origin unit={unit} />
+          {!unit.box && !!unit.bays && <Disks unit={unit} onChange={(disks) => onPatch(unit.key, { disks })} />}
+          <div className="flex flex-wrap gap-2">
+            {unit.box && <button type="button" className="btn px-3" onClick={() => onEdit(unit.key)}><Wrench className="size-4" />Server bearbeiten</button>}
+            {unit.u ? (
+              <>
+                <button type="button" className="btn px-3" disabled={up === undefined} onClick={() => onPatch(unit.key, { pos: up })}><ArrowUp className="size-4" />Höher</button>
+                <button type="button" className="btn px-3" disabled={down === undefined} onClick={() => onPatch(unit.key, { pos: down })}><ArrowDown className="size-4" />Tiefer</button>
+              </>
+            ) : <button type="button" className="btn px-3" disabled={up === undefined} onClick={() => onPatch(unit.key, { pos: up })}><ArrowLeftRight className="size-4" />Andere Seite</button>}
+            <button type="button" className="btn px-3" onClick={() => onRemove(unit.key)}><Trash2 className="size-4" />Entfernen</button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Laufwerke für fertige Server und NAS. Sie zählen in Preis und Einkaufsliste mit. */
+function Disks({ unit, onChange }: { unit: Placed; onChange: (disks: RackItem["disks"]) => void }) {
+  const { disks, bays = 0 } = unit;
+  const choices = useMemo(() => diskChoices(unit), [unit]);
+  const list = disks && !choices.includes(disks.part) ? [disks.part, ...choices] : choices;
+  const raid = disks ? raidTable(Array.from({ length: disks.count }, () => disks.part)) : [];
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1 basis-56 text-sm text-muted">
+          Laufwerke, {bays} {bays === 1 ? "Schacht" : "Schächte"}
+          <select className="field mt-1 w-full px-3" value={disks?.part.id ?? ""} onChange={(event) => onChange(event.target.value ? { id: event.target.value, count: disks?.count ?? bays } : undefined)}>
+            <option value="">Noch keine, Preis ohne Laufwerke</option>
+            {list.map((drive) => <option key={drive.id} value={drive.id}>{tb(drive.capacityGb)}, {drive.brand} {drive.name}, {eur(drive.price)}</option>)}
+          </select>
+        </label>
+        {disks && <Stepper name={disks.part.name} count={disks.count} full={disks.count >= bays} onLess={() => onChange(disks.count > 1 ? { id: disks.part.id, count: disks.count - 1 } : undefined)} onMore={() => onChange({ id: disks.part.id, count: disks.count + 1 })} />}
+      </div>
+      {raid.length > 0 && <p className="text-sm text-muted">Nutzbar: {raid.map((row) => `${tb(row.usable)} als ${row.name}`).join(", ")}</p>}
+    </div>
   );
 }
 
@@ -272,29 +336,41 @@ function Checks({ rack, checks, onShow, onDropGone }: { rack: Rack; checks: Chec
   );
 }
 
-function Shopping({ rack, total }: { rack: Rack; total: number }) {
-  const lines = new Map<string, { item: Pick<RackUnit, "brand" | "name" | "price" | "guess" | "box">; count: number }>([["rack", { item: rack.cabinet, count: 1 }]]);
-  for (const unit of rack.units) {
-    const id = unit.id + unit.name;
-    const line = lines.get(id);
-    if (line) line.count += 1;
-    else lines.set(id, { item: unit, count: 1 });
-  }
+function Shopping({ name, rack, total, verdict, link }: { name: string; rack: Rack; total: number; verdict: string; link: () => string }) {
+  const [message, copy] = useCopy();
+  const lines = shoppingLines(rack);
+  const bare = [...new Set(rack.units.filter((unit) => !unit.box && !unit.disks && (unit.kind === "nas" || unit.kind === "server")).map((unit) => unit.name))];
+  const text = () => [name, "", ...lines.map((line) => `${line.count}× ${line.brand} ${line.name}, ${eur(line.price * line.count)}`.replace(/\s+/g, " ")), "", `Summe: ${eur(total)} (Richtpreise, ${PRICE_DATE})`, `Prüfung: ${verdict}`].join("\n");
+  const row = ({ id, brand, name: label, price, count, guess, own, extra }: (typeof lines)[number]) => (
+    <li key={id} className="flex items-center gap-3 px-4 py-2 text-sm">
+      <div className="min-w-0 flex-1 py-1"><p className="text-xs text-muted empty:hidden">{[brand, guess && "Preis geschätzt"].filter(Boolean).join(", ")}</p><p>{count > 1 ? `${count}× ` : ""}{label}</p></div>
+      {!own && !extra && (
+        <a className="btn w-11 shrink-0 px-0" href={`https://geizhals.eu/?fs=${encodeURIComponent(`${brand} ${label}`)}`} target="_blank" rel="noreferrer" aria-label={`Preise für ${label} bei Geizhals suchen`} title="Preise bei Geizhals suchen"><ExternalLink className="size-4" /></a>
+      )}
+      {own || extra ? <span className="w-28 shrink-0 text-right font-mono tabular-nums">{eur(price * count)}</span> : <PriceField id={id} name={label} price={price} count={count} />}
+    </li>
+  );
+  const extras = lines.filter((line) => line.extra);
   return (
-    <div className="space-y-3">
-      <ul className="panel divide-y divide-line">
-        {[...lines].map(([id, { item, count }]) => (
-          <li key={id} className="flex items-center gap-3 px-4 py-3 text-sm">
-            <div className="min-w-0 flex-1"><p className="text-xs text-muted">{item.brand}{item.guess?.includes("Preis") ? ", Preis geschätzt" : ""}</p><p>{count > 1 ? `${count}× ` : ""}{item.name}</p></div>
-            {!item.box && (
-              <a className="no-print btn w-11 px-0" href={`https://geizhals.eu/?fs=${encodeURIComponent(`${item.brand} ${item.name}`)}`} target="_blank" rel="noreferrer" aria-label={`Preise für ${item.name} bei Geizhals suchen`} title="Preise bei Geizhals suchen"><ExternalLink className="size-4" /></a>
-            )}
-            <span className="w-20 text-right font-mono tabular-nums">{eur(item.price * count)}</span>
-          </li>
-        ))}
-        <li className="flex justify-between px-4 py-3 font-medium"><span>Summe</span><span className="font-mono tabular-nums">{eur(total)}</span></li>
-      </ul>
-      <p className="text-sm text-muted">Richtpreise mit Mehrwertsteuer, Stand {PRICE_DATE}. Die Server und NAS von der Stange sind ohne Festplatten gerechnet, außerdem fehlen Schienen, Käfigmuttern und Kabel.</p>
+    <div className="space-y-4">
+      <div className="panel">
+        <ul className="divide-y divide-line">{lines.filter((line) => !line.extra).map(row)}</ul>
+        {extras.length > 0 && (
+          <>
+            <h2 className="border-t border-line bg-canvas px-4 py-2 text-sm text-muted">Kleinteile, Menge und Preis geschätzt</h2>
+            <ul className="divide-y divide-line">{extras.map(row)}</ul>
+          </>
+        )}
+        <p className="flex items-baseline justify-between border-t border-line px-4 py-3"><span>Summe</span><span className="font-mono text-xl tabular-nums">{eur(total)}</span></p>
+      </div>
+      {bare.length > 0 && <p className="text-sm text-muted">Noch ohne Laufwerke gerechnet: {bare.join(", ")}. Du wählst sie unter „Aufbau“ beim Gerät.</p>}
+      <p className="text-sm text-muted">Richtpreise mit Mehrwertsteuer, Stand {PRICE_DATE}. Findest du etwas günstiger, tipp auf den Preis und trag deinen ein.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-primary" onClick={() => void copy(() => copyLink("/rack", link()), "Link kopiert. Eigene Server sind darin enthalten.")}><Link2 className="size-4" />Link kopieren</button>
+        <button type="button" className="btn" onClick={() => void copy(() => navigator.clipboard.writeText(text()), "Stückliste kopiert.")}><Copy className="size-4" />Stückliste kopieren</button>
+        <button type="button" className="btn" onClick={() => window.print()}><Printer className="size-4" />Drucken</button>
+        {message}
+      </div>
     </div>
   );
 }

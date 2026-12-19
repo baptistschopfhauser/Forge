@@ -7,6 +7,7 @@ export type Basis = NonNullable<Check["basis"]>;
 export const BASIS_LABEL: Record<Basis, string> = {
   norm: "Norm oder Faustregel",
   hersteller: "Herstellerangabe",
+  handel: "Test oder Händlerangabe",
   katalog: "Katalogwert ohne Beleg",
   schaetzung: "Schätzmaß",
 };
@@ -15,14 +16,15 @@ export const BASIS_LABEL: Record<Basis, string> = {
 export function partBasis(...parts: (Part | undefined)[]): Basis {
   const known = parts.filter((part): part is Part => !!part);
   if (known.some((part) => part.guessed)) return "schaetzung";
-  return known.every((part) => part.sourceUrl || measuredModel(part)) ? "hersteller" : "katalog";
+  if (!known.every((part) => part.sourceUrl || measuredModel(part))) return "katalog";
+  return known.some((part) => measuredModel(part)?.retail) ? "handel" : "hersteller";
 }
 
 /** Stromstecker der Karte selbst: 75 W kommen aus dem Slot, 150 W je 8-Pin, bis 600 W über 12V-2x6. */
 export function gpuPlugs(gpu: Gpu): { v12: number; pin8: number } {
   if (gpu.needsAtx3) return { v12: 1, pin8: 0 };
   if (gpu.tdp <= 75) return { v12: 0, pin8: 0 };
-  return { v12: 0, pin8: Math.ceil((gpu.tdp - 60) / 150) };
+  return { v12: 0, pin8: gpu.pin8 ?? Math.ceil((gpu.tdp - 60) / 150) };
 }
 
 /** Karten mit halber Höhe. Alles bis 185 mm im Katalog ist so gebaut. */
@@ -75,6 +77,9 @@ export function diskLine(drive: Storage): { label: string; desktop: boolean; bay
   if (/ironwolf|red plus/i.test(drive.name)) return { label: "NAS", desktop: false, bays: 8 };
   return { label: /n300/i.test(drive.name) ? "NAS" : "Rechenzentrum", desktop: false };
 }
+
+/** Reine SATA-Karte: einfache Kabel statt Verteiler, spricht weder SAS-Laufwerke noch einen Expander an. */
+export const sataOnly = (card: Expansion) => card.kind === "hba" && !/SAS/i.test(card.ports);
 
 /** Interner Anschluss eines HBA und wie viele Laufwerke ein Verteilerkabel daran versorgt. */
 export function hbaPlug(card: Expansion): { plug: string; drives: number } {

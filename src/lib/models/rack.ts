@@ -17,7 +17,7 @@ export type CabinetSpec = {
 };
 
 /** Frontplatte liegt auf x = 0, y und z sind mittig. */
-export type UnitSpec = { kind: "unit" } & Pick<RackUnit, "u" | "paint" | "rj45" | "sfp" | "poe" | "bays" | "sockets" | "brush" | "brand"> & { type: RackUnit["kind"]; depth: number; cords: number; label: string };
+export type UnitSpec = { kind: "unit" } & Pick<RackUnit, "u" | "paint" | "rj45" | "sfp" | "poe" | "bays" | "sockets" | "brush" | "brand"> & { type: RackUnit["kind"]; depth: number; cords: number; label: string; long?: number };
 
 const FRONT: V3 = [0, Math.PI / 2, 0];
 const REAR: V3 = [0, -Math.PI / 2, 0];
@@ -117,6 +117,7 @@ export function drawCabinet(kit: Kit, spec: CabinetSpec) {
 
   if (piece === "side") {
     const depth = D - 70;
+    if (style === "floor") kit.add(M.perforated(isLight(paint) ? paint : "#3a4248"), new THREE.PlaneGeometry(W - 56, H - 90), [back + 4, mid + 14, 0], new THREE.Quaternion().setFromEuler(new THREE.Euler(...REAR)));
     kit.box(sheet, [depth, H - 60, 2], [front - D / 2 - 6, mid, W / 2 - 2], 1);
     kit.box(sheet, [depth - 60, H - 130, 2], [front - D / 2 - 6, mid, W / 2 - 0.4], 1);
     for (const x of [-0.3, 0.3]) kit.cyl(M.metal(STEEL, 0.35), 8, 2, [front - D / 2 + x * depth, low + H - 70, W / 2 + 0.8], "z", 20);
@@ -134,7 +135,6 @@ export function drawCabinet(kit: Kit, spec: CabinetSpec) {
   kit.box(sheet, [lid - back, 24, W], [centreX, low + (style === "floor" ? 40 : 12), 0], 1);
   for (const x of [lid - 16, back + 16]) for (const side of [-1, 1]) kit.box(sheet, [32, H - (style === "floor" ? 28 : 0), 28], [x, mid + (style === "floor" ? 14 : 0), side * (W / 2 - 14)], 1.4);
   if (style === "floor") {
-    kit.add(M.perforated(isLight(paint) ? paint : "#3a4248"), new THREE.PlaneGeometry(W - 56, H - 90), [back + 4, mid + 14, 0], new THREE.Quaternion().setFromEuler(new THREE.Euler(...REAR)));
     castors(kit, [[lid - 60, -W / 2 + 60], [lid - 60, W / 2 - 60], [back + 60, -W / 2 + 60], [back + 60, W / 2 - 60]], low, 30);
   } else kit.box(sheet, [2, H - 20, W - 20], [back + 2, mid, 0], 1);
   kit.box(sheet, [D - 70, H - 60, 2], [front - D / 2 - 6, mid, -W / 2 + 2], 1);
@@ -217,6 +217,30 @@ export function drawPatch(kit: Kit, from: V3, to: V3, color: string) {
   kit.path(M.plastic(color), [[from[0] + 10, from[1], from[2]], [from[0] + reach * 0.7, from[1] - 2, from[2]], middle, [to[0] + reach * 0.7, to[1] + 2, to[2]], [to[0] + 10, to[1], to[2]]], 2.6, 20, 8);
 }
 
+/** Netzkabel hinten: vom Gerät nach außen und an der Leiste entlang. */
+export function drawPower(kit: Kit, from: V3, to: V3, color: string) {
+  const cord = M.plastic(color);
+  for (const [x, y, z] of [from, to]) kit.box(cord, [26, 15, 21], [x - 12, y, z], 3);
+  const behind = Math.min(from[0], to[0]) - 46;
+  kit.path(cord, [[from[0] - 24, from[1], from[2]], [(from[0] + behind) / 2 - 20, from[1] - 10, from[2] + (to[2] - from[2]) * 0.25], [behind, from[1] + (to[1] - from[1]) * 0.35 - 8, to[2] - Math.sign(to[2]) * 26], [behind, to[1] - 4, to[2] - Math.sign(to[2]) * 8], [to[0] - 24, to[1], to[2]]], 4, 22, 8);
+}
+
+/** Mitten der Buchsen auf einer senkrechten Leiste, gemessen von ihrer Mitte. Große Buchsen sitzen zwischen den kleinen. */
+export function stripSpots({ long, sockets: spec }: { long: number; sockets: NonNullable<RackUnit["sockets"]> }) {
+  const { count, type, c19 = 0 } = spec;
+  const width = { small: type === "Schuko" ? 46 : 31, big: 40 };
+  const every = c19 ? Math.ceil(count / c19) : Infinity;
+  const order = Array.from({ length: count }, (_, index) => [...((index + 1) % every === 0 || (c19 && index === count - 1 && count % every) ? [{ big: false }, { big: true }] : [{ big: false }])]).flat();
+  const length = order.reduce((sum, { big }) => sum + (big ? width.big : width.small), 0);
+  const gap = Math.min(8, (long - 110 - length) / order.length);
+  let at = (length + gap * order.length) / 2 - 18;
+  return order.map(({ big }) => {
+    const own = (big ? width.big : width.small) + gap;
+    at -= own;
+    return { big, at: at + own / 2 };
+  });
+}
+
 /** Rückseite: Blech, Lüfter, Anschlüsse und Netzteile. */
 function back(kit: Kit, { type, u, depth, cords, paint }: UnitSpec, h: number) {
   const side = BODY / 2;
@@ -272,6 +296,26 @@ export function drawUnit(kit: Kit, spec: UnitSpec) {
       kit.box(M.plastic("#15181b"), [0.4, 1, 5], [4.3, y, side * HOLE_Z]);
     }
   };
+
+  if (!u) {
+    // Liegt entlang z, die Buchsen zeigen nach +x. Im Rack steht sie hochkant.
+    const long = spec.long!;
+    const wide = depth > 58 ? 45 : 52;
+    kit.box(M.brushed("#24292d"), [depth - 6, wide, long], [-depth / 2 + 1, 0, 0], 3);
+    for (const { big, at } of stripSpots({ long, sockets: spec.sockets! })) {
+      if (!big) { sockets(kit, { ...spec.sockets!, count: 1 }, -1.6, 0, at, 0, 1); continue; }
+      kit.box(M.plastic("#3a4248"), [3, 30, 37], [-0.6, 0, at], 1.6);
+      kit.box(M.plastic("#050607"), [0.8, 23, 31], [0.9, 0, at], 2);
+      for (const side of [-1, 0, 1]) kit.box(M.metal("#b5bcc1", 0.3), [0.6, 2, 7], [1.4, side * 6, at + (side ? -3 : 4)]);
+    }
+    for (const side of [-1, 1]) {
+      kit.box(M.plastic("#0f1113"), [depth - 4, wide + 1.5, 10], [-depth / 2 + 1, 0, side * (long / 2 - 5)], 2);
+      kit.box(M.metal("#aab2b7", 0.35), [2.5, 18, 26], [-depth + 2, 0, side * (long / 2 + 10)], 1);
+    }
+    kit.print(lettering(brand, "#d5dade", { ratio: 5, weight: 700 }), 34, 7, [-1.4, 0, long / 2 - 32], FRONT);
+    kit.path(M.rubber(), [[-depth / 2, 0, -long / 2], [-depth / 2, 0, -long / 2 - 30], [-depth / 2 - 14, -6, -long / 2 - 62]], 5.5, 12, 10);
+    return;
+  }
 
   if (type === "shelf") {
     kit.box(sheet, [2.5, 24, PLATE], [1.25, -h / 2 + 12, 0], 0.8);

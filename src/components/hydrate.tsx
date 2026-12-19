@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useRack } from "@/lib/hardware/rack-store";
 import { useForge } from "@/lib/hardware/store";
 
 export function useForgeReady() {
@@ -13,5 +14,12 @@ export function useForgeReady() {
       live = false;
     };
   }, [setHydrated]);
+  return ready;
+}
+
+/** Vorher ist das Rack leer. Wer es dann schon ändert, überschreibt das gespeicherte. */
+export function useRackReady() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => void Promise.resolve(useRack.persist.rehydrate()).finally(() => setReady(true)), []);
   return ready;
 }

@@ -4,7 +4,7 @@ import { resolve } from "@/lib/hardware/resolve";
 import { layoutPart, layoutRig, type RigItem } from "@/lib/hardware/rig-layout";
 import { layoutRackPlan, layoutUnit } from "@/lib/hardware/rack-layout";
 import { fromTemplate, resolveRack } from "@/lib/hardware/rack-plan";
-import type { RackTemplate, RackUnit } from "@/lib/hardware/racks";
+import type { Cabinet, RackTemplate, RackUnit } from "@/lib/hardware/racks";
 import type { Build, Part } from "@/lib/hardware/types";
 import { modelOf } from ".";
 import { rotorGeometry, type V3 } from "./kit";
@@ -119,15 +119,21 @@ export function renderRack(template: RackTemplate, width: number, height: number
 }
 
 const images = new Map<string, HTMLCanvasElement>();
-const waiting: { part: Part | RackUnit; done: (image: HTMLCanvasElement | null) => void }[] = [];
+const waiting: { part: Part | RackUnit | Cabinet; done: (image: HTMLCanvasElement | null) => void }[] = [];
 let busy = false;
+
+function draw(part: Part | RackUnit | Cabinet) {
+  if ("category" in part) return shoot(layoutPart(part), partPose(part));
+  if ("railsMm" in part) return shoot(layoutRackPlan({ cabinet: part, units: [], gone: [] }, [], false).pieces, [1, 0.28, 0.78], 320, 400);
+  return shoot(layoutUnit(part), [1, 0.42, 0.34], 480, 180);
+}
 
 function work() {
   const job = waiting.shift();
   if (!job) { busy = false; return; }
   let image: HTMLCanvasElement | null = null;
   try {
-    image = images.get(job.part.id) ?? ("category" in job.part ? shoot(layoutPart(job.part), partPose(job.part)) : shoot(layoutUnit(job.part), [1, 0.42, 0.34], 480, 180));
+    image = images.get(job.part.id) ?? draw(job.part);
   } catch (error) {
     console.warn(`Vorschaubild für ${job.part.id} fehlgeschlagen`, error);
   }
@@ -141,7 +147,7 @@ function work() {
 }
 
 /** Vorschaubild eines Teils. Die Rückgabe bricht den Auftrag ab. */
-export function requestThumbnail(part: Part | RackUnit, done: (image: HTMLCanvasElement | null) => void): () => void {
+export function requestThumbnail(part: Part | RackUnit | Cabinet, done: (image: HTMLCanvasElement | null) => void): () => void {
   const known = images.get(part.id);
   if (known) { done(known); return () => {}; }
   const job = { part, done };

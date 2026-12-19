@@ -4,7 +4,7 @@ import { rackGrid } from "@/lib/hardware/rack";
 import { resolve } from "@/lib/hardware/resolve";
 import type { RigFocus } from "@/lib/hardware/rig-layout";
 import { tb } from "@/lib/hardware/specs";
-import type { Build, Check, Finding, Storage } from "@/lib/hardware/types";
+import type { Build, Check, Finding, SlotKey, Storage } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
 import { Meter, Segmented } from "./ui";
 
@@ -15,7 +15,7 @@ type View = "inside" | "outside" | "room" | "bays";
 const HEIGHT = "h-80 sm:h-[30rem]";
 
 /** Der zusammengebaute Rechner: innen, außen, Platzreserven und Laufwerksschächte. */
-export function Chassis({ build, checks, focus, onFocus }: { build: Build; checks: Check[]; focus: RigFocus; onFocus: (focus: RigFocus) => void }) {
+export function Chassis({ build, checks, focus, onFocus, onSwap }: { build: Build; checks: Check[]; focus: RigFocus; onFocus: (focus: RigFocus) => void; onSwap?: (slot: SlotKey, from?: string) => void }) {
   const [view, setView] = useState<View>("inside");
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -44,7 +44,7 @@ export function Chassis({ build, checks, focus, onFocus }: { build: Build; check
       {active === "bays" && box ? <DriveBays resolved={resolved} /> : active === "room" ? <Room checks={checks} /> : !mounted ? loading : (
         <StageBoundary key={active} fallback={broken}>
           <Suspense fallback={loading}>
-            {active === "outside" && box ? <PartStage key={box.id} part={box} className={HEIGHT} /> : <Stage resolved={resolved} findings={findings} focus={focus} onFocus={onFocus} />}
+            {active === "outside" && box ? <PartStage key={box.id} part={box} className={HEIGHT} /> : <Stage resolved={resolved} findings={findings} focus={focus} onFocus={onFocus} onSwap={onSwap} />}
           </Suspense>
         </StageBoundary>
       )}

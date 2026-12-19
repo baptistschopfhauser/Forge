@@ -6,7 +6,7 @@ Forge is a PC configurator with a 3D view. Pick your parts, and Forge compares s
 
 **[Open the live demo](https://baptistschopfhauser.github.io/Forge/)** · [See a build with conflicts](https://baptistschopfhauser.github.io/Forge/#/bauen?demo=clash)
 
-No account and no installation needed. The interface is in German.
+No account and no installation needed. The page is in English, with a switch to German at the top and in the footer.
 
 ![Forge start page with a finished PC in the 3D view](docs/screenshots/start.png)
 
@@ -14,15 +14,17 @@ No account and no installation needed. The interface is in German.
 
 - **Checks the whole build.** Socket, RAM, case clearance, cooling, power supply, PCIe lanes and drives are checked together. Each check shows what is needed, what is available and how reliable the figure is.
 - **Handles several RAM kits and drives.** Combine kits and Forge checks slots, speed and mixed modules. Drives are checked for bays, ports, cables and whether they suit round-the-clock use.
-- **Plans a whole rack.** Pick a cabinet, then add servers, switches, storage and a UPS, including servers you built in Forge. Forge checks rack units, depth, weight, sockets, UPS load and heat.
-- **Shows the problem in 3D.** Parts that collide are highlighted inside the case.
+- **Plans a whole rack.** Pick a cabinet first, then choose servers, switches, storage and a UPS and how many of each. Forge shows how many more fit, fills the rack up on request and lets you edit your own servers in place. It checks rack units, depth, weight, sockets, UPS load, heat and noise. Save several racks, share them with a link or print the parts list.
+- **Shows the problem in 3D.** Parts that collide are highlighted inside the case. Click a part to swap it or look at it up close, show the airflow, or go full screen.
 - **Helps you fix it.** Forge suggests replacement parts and shows what a swap changes. You can undo every step.
-- **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, or pick one of 13 templates.
+- **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, or pick one of 13 templates. For a NAS or home server, enter how much space you need and how many drives may fail.
+- **Shows which upgrade is worth it.** Enter the PC you already have, including older parts. Forge lists the upgrades that fit, what each one costs and how much faster it gets.
 - **Covers more than gaming.** There are profiles for gaming, workstation, small form factor, home server, rack server, NAS, living room and open bench.
-- **Estimates power and performance.** See power draw, load spikes, yearly electricity cost and approximate frame rates.
-- **Keeps your shopping list.** Mark parts you already own, compare builds and share one with a link.
+- **Estimates power, noise and performance.** See power draw, load spikes, yearly electricity cost, loudness and approximate frame rates.
+- **Keeps your shopping list.** Mark parts you already own, enter the prices you really pay, compare builds and share one with a link.
+- **Backs up to a file.** Save all builds, racks and prices to a file and load them in another browser.
 
-The catalog holds 1,549 parts, from processors and cases to fans and expansion cards. That includes server hardware: EPYC and Xeon processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
+The catalog holds 1,590 parts, from processors and cases to fans and expansion cards, plus 75 rack devices and 12 racks. That includes server hardware: EPYC and Xeon processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
 
 ![A build with five conflicts, with the cooler sticking out of the case](docs/screenshots/conflicts.png)
 
@@ -37,13 +39,13 @@ npm ci
 npm run dev
 ```
 
-Then open http://localhost:8080.
+Then open http://localhost:8080. Set `FORGE_LANG=de` to see the German version there.
 
 | Command | What it does |
 | --- | --- |
-| `npm run build:standalone` | Builds the whole app into one file, `preview/index.html` |
-| `node preview/serve.mjs` | Serves that file at http://127.0.0.1:4175 |
-| `npm test` | Tests the catalog and the compatibility rules |
+| `npm run build:standalone` | Builds the live page as plain files into `preview/site`, English at the top and German in `de/` |
+| `node preview/serve.mjs` | Serves that folder at http://127.0.0.1:4175 |
+| `npm test` | Tests the catalog, the compatibility rules and the translation |
 | `npm run typecheck` | Checks the types |
 
 The live demo is the standalone file. It runs entirely in the browser and saves your builds there.
@@ -56,7 +58,8 @@ The live demo is the standalone file. It runs entirely in the browser and saves 
 | `src/components` | Interface and 3D viewer |
 | `src/lib/hardware` | Catalog, compatibility rules, templates and part layout |
 | `src/lib/models` | 3D models drawn in code |
-| `src/lib/changelog.ts` | Version number and release notes shown in the footer |
+| `src/lib/changelog.ts` | Version number and release notes shown in the "What's new" window |
+| `scripts/translate.mjs`, `scripts/en.json` | Turn the German texts in the source into the English version |
 | `public/hardware/models` | Detailed case models exported from Blender |
 | `crates/forge-query` | Catalog search in Rust, compiled to WebAssembly |
 | `preview` | Standalone version and its small local server |
@@ -66,9 +69,9 @@ Built with React, TanStack Start, Three.js, Tailwind CSS and Rust.
 
 ## Good to know
 
-- **Prices are guide prices** from December 2026, not live shop prices.
+- **Prices are guide prices** from December 2026, not live shop prices. You can replace any of them with your own.
 - **Some dimensions are estimates.** Forge labels them. Check the manufacturer's data sheet before you order.
-- **Frame rates and power figures are estimates** meant for comparing builds.
+- **Frame rates, power and noise figures are estimates** meant for comparing builds.
 - **The 3D models are reconstructions**, not official manufacturer files.
 
 ## Copyright

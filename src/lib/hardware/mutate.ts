@@ -1,4 +1,5 @@
 import { getPart } from "./catalog";
+import { resolve } from "./resolve";
 import type { Build, BuildParts, MultiSlot, Resolution, SlotKey } from "./types";
 
 export const MAX_MULTI: Record<MultiSlot, number> = {
@@ -48,6 +49,20 @@ export function install(build: Build, slot: SlotKey, id: string, from?: string):
   }
   next.updatedAt = Date.now();
   return next;
+}
+
+/** Wie viele Stücke dieses Teils noch in Schächte, M.2-Plätze oder RAM-Bänke passen. */
+export function spare(build: Build, id: string): number {
+  const part = getPart(id);
+  const { board, box, memory, storage } = resolve(build);
+  if (part?.category === "memory") return board ? Math.max(0, Math.floor((board.memorySlots - (memory?.sticks ?? 0)) / part.sticks)) : 0;
+  if (part?.category !== "storage") return 0;
+  const used = (form: typeof part.form) => storage.filter((drive) => drive.form === form).length;
+  const free = part.form === "M.2"
+    ? (board?.m2 ?? 0) - used("M.2")
+    // Kleine Laufwerke weichen mit Einbaurahmen in große Schächte aus, umgekehrt geht nichts.
+    : (box?.drive35 ?? 0) - used("3.5") - Math.max(0, used("2.5") - (box?.drive25 ?? 0)) + (part.form === "2.5" ? Math.max(0, (box?.drive25 ?? 0) - used("2.5")) : 0);
+  return Math.max(0, Math.min(free, MAX_MULTI.storage - storage.length));
 }
 
 export function clearSlot(build: Build, slot: SlotKey, index?: number): Build {

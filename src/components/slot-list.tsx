@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ChevronDown, Minus, Plus, X } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { getPart } from "@/lib/hardware/catalog";
 import { closerDeals } from "@/lib/hardware/estimate";
-import { isMulti, MAX_MULTI } from "@/lib/hardware/mutate";
-import { SLOT_LABEL } from "@/lib/hardware/profiles";
+import { install, isMulti, MAX_MULTI, spare } from "@/lib/hardware/mutate";
+import { profileOf, SLOT_LABEL } from "@/lib/hardware/profiles";
 import { resolve } from "@/lib/hardware/resolve";
 import { blurb, eur } from "@/lib/hardware/specs";
 import { useForge } from "@/lib/hardware/store";
@@ -12,9 +12,8 @@ import { cn } from "@/lib/cn";
 import { RadiatorControl } from "./check-panel";
 import { SpecTable } from "./part-change";
 import { PartPhoto } from "./part-photo";
-import { StatusIcon, type Severity } from "./ui";
+import { StatusIcon, Stepper, type Severity } from "./ui";
 
-const ORDER: SlotKey[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "storage", "case", "fans", "psu", "expansion"];
 const WORST: Severity[] = ["block", "warn", "open"];
 const MORE: Record<MultiSlot, string> = { memory: "Weiteres Kit", storage: "Weiteres Laufwerk", fans: "Weitere Lüfter", expansion: "Weitere Karte" };
 type Pick = (slot: SlotKey, from?: string) => void;
@@ -47,7 +46,7 @@ function worst(checks: Check[], slot: SlotKey): Check | undefined {
 export function SlotList({ build, checks, onPick, onShow }: { build: Build; checks: Check[]; onPick: Pick; onShow: (slot: SlotKey) => void }) {
   return (
     <ul className="panel divide-y divide-line overflow-hidden">
-      {ORDER.map((slot) => isMulti(slot)
+      {profileOf(build.profile).order.map((slot) => isMulti(slot)
         ? <MultiRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} onShow={onShow} />
         : <SingleRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} onShow={onShow} />)}
     </ul>
@@ -171,6 +170,8 @@ function MultiRow({ slot, build, issue, onPick, onShow }: { slot: MultiSlot; bui
   const ids = build.parts[slot];
   if (!ids.length) return <EmptyRow slot={slot} needed={!!issue} onPick={onPick} />;
   const { text, full } = occupancy(build, slot);
+  const last = ids.at(-1)!;
+  const room = spare(build, last);
   return (
     <li>
       {[...new Set(ids)].map((id, index) => {
@@ -190,13 +191,7 @@ function MultiRow({ slot, build, issue, onPick, onShow }: { slot: MultiSlot; bui
                 </span>
                 <span className="self-start font-mono text-sm tabular-nums">{build.owned?.includes(id) ? <span className="text-muted">vorhanden</span> : eur(part.price * count)}</span>
               </button>
-              <div className="flex shrink-0 items-center" role="group" aria-label={`Anzahl ${part.name}`}>
-                <button type="button" className="grid size-11 place-items-center text-muted hover:text-fg" aria-label={count > 1 ? "Eins weniger" : `${part.name} ausbauen`} onClick={() => removePart(slot, ids.lastIndexOf(id))}>
-                  {count > 1 ? <Minus className="size-4" /> : <X className="size-4" />}
-                </button>
-                <span className="w-5 text-center font-mono text-sm">{count}</span>
-                <button type="button" className="grid size-11 place-items-center text-muted hover:text-fg disabled:opacity-40" disabled={full} aria-label="Eins mehr" onClick={() => installPart(slot, id)}><Plus className="size-4" /></button>
-              </div>
+              <Stepper name={part.name} count={count} full={full} onLess={() => removePart(slot, ids.lastIndexOf(id))} onMore={() => installPart(slot, id)} />
             </div>
             {open === id && (
               <PartDetails part={part} slot={slot} build={build}>
@@ -211,7 +206,13 @@ function MultiRow({ slot, build, issue, onPick, onShow }: { slot: MultiSlot; bui
         <button type="button" disabled={full} className="flex min-h-11 items-center gap-2 hover:text-fg disabled:opacity-40" onClick={() => onPick(slot)}>
           <Plus className="size-4" />{MORE[slot]}
         </button>
-        {text && <span>{text}</span>}
+        {room > 1 && (
+          <button type="button" className="min-h-11 underline underline-offset-4 hover:text-fg" aria-label={`Mit ${getPart(last)?.name} voll bestücken, ${room} Stück`}
+            onClick={() => useForge.getState().touch((current) => Array.from({ length: room }).reduce<Build>((next) => install(next, slot, last), current))}>
+            Voll bestücken (+{room})
+          </button>
+        )}
+        {text && <span className="py-2">{text}</span>}
       </div>
     </li>
   );

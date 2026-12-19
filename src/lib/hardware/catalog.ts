@@ -3,6 +3,7 @@ import { enrichCpu, enrichGpu } from "./chips";
 import { ENTERPRISE_STORAGE } from "./enterprise-storage";
 import { LIBRARY } from "./library";
 import { marketPrice } from "./market";
+import { OLD_PARTS } from "./old-parts";
 import { SERVER_PARTS } from "./server-parts";
 import type {
   CasePart,
@@ -76,6 +77,15 @@ const card = (part: Omit<Expansion, "category">): Expansion => ({
   category: "expansion",
   ...part,
 });
+
+/** Kleines Board mit verlötetem Intel N und einem SO-DIMM. */
+const solderedItx = (part: Pick<Motherboard, "id" | "name" | "brand" | "price" | "sourceUrl" | "chipset" | "maxMemoryGb" | "m2" | "sata" | "pcie" | "integrated"> & Partial<Motherboard>): Motherboard => board({
+  socket: "SOLDERED", form: "ITX", outlineMm: [170, 170], memoryType: "DDR5", dimm: "SO-DIMM", memorySlots: 1, maxMemoryMHz: 4800,
+  ecc: "none", wifi: false, ipmi: false, vrm: "entry", bios: ["intel14"], ...part,
+});
+const N150 = { name: "Intel N150", tdp: 6, cores: 4, threads: 4, igpu: true, igpuTier: 5, score: 20, ecc: false, family: "intel14" } as const;
+const N305 = { name: "Intel Core i3-N305", tdp: 15, cores: 8, threads: 8, igpu: true, igpuTier: 6, score: 28, ecc: false, family: "intel14" } as const;
+const N355 = { ...N305, name: "Intel Core 3 N355", score: 30 } as const;
 
 const ALL_SOCKETS = ["AM4", "AM5", "LGA1700", "LGA1851", "LGA1200"] as const;
 
@@ -188,6 +198,13 @@ const CORE: Part[] = [
     bios: ["intel14"],
     integrated: { name: "Intel N305", tdp: 15, cores: 8, threads: 8, igpu: true, igpuTier: 6, score: 28, ecc: false, family: "intel14" },
   }),
+  solderedItx({ id: "topton-n18-n150", name: "N18 NAS N150", brand: "Topton", sourceUrl: "https://www.cnx-software.com/2025/06/26/topton-n18-nas-mini-itx-motherboard-ships-with-intel-n150-or-core-i3-n305-soc-offers-6x-sata-10gbe-2x-2-5gbe/", price: 189, chipset: "Twin Lake", maxMemoryGb: 32, m2: 2, sata: 6, pcie: [], integrated: N150 }),
+  solderedItx({ id: "topton-n18-n305", name: "N18 NAS N305", brand: "Topton", sourceUrl: "https://www.cnx-software.com/2025/06/26/topton-n18-nas-mini-itx-motherboard-ships-with-intel-n150-or-core-i3-n305-soc-offers-6x-sata-10gbe-2x-2-5gbe/", price: 279, chipset: "Alder Lake-N", maxMemoryGb: 32, m2: 2, sata: 6, pcie: [], integrated: N305 }),
+  solderedItx({ id: "cwwk-nas-n150-6p", name: "NAS-N150-6P 2× 10GbE", brand: "CWWK", modelNumber: "NAS-N150-6P", sourceUrl: "https://nascompares.com/review/cwwk-n150-2x10gbe-3x-nvme-6-bay-nas-motherboard-review/", price: 289, chipset: "Twin Lake", maxMemoryGb: 48, m2: 3, sata: 6, pcie: [], integrated: N150 }),
+  solderedItx({ id: "cwwk-nas-n355", name: "NAS N355 2× 2.5GbE", brand: "CWWK", sourceUrl: "https://nascompares.com/?p=78019", price: 289, chipset: "Twin Lake", maxMemoryGb: 48, m2: 2, sata: 6, pcie: [4], integrated: N355 }),
+  solderedItx({ id: "cwwk-m8-n150", name: "M8 N150 10GbE", brand: "CWWK", sourceUrl: "https://nascompares.com/review/cwwk-m8-n150-n355-10gbe-nas-board-combo-review-worth-200/", price: 189, chipset: "Twin Lake", maxMemoryGb: 48, m2: 2, sata: 8, pcie: [1], integrated: N150 }),
+  solderedItx({ id: "cwwk-m8-n355", name: "M8 N355 10GbE", brand: "CWWK", sourceUrl: "https://nascompares.com/review/cwwk-m8-n150-n355-10gbe-nas-board-combo-review-worth-200/", price: 269, chipset: "Twin Lake", maxMemoryGb: 48, m2: 2, sata: 8, pcie: [1], integrated: N355 }),
+  solderedItx({ id: "asus-n100i-d-d4", name: "Prime N100I-D D4", brand: "ASUS", sourceUrl: "https://www.asus.com/motherboards-components/motherboards/prime/prime-n100i-d-d4/techspec/", price: 119, chipset: "Alder Lake-N", memoryType: "DDR4", maxMemoryMHz: 3200, maxMemoryGb: 16, m2: 1, sata: 1, pcie: [1], integrated: { ...N150, name: "Intel N100", score: 18 } }),
 
   memory({ id: "ddr5-32-6000-lp", name: "Flare X5 32 GB 6000", brand: "G.Skill", price: 109, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 33, rgb: false }),
   memory({ id: "ddr5-32-6000", name: "Fury Beast 32 GB 6000", brand: "Kingston", price: 99, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 40, rgb: false }),
@@ -239,6 +256,8 @@ const CORE: Part[] = [
   drive({ id: "wd-red-4", name: "Red Plus 4 TB", brand: "WD", price: 98, iface: "SATA", form: "3.5", capacityGb: 4000, kind: "HDD", seqRead: 180 }),
   drive({ id: "seagate-iron-8", name: "IronWolf 8 TB", brand: "Seagate", modelNumber: "ST8000VN004", sourceUrl: "https://www.seagate.com/files/www-content/product-content/ironwolf/en-us/docs/100844482f.pdf", price: 169, iface: "SATA", form: "3.5", capacityGb: 8000, kind: "HDD", seqRead: 210 }),
   drive({ id: "seagate-iron-16", name: "IronWolf 16 TB", brand: "Seagate", price: 319, iface: "SATA", form: "3.5", capacityGb: 16000, kind: "HDD", seqRead: 250 }),
+  drive({ id: "hdd-st30000nt011", name: "IronWolf Pro 30 TB", brand: "Seagate", modelNumber: "ST30000NT011", sourceUrl: "https://preisvergleich.heise.de/seagate-ironwolf-pro-nas-hdd-rescue-30tb-st30000nt011-a3539542.html", price: 1329, priceBasis: "beleg", iface: "SATA", form: "3.5", capacityGb: 30000, kind: "HDD", seqRead: 275 }),
+  drive({ id: "hdd-st30000nm004k", name: "Exos M 30 TB", brand: "Seagate", modelNumber: "ST30000NM004K", sourceUrl: "https://preisvergleich.heise.de/seagate-exos-m-30tb-st30000nm004k-a3539562.html", price: 1641, priceBasis: "beleg", iface: "SATA", form: "3.5", capacityGb: 30000, kind: "HDD", seqRead: 275 }),
   drive({ id: "toshiba-mg-22", name: "MG10 22 TB", brand: "Toshiba", price: 469, iface: "SATA", form: "3.5", capacityGb: 22000, kind: "HDD", seqRead: 280 }),
 
   cooler({ id: "deepcool-am4", name: "Gammaxx 400", brand: "Deepcool", price: 22, kind: "air", sockets: ["AM4"], heightMm: 155, ramClearanceMm: 36, tdpRating: 150 }),
@@ -296,6 +315,10 @@ const CORE: Part[] = [
   card({ id: "hba-9300", name: "9300-8i", brand: "Broadcom", price: 85, watt: 12, kind: "hba", pcie: 8, extraSata: 8, ports: "8× SATA über SAS" }),
   card({ id: "nic-x550", name: "X550-T2", brand: "Intel", price: 99, watt: 8, kind: "nic", pcie: 4, extraSata: 0, ports: "2× 10GbE" }),
   card({ id: "nic-i226", name: "2.5GbE Karte", brand: "Intel", price: 29, watt: 3, kind: "nic", pcie: 1, extraSata: 0, ports: "1× 2.5GbE" }),
+  card({ id: "nic-tplink-tx401", name: "TX401", brand: "TP-Link", sourceUrl: "https://www.tp-link.com/de/home-networking/pci-adapter/tx401/", price: 89, watt: 6, kind: "nic", pcie: 4, extraSata: 0, ports: "1× 10GBASE-T" }),
+  card({ id: "nic-asus-xg-c100c", name: "XG-C100C", brand: "ASUS", sourceUrl: "https://www.asus.com/networking-iot-servers/wired-networking/all-series/xg-c100c/", price: 99, watt: 6, kind: "nic", pcie: 4, extraSata: 0, ports: "1× 10GBASE-T" }),
+  card({ id: "nic-rtl8127", name: "RTL8127 10GbE-Karte", brand: "Realtek", sourceUrl: "https://www.cnx-software.com/2025/09/05/buy-realtek-rtl8127-10gbe-pcie-cards-and-m2-modules/", price: 59, watt: 2, kind: "nic", pcie: 1, extraSata: 0, ports: "1× 10GBASE-T" }),
+  card({ id: "sata-startech-asm1166", name: "6-Port-SATA ASM1166", brand: "StarTech", modelNumber: "6P6G-PCIE-SATA-CARD", sourceUrl: "https://www.farnell.com/datasheets/3623063.pdf", price: 79, watt: 4, kind: "hba", pcie: 4, extraSata: 6, ports: "6× SATA" }),
   card({ id: "capture-4k", name: "Capture 4K Pro", brand: "Elgato", price: 189, watt: 8, kind: "capture", pcie: 4, extraSata: 0, ports: "HDMI 2.0 In/Out" }),
 ];
 
@@ -306,13 +329,18 @@ function enrich(part: Part): Part {
   if (part.category === "cpu") return enrichCpu(part);
   if (part.category === "gpu") return enrichGpu(part);
   if (part.category === "case") return enrichCase(part);
+  // Gleiche Lochung wie beim Nachfolger.
+  if (part.category === "cooler" && part.sockets.includes("LGA1200")) return { ...part, sockets: [...part.sockets, "LGA1151"] };
+  // Diese Boards starten auch die Vorgängergeneration.
+  if (part.category === "motherboard" && part.bios.includes("zen3") && !part.bios.includes("zen2")) return { ...part, bios: ["zen2", ...part.bios] };
   return part;
 }
 
 const map = new Map<string, Part>();
-for (const part of [...CORE, ...extra, ...ENTERPRISE_STORAGE, ...SERVER_PARTS]) {
+for (const part of [...CORE, ...extra, ...ENTERPRISE_STORAGE, ...SERVER_PARTS, ...OLD_PARTS]) {
   if (map.has(part.id)) throw new Error(`Doppelte Teilenummer ${part.id}`);
-  map.set(part.id, { ...enrich(part), ...marketPrice(part) });
+  const full = enrich(part);
+  map.set(part.id, { ...full, ...marketPrice(full) });
 }
 
 export const PARTS: Part[] = [...map.values()].filter((part) => !part.retired);
@@ -330,6 +358,9 @@ export const PARTS_BY: Record<Part["category"], Part[]> = {
   expansion: [],
 };
 for (const part of PARTS) PARTS_BY[part.category].push(part);
+
+/** Ohne Teile, die es nicht neu zu kaufen gibt. Vorschläge greifen nur hierauf zu. */
+export const NEW_BY = Object.fromEntries(Object.entries(PARTS_BY).map(([category, parts]) => [category, parts.filter((part) => !part.gone)])) as typeof PARTS_BY;
 
 export function getPart(id: string | undefined): Part | undefined {
   if (!id) return undefined;

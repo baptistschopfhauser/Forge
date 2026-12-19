@@ -1,9 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { CHANGELOG } from "@/lib/changelog";
 import { PRICE_DATE } from "@/lib/hardware/market";
+import { Backup } from "./backup";
+import { Language } from "./language";
+import { Privacy } from "./privacy";
+import { WhatsNew } from "./whats-new";
 
 const item = "flex min-h-11 items-center rounded-md px-3";
 const REPO = "https://github.com/baptistschopfhauser/Forge";
@@ -16,7 +19,7 @@ function Footer({ bar }: { bar: boolean }) {
         <div className="max-w-prose space-y-2 text-muted">
           <p className="font-medium text-fg">Forge prüft, ob deine Teile zusammenpassen.</p>
           <p>Richtpreise, Stand {PRICE_DATE}. Maße, Preise und Leistung sind ohne Gewähr, vor dem Kauf zählt das Datenblatt des Herstellers.</p>
-          <p>Deine Builds und dein Rack bleiben in diesem Browser gespeichert.</p>
+          <p>Deine Builds und Racks bleiben in diesem Browser gespeichert. Mit einer Datei nimmst du sie auf ein anderes Gerät mit.</p>
         </div>
         <nav aria-label="Fußzeile" className="grid grid-cols-2 content-start gap-x-8">
           <Link to="/katalog" className={footLink}>Katalog</Link>
@@ -24,21 +27,12 @@ function Footer({ bar }: { bar: boolean }) {
           <Link to="/bauen" className={footLink}>Konfigurator</Link>
           <Link to="/rack" className={cn(footLink, "order-last")}>Rackplaner</Link>
           <a href={`${REPO}/issues`} target="_blank" rel="noreferrer" className={footLink}>Fehler melden</a>
+          <Language className={cn(footLink, "order-last")} />
         </nav>
-        <details className="group min-w-0">
-          <summary className="flex min-h-11 items-center justify-between gap-3 rounded-md border border-line px-3 hover:bg-surface-2">
-            <span>Was ist neu</span>
-            <ChevronDown aria-hidden className="size-4 text-muted group-open:rotate-180" />
-          </summary>
-          {CHANGELOG.map(({ version, date, notes }) => (
-            <section key={version} className="mt-4">
-              <h2 className="font-medium">Version <span className="font-mono">{version}</span> <span className="font-normal text-muted">· {date}</span></h2>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
-                {notes.map((note) => <li key={note}>{note}</li>)}
-              </ul>
-            </section>
-          ))}
-        </details>
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2"><WhatsNew /><Privacy /></div>
+          <Backup />
+        </div>
       </div>
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-[96rem] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-3 py-4 text-xs text-muted sm:px-5">
@@ -51,7 +45,10 @@ function Footer({ bar }: { bar: boolean }) {
 }
 
 /** `bar`: Die Seite hat auf kleinen Bildschirmen eine feste Leiste am unteren Rand. */
-export function Shell({ children, bar = false }: { children: ReactNode; bar?: boolean }) {
+export function Shell({ title, children, bar = false }: { title?: string; children: ReactNode; bar?: boolean }) {
+  useEffect(() => {
+    document.title = title ? `${title} – Forge` : "Forge: PC, NAS und Rack zusammenstellen und prüfen";
+  }, [title]);
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="no-print sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur">
@@ -68,6 +65,7 @@ export function Shell({ children, bar = false }: { children: ReactNode; bar?: bo
             <Link to="/katalog" className={item} activeProps={{ className: "bg-surface-2 text-fg" }} inactiveProps={{ className: "text-muted hover:text-fg" }}>Katalog</Link>
             <Link to="/bauen" className={item} activeProps={{ className: "bg-surface-2 text-fg" }} inactiveProps={{ className: "text-muted hover:text-fg" }}>Konfigurator</Link>
             <Link to="/rack" className={item} activeProps={{ className: "bg-surface-2 text-fg" }} inactiveProps={{ className: "text-muted hover:text-fg" }}>Rack</Link>
+            <Language className={cn(item, "hidden text-muted hover:text-fg sm:flex")} />
           </nav>
         </div>
       </header>

@@ -856,7 +856,7 @@ function buildMore() {
     ["Core i9-11900K", "Intel", "LGA1200", 125, 8, 16, ["DDR4"], "rkl", 70, 260],
   ];
   for (const [name, brand, socket, tdp, cores, threads, mem, family, score, price] of oldCpus) {
-    add(cpu({ id: `cpu-${slug(brand)}-${slug(name)}`, name, brand, price, socket, tdp, cores, threads, igpu: false, igpuTier: 0, mem, ecc: false, family, score }));
+    add(cpu({ id: `cpu-${slug(brand)}-${slug(name)}`, name, brand, price, socket, tdp, cores, threads, igpu: false, igpuTier: 0, mem, ecc: false, family, score, gone: "nur gebraucht" }));
   }
 
   const boards: Omit<Motherboard, "category" | "watt" | "paint">[] = [
@@ -864,27 +864,28 @@ function buildMore() {
     { id: "msi-z590-a-pro", name: "Z590-A PRO", brand: "MSI", price: 140, socket: "LGA1200", form: "ATX", chipset: "Z590", memoryType: "DDR4", dimm: "UDIMM", memorySlots: 4, maxMemoryGb: 128, maxMemoryMHz: 5333, ecc: "none", m2: 3, sata: 6, pcie: [16, 4, 1], wifi: false, ipmi: false, vrm: "high", bios: ["cml", "rkl"] },
     { id: "asus-tuf-z590", name: "TUF Z590-PLUS WIFI", brand: "ASUS", price: 160, socket: "LGA1200", form: "ATX", chipset: "Z590", memoryType: "DDR4", dimm: "UDIMM", memorySlots: 4, maxMemoryGb: 128, maxMemoryMHz: 5133, ecc: "none", m2: 3, sata: 6, pcie: [16, 4, 1], wifi: true, ipmi: false, vrm: "high", bios: ["cml", "rkl"] },
   ];
-  for (const part of boards) add(board(part));
+  for (const part of boards) add({ ...board(part), gone: "nur gebraucht" });
 
   for (const [name, chip, tdp, vram, tier, lengthMm, price] of [
+    // RX 9050 und 9060 stecken in Europa nur in fertigen PCs.
     ["Radeon RX 9050", "Navi 44", 92, 8, 34, 200, 189],
     ["Radeon RX 9060", "Navi 44", 132, 8, 44, 220, 259],
     ["Radeon RX 9070 GRE", "Navi 48", 220, 12, 62, 300, 479],
   ] as const) {
-    add(gpu({ id: `gpu-amd-${slug(name)}`, name, brand: "AMD", price, chip, lengthMm, slots: 2, tdp, vram, needsAtx3: false, pcie: 16, tier, guessed: true }));
+    add(gpu({ id: `gpu-amd-${slug(name)}`, name, brand: "AMD", price, chip, lengthMm, slots: 2, tdp, vram, needsAtx3: false, pcie: 16, tier, guessed: true, ...(price < 300 && { gone: "nicht im Handel" as const }) }));
   }
 
   const oldGpus: [string, string, string, number, number, number, number, number, number, number, boolean][] = [
-    ["GeForce GTX 1660 Super", "NVIDIA", "TU116", 140, 6, 16, 229, 2, 8, 140, false],
-    ["GeForce RTX 2060", "NVIDIA", "TU106", 160, 6, 24, 242, 2, 8, 150, false],
+    ["GeForce GTX 1660 Super", "NVIDIA", "TU116", 125, 6, 23, 229, 2, 8, 140, false],
+    ["GeForce RTX 2060", "NVIDIA", "TU106", 160, 6, 28, 242, 2, 8, 150, false],
     ["GeForce RTX 3060 Ti", "NVIDIA", "GA104", 200, 8, 38, 242, 2, 16, 280, false],
-    ["Radeon RX 580", "AMD", "Polaris 20", 185, 8, 14, 241, 2, 8, 80, false],
+    ["Radeon RX 580", "AMD", "Polaris 20", 185, 8, 17, 241, 2, 8, 80, false],
     ["Radeon RX 6600", "AMD", "Navi 23", 132, 8, 32, 190, 2, 8, 190, false],
     ["Radeon RX 5700 XT", "AMD", "Navi 10", 225, 8, 36, 272, 2.5, 16, 170, false],
     ["Arc A750", "Intel", "ACM-G10", 225, 8, 34, 270, 2, 8, 190, false],
   ];
   for (const [name, brand, chip, tdp, vram, tier, lengthMm, slots, pcie, price, needsAtx3] of oldGpus) {
-    add(gpu({ id: `gpu-${slug(brand)}-${slug(name)}`, name, brand, price, chip, lengthMm, slots, tdp, vram, needsAtx3, pcie, tier }));
+    add(gpu({ id: `gpu-${slug(brand)}-${slug(name)}`, name, brand, price, chip, lengthMm, slots, tdp, vram, needsAtx3, pcie, tier, gone: "nur gebraucht" }));
   }
 
 
@@ -986,8 +987,8 @@ function buildMore() {
   add(cpu({ id: "amd-5600gt", name: "Ryzen 5 5600GT", brand: "AMD", price: 109, socket: "AM4", tdp: 65, cores: 6, threads: 12, igpu: true, igpuTier: 16, mem: ["DDR4"], ecc: true, family: "zen3", score: 54 }));
   add(cooler({ id: "air-noctua-nh-d15", name: "NH-D15", brand: "Noctua", price: 109, kind: "air", sockets: ["AM4", "AM5", "LGA1700", "LGA1851", "LGA1200"], heightMm: 165, ramClearanceMm: 32, tdpRating: 250, paint: "#74614a" }));
   add(cooler({ id: "air-noctua-nh-l12s", name: "NH-L12S", brand: "Noctua", price: 69, kind: "air", sockets: ["AM4", "AM5", "LGA1700", "LGA1851", "LGA1200"], heightMm: 70, ramClearanceMm: 0, tdpRating: 95, paint: "#74614a" }));
-  add(gpu({ id: "gpu-nvidia-rtx-2070-super", name: "GeForce RTX 2070 Super", brand: "NVIDIA", price: 220, chip: "TU104", lengthMm: 268, slots: 2, tdp: 215, vram: 8, needsAtx3: false, pcie: 16, tier: 42 }));
-  add(gpu({ id: "gpu-amd-rx-5600-xt", name: "Radeon RX 5600 XT", brand: "AMD", price: 140, chip: "Navi 10", lengthMm: 270, slots: 2, tdp: 150, vram: 6, needsAtx3: false, pcie: 16, tier: 28 }));
+  add(gpu({ id: "gpu-nvidia-rtx-2070-super", name: "GeForce RTX 2070 Super", brand: "NVIDIA", price: 220, chip: "TU104", lengthMm: 268, slots: 2, tdp: 215, vram: 8, needsAtx3: false, pcie: 16, tier: 38, gone: "nur gebraucht" }));
+  add(gpu({ id: "gpu-amd-rx-5600-xt", name: "Radeon RX 5600 XT", brand: "AMD", price: 140, chip: "Navi 10", lengthMm: 270, slots: 2, tdp: 150, vram: 6, needsAtx3: false, pcie: 16, tier: 31, gone: "nur gebraucht" }));
   add(drive({ id: "drive-seagate-exos-20", name: "Exos X20 20 TB", brand: "Seagate", price: 329, iface: "SATA", form: "3.5", capacityGb: 20000, kind: "HDD", seqRead: 285 }));
 }
 

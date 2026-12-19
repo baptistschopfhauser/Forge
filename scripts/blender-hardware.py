@@ -1016,11 +1016,11 @@ def record(name, make, desired_mm, camera, scale):
     scene.view_settings.view_transform = "Khronos PBR Neutral"
     scene.view_settings.exposure = -.45
     scene.cycles.use_denoising = True
-    scene.render.resolution_x = 768
-    scene.render.resolution_y = 768
+    scene.render.resolution_x = 640
+    scene.render.resolution_y = 640
     scene.render.resolution_percentage = 100
     scene.render.film_transparent = True
-    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.file_format = "WEBP"
     scene.render.image_settings.color_mode = "RGBA"
     world = bpy.data.worlds.new("Soft studio fill")
     scene.world = world
@@ -1048,7 +1048,7 @@ def record(name, make, desired_mm, camera, scale):
     scene.camera.rotation_euler = (-scene.camera.location).to_track_quat("-Z","Y").to_euler()
     scene.camera.data.type = "ORTHO"
     scene.camera.data.ortho_scale = scale
-    scene.render.filepath = str(OUT / f"{name}.png")
+    scene.render.filepath = str(OUT / f"{name}.webp")
     bpy.ops.render.render(write_still=True)
 
 

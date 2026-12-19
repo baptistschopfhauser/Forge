@@ -7,3 +7,4 @@ crates/**/target/
 *.local
 .env*
 *.log
+preview/site/

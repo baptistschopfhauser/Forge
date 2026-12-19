@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
+import { useNavigate } from "@tanstack/react-router";
 import { FolderOpen, Plus, Undo2 } from "lucide-react";
 import { auditBuild, verdict } from "@/lib/hardware/compatibility";
 import { totalPrice } from "@/lib/hardware/estimate";
-import { isHeadlessProfile, isProfile, PROFILES, SLOT_LABEL } from "@/lib/hardware/profiles";
+import { isHeadlessProfile, PROFILES, profileOf, SLOT_LABEL } from "@/lib/hardware/profiles";
 import { powerDraw } from "@/lib/hardware/power";
 import { resolve } from "@/lib/hardware/resolve";
 import type { RigFocus } from "@/lib/hardware/rig-layout";
@@ -14,28 +15,32 @@ import { cn } from "@/lib/cn";
 import { BuildsSheet } from "./builds-sheet";
 import { Chassis } from "./chassis";
 import { CheckPanel } from "./check-panel";
+import { NoisePanel } from "./noise-panel";
 import { PerformancePanel, RESOLUTIONS } from "./performance-panel";
 import { Picker } from "./picker";
 import { PowerPanel } from "./power-panel";
+import { RackDock } from "./rack-dock";
 import { ShoppingPanel } from "./shopping-panel";
 import { SlotList } from "./slot-list";
 import { Segmented, STATUS, TabList } from "./ui";
+import { UpgradePanel } from "./upgrade-panel";
 
-const TABS = [["teile", "Teile"], ["pruefung", "Prüfung"], ["strom", "Strom"], ["leistung", "Leistung"], ["einkauf", "Einkauf"]] as const;
-type Tab = (typeof TABS)[number][0];
+const TABS = [["teile", "Teile"], ["pruefung", "Prüfung"], ["strom", "Betrieb"], ["leistung", "Leistung"], ["upgrade", "Aufrüsten"], ["einkauf", "Einkauf"]] as const;
+export type Tab = (typeof TABS)[number][0];
 
 const FOCUS: Record<SlotKey, RigFocus> = {
   cpu: "motherboard", memory: "motherboard", motherboard: "motherboard", gpu: "gpu", cooler: "cooler",
   psu: "psu", storage: "storage", case: "all", fans: "all", expansion: "motherboard",
 };
 
-export function BuilderView() {
+export function BuilderView({ start = "teile" }: { start?: Tab }) {
   const build = useActiveBuild();
   const count = useForge((state) => state.builds.length);
   const canUndo = useForge((state) => state.history.length > 0);
+  const navigate = useNavigate();
   const { setProfile, setResolution, rename, undo, setBudget } = useForge.getState();
   const [choice, setChoice] = useState<{ slot: SlotKey; from?: string }>();
-  const [tab, setTab] = useState<Tab>("teile");
+  const [tab, setTab] = useState<Tab>(start);
   const [focus, setFocus] = useState<RigFocus>("all");
   const [showBuilds, setShowBuilds] = useState(false);
 
@@ -44,7 +49,8 @@ export function BuilderView() {
   const resolved = useMemo(() => resolve(build), [build]);
   const draw = useMemo(() => powerDraw(resolved), [resolved]);
   const price = totalPrice(build);
-  const next = checks.find((check) => check.severity === "open" && check.id.startsWith("missing:"))?.slots[0];
+  const next = profileOf(build.profile).order.find((slot) => checks.some((check) => check.id === `missing:${slot}`));
+  const tabs = isHeadlessProfile(build.profile) ? TABS.filter(([id]) => id !== "upgrade").map(([id, label]) => [id, id === "leistung" ? "Speicher" : label] as const) : TABS;
   const problems = result.counts.block + result.counts.warn;
 
   const pick = useCallback((slot: SlotKey, from?: string) => setChoice({ slot, from }), []);
@@ -76,16 +82,18 @@ export function BuilderView() {
         </div>
       </div>
 
+      <Segmented label="Einsatz" className="no-print mb-4 flex" value={build.profile} options={PROFILES}
+        onChange={(profile) => {
+          // Ein Rack besteht aus vielen Geräten, dort geht es mit der Wahl des Racks los.
+          if (profile !== "server" || resolved.box?.style === "rack") setProfile(profile);
+          if (profile === "server") void navigate({ to: "/rack" });
+        }} />
+      {build.profile === "server" && <RackDock build={build} />}
+
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div id="modell" className="no-print min-w-0 space-y-4 lg:sticky lg:top-20">
-          <Chassis build={build} checks={checks} focus={focus} onFocus={setFocus} />
+          <Chassis build={build} checks={checks} focus={focus} onFocus={setFocus} onSwap={pick} />
           <div className="flex flex-wrap items-end gap-3">
-            <label className="text-xs text-muted">
-              Einsatz
-              <select className="field mt-1 block px-3" value={build.profile} onChange={(event) => { if (isProfile(event.target.value)) setProfile(event.target.value); }}>
-                {PROFILES.map((profile) => <option key={profile.id} value={profile.id}>{profile.label}</option>)}
-              </select>
-            </label>
             {!isHeadlessProfile(build.profile) && <div className="text-xs text-muted">Auflösung<div className="mt-1"><Segmented label="Zielauflösung" value={build.resolution} onChange={setResolution} options={RESOLUTIONS} /></div></div>}
             <label className="text-xs text-muted">
               Budget in Euro
@@ -100,7 +108,7 @@ export function BuilderView() {
             <div className="flex items-start gap-3">
               <Icon aria-hidden className={cn("mt-1 size-6 shrink-0", text)} />
               <div className="min-w-0 flex-1">
-                <h2 className="text-xl font-medium">{result.title}</h2>
+                <h1 className="text-xl font-medium">{result.title}</h1>
                 <p className="text-sm text-muted">{result.detail}</p>
               </div>
               <div className="shrink-0 text-right">
@@ -112,16 +120,17 @@ export function BuilderView() {
             </div>
             <div className="no-print mt-3 flex flex-wrap gap-2 empty:hidden">
               {problems > 0 && tab !== "pruefung" && <button type="button" className={cn("btn", result.counts.block > 0 && "btn-primary")} onClick={() => setTab("pruefung")}>{result.counts.block ? "Konflikt lösen" : "Hinweise ansehen"}</button>}
-              {next && <button type="button" className={cn("btn", !result.counts.block && "btn-primary")} onClick={() => setChoice({ slot: next })}><Plus className="size-4" />{SLOT_LABEL[next]} wählen</button>}
+              {next && <button type="button" className={cn("btn", !result.counts.block && "btn-primary")} onClick={() => setChoice({ slot: next })}><Plus className="size-4" />{`${SLOT_LABEL[next]} wählen`}</button>}
             </div>
           </section>
 
-          <Tabs.Root value={tab} onValueChange={(value) => setTab(value as Tab)}>
-            <TabList tabs={TABS} badge={problems > 0 ? { id: "pruefung", count: problems, severity: result.counts.block ? "block" : "warn" } : undefined} />
+          <Tabs.Root value={tabs.some(([id]) => id === tab) ? tab : "teile"} onValueChange={(value) => setTab(value as Tab)}>
+            <TabList tabs={tabs} badge={problems > 0 ? { id: "pruefung", count: problems, severity: result.counts.block ? "block" : "warn" } : undefined} />
             <Tabs.Content value="teile" className="pt-4 outline-none"><SlotList key={build.id} build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
             <Tabs.Content value="pruefung" className="pt-4 outline-none"><CheckPanel build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
-            <Tabs.Content value="strom" className="pt-4 outline-none"><PowerPanel build={build} /></Tabs.Content>
+            <Tabs.Content value="strom" className="space-y-6 pt-4 outline-none"><PowerPanel build={build} /><NoisePanel build={build} /></Tabs.Content>
             <Tabs.Content value="leistung" className="pt-4 outline-none"><PerformancePanel build={build} /></Tabs.Content>
+            <Tabs.Content value="upgrade" className="pt-4 outline-none"><UpgradePanel build={build} onPick={pick} /></Tabs.Content>
             <Tabs.Content value="einkauf" className="pt-4 outline-none"><ShoppingPanel build={build} checks={checks} /></Tabs.Content>
           </Tabs.Root>
         </div>

@@ -1,38 +1,19 @@
-// Builds preview/index.html: the whole app, models included, in one file that opens without a server.
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+// Builds preview/site: the app as plain files for GitHub Pages, without a server behind it. English at the top, German in de/.
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import viteReact from "@vitejs/plugin-react";
 import { build } from "vite";
+import { english } from "./translate.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const out = path.join(root, "preview/site");
+const URL_LIVE = "https://baptistschopfhauser.github.io/Forge/";
 
-// A file: URL cannot fetch files next to it, so meshes (gzipped) and renders travel inside the page.
-const models = {};
-for (const folder of ["models", "builds"]) for (const name of readdirSync(path.join(root, "public/hardware", folder))) {
-  const bytes = () => readFileSync(path.join(root, "public/hardware", folder, name));
-  if (name.endsWith(".json")) models[name] = "data:application/gzip;base64," + gzipSync(bytes()).toString("base64");
-  if (name.endsWith(".png")) models[name] = "data:image/png;base64," + bytes().toString("base64");
-  if (name.endsWith(".webp")) models[name] = "data:image/webp;base64," + bytes().toString("base64");
-}
-
-// The few places where the app assumes a server. A patch that no longer matches fails the build.
+// The one place where the app assumes real paths. A patch that no longer matches fails the build.
 const patches = {
-  "src/lib/hardware/part-visuals.ts": [
-    ['"/hardware/models/" + asset + ".json"', 'window.FORGE_MODELS[asset + ".json"]'],
-    ['"/hardware/models/" + asset + ".png"', 'window.FORGE_MODELS[asset + ".png"]'],
-  ],
-  "src/components/hardware-mesh.tsx": [
-    ["await response.json()", 'await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json()'],
-  ],
-  "src/components/home-view.tsx": [
-    ['"/hardware/builds/" + id + ".webp"', 'window.FORGE_MODELS[id + ".webp"]'],
-  ],
-  "src/components/shopping-panel.tsx": [
-    ["url.search = `?b=", "url.hash = `/bauen?b="],
-  ],
+  "src/lib/hardware/share.ts": [["new URL(page + query", 'new URL("#" + page + query']],
 };
 const patched = new Set();
 
@@ -55,39 +36,65 @@ const standalone = {
   },
 };
 
-const result = await build({
-  root,
-  configFile: false,
-  logLevel: "warn",
-  publicDir: false,
-  resolve: { alias: { "@": path.join(root, "src") } },
-  plugins: [standalone, tailwindcss(), viteReact()],
-  build: {
-    write: false,
-    modulePreload: false,
-    cssCodeSplit: false,
-    chunkSizeWarningLimit: 5000,
-    rolldownOptions: {
-      input: path.join(root, "preview/entry.jsx"),
-      output: { codeSplitting: false },
-    },
-  },
-});
+// Pictures and models exist once, the German pages fetch them from the folder above.
+const shared = { name: "forge-shared", enforce: "pre", transform: (code) => (code.includes("import.meta.env.BASE_URL") ? code.replaceAll("import.meta.env.BASE_URL", '"../"') : null) };
 
-const missed = Object.keys(patches).filter((file) => !patched.has(file));
-if (missed.length) throw new Error(`build-preview: never patched ${missed.join(", ")}`);
-const { output } = Array.isArray(result) ? result[0] : result;
-const chunks = output.filter((item) => item.type === "chunk");
-if (chunks.length !== 1) throw new Error(`build-preview: expected one script, got ${chunks.length}`);
-const css = output.filter((item) => item.fileName.endsWith(".css")).map((item) => item.source).join("");
-const script = (code, type = "text/javascript") => `<script type="${type}">${code.replace(/<\/script/gi, "<\\/script")}</script>`;
-const html =
-  '<!doctype html><html lang="de"><head><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Forge</title>' +
-  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap">' +
-  `<style>${css}</style></head><body><div id="forge">Forge wird geladen …</div>` +
-  script(`window.FORGE_MODELS=${JSON.stringify(models)}`) +
-  script(chunks[0].code, "module") +
-  "</body></html>";
-writeFileSync(path.join(root, "preview/index.html"), html);
-console.log(`preview/index.html: ${(Buffer.byteLength(html) / 1e6).toFixed(1)} MB, ${Object.keys(models).length} model files`);
+const SITES = [
+  { lang: "en", dir: "", up: "", other: "de/", plugins: [english], picture: "share.jpg", title: "Forge: build and check a PC, NAS or rack", about: "Put together a gaming PC, NAS, server or a whole rack. Forge checks that everything fits and shows it in 3D." },
+  { lang: "de", dir: "de/", up: "../", other: "../", plugins: [shared], picture: "share-de.jpg", title: "Forge: PC, NAS und Rack zusammenstellen und prüfen", about: "Stell Gaming-PC, NAS, Server oder ein ganzes Rack zusammen. Forge prüft, ob alles passt, und zeigt es in 3D." },
+];
+
+for (const { lang, dir, up, other, plugins, picture, title, about } of SITES) {
+  patched.clear();
+  const { output } = await build({
+    root,
+    base: "./",
+    configFile: false,
+    logLevel: "warn",
+    publicDir: dir ? false : undefined,
+    define: { "import.meta.env.VITE_LANG": JSON.stringify(lang) },
+    resolve: { alias: { "@": path.join(root, "src") } },
+    plugins: [standalone, ...plugins, tailwindcss(), viteReact()],
+    build: { outDir: path.join(out, dir), emptyOutDir: !dir, chunkSizeWarningLimit: 1500, rolldownOptions: { input: path.join(root, "preview/entry.jsx") } },
+  });
+
+  const missed = Object.keys(patches).filter((file) => !patched.has(file));
+  if (missed.length) throw new Error(`build-preview: never patched ${missed.join(", ")}`);
+
+  const entry = output.find((item) => item.type === "chunk" && item.isEntry);
+  const asset = (test) => output.filter((item) => test.test(item.fileName)).map((item) => item.fileName);
+  // English unless the reader has switched before. Then shared links open in the language they chose.
+  const choose = `try{if(localStorage.getItem("forge-lang")==="${lang === "en" ? "de" : "en"}")location.replace("${other}"+location.hash)}catch(e){}`;
+  writeFileSync(path.join(out, dir, "index.html"), `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>${choose}</script>
+<title>${title}</title>
+<meta name="description" content="${about}">
+<meta name="theme-color" content="#0d1013">
+<link rel="canonical" href="${URL_LIVE}${dir}">
+<link rel="alternate" hreflang="en" href="${URL_LIVE}">
+<link rel="alternate" hreflang="de" href="${URL_LIVE}de/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${URL_LIVE}${dir}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${about}">
+<meta property="og:image" content="${URL_LIVE}${picture}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="${up}favicon.svg">
+${asset(/outfit.*\.woff2$/).map((file) => `<link rel="preload" href="${file}" as="font" type="font/woff2" crossorigin>`).join("\n")}
+${asset(/\.css$/).map((file) => `<link rel="stylesheet" href="${file}">`).join("\n")}
+${entry.imports.map((file) => `<link rel="modulepreload" href="${file}">`).join("\n")}
+<script type="module" src="${entry.fileName}"></script>
+</head>
+<body><div id="forge"></div></body>
+</html>
+`);
+  const first = [entry.fileName, ...entry.imports];
+  const size = (items) => `${Math.round(items.reduce((sum, item) => sum + Buffer.byteLength(item.code ?? item.source), 0) / 1000)} kB`;
+  console.log(`preview/site/${dir}: ${size(output.filter((item) => first.includes(item.fileName)))} of script up front, ${size(output.filter((item) => item.type === "chunk" && !first.includes(item.fileName)))} on demand`);
+}

@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tabs from "@radix-ui/react-tabs";
-import { Check, CircleDashed, Info, OctagonX, TriangleAlert, X } from "lucide-react";
+import { Check, CircleDashed, Info, Minus, OctagonX, Plus, TriangleAlert, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { eur } from "@/lib/hardware/specs";
 import type { Check as Finding } from "@/lib/hardware/types";
 
 export type Severity = Finding["severity"];
@@ -28,8 +29,14 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   onChange: (value: T) => void;
   className?: string;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  // Auf schmalen Bildschirmen läge die aktive Wahl sonst außerhalb des Bildes.
+  useEffect(() => {
+    const active = row.current?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (active) row.current!.scrollLeft = active.offsetLeft - (row.current!.clientWidth - active.clientWidth) / 2;
+  }, [value]);
   return (
-    <div role="group" aria-label={label} className={cn("scroll-x inline-flex max-w-full rounded-md border border-line bg-canvas p-0.5", className)}>
+    <div ref={row} role="group" aria-label={label} className={cn("scroll-x relative inline-flex max-w-full rounded-md border border-line bg-canvas p-0.5", className)}>
       {options.map((option) => (
         <button
           key={option.id}
@@ -59,13 +66,14 @@ export function TabList({ tabs, badge }: { tabs: readonly (readonly [id: string,
   );
 }
 
-/** Seitliche Schublade, auf dem Handy bildschirmfüllend. */
-export function Sheet({ open, onClose, title, kicker, wide, children }: {
+/** Seitliche Schublade, auf dem Handy bildschirmfüllend. `centered` macht daraus ein Fenster in der Mitte. */
+export function Sheet({ open, onClose, title, kicker, wide, centered, children }: {
   open: boolean;
   onClose: () => void;
   title: string;
   kicker?: string;
   wide?: boolean;
+  centered?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -74,7 +82,7 @@ export function Sheet({ open, onClose, title, kicker, wide, children }: {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-canvas/75 backdrop-blur-sm" />
         <Dialog.Content
           aria-describedby={undefined}
-          className={cn("fixed inset-y-0 right-0 z-50 flex w-full flex-col border-line bg-canvas outline-none sm:border-l", wide ? "sm:max-w-5xl" : "sm:max-w-xl")}
+          className={cn("fixed z-50 flex flex-col border-line bg-canvas outline-none", centered ? "inset-x-3 top-[8dvh] mx-auto max-h-[84dvh] max-w-2xl overflow-hidden rounded-lg border" : "inset-y-0 right-0 w-full sm:border-l", !centered && (wide ? "sm:max-w-5xl" : "sm:max-w-xl"))}
         >
           <header className="flex items-center gap-3 border-b border-line px-4 py-3">
             <div className="min-w-0">
@@ -90,14 +98,50 @@ export function Sheet({ open, onClose, title, kicker, wide, children }: {
   );
 }
 
+const STEP = "grid size-11 place-items-center rounded-md text-muted hover:text-fg disabled:opacity-40";
+
+/** Stückzahl mit weniger und mehr. Bei null bleibt nur das Plus. */
+export function Stepper({ name, count, full, onLess, onMore }: { name: string; count: number; full: boolean; onLess: () => void; onMore: () => void }) {
+  return (
+    <div className="flex shrink-0 items-center" role="group" aria-label={`Anzahl ${name}`}>
+      {count > 0 && (
+        <>
+          <button type="button" className={STEP} aria-label={count > 1 ? "Eins weniger" : `${name} entfernen`} onClick={onLess}>
+            {count > 1 ? <Minus className="size-4" /> : <X className="size-4" />}
+          </button>
+          <span className="w-6 text-center font-mono text-sm">{count}</span>
+        </>
+      )}
+      <button type="button" className={count ? STEP : "btn w-11 px-0"} disabled={full} aria-label={count ? "Eins mehr" : `${name} einsetzen`} onClick={onMore}><Plus className="size-4" /></button>
+    </div>
+  );
+}
+
 /** Füllstand gegen eine Grenze. Werte über 100 % bleiben als voller Balken in Rot lesbar. */
 export function Meter({ share, tone, label }: { share: number; tone: "ok" | "warn" | "block" | "info"; label: string }) {
   const color = { ok: "bg-ok", info: "bg-open", warn: "bg-warn", block: "bg-bad" }[tone];
   return (
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, share) * 100)} className="h-2 overflow-hidden rounded-full bg-surface-2">
-      <div className={cn("h-full rounded-full transition-[width] duration-300", color)} style={{ width: `${Math.max(2, Math.min(100, share * 100))}%` }} />
+      <div className={cn("h-full rounded-full transition-[width] duration-300", color)} style={{ width: share > 0 ? `${Math.max(2, Math.min(100, share * 100))}%` : 0 }} />
     </div>
   );
 }
 
-export const signed = (value: number, unit: string) => `${value > 0 ? "+" : value < 0 ? "−" : "±"}${Math.abs(Math.round(value)).toLocaleString("de")} ${unit}`;
+/** Etwas in die Zwischenablage legen und das Ergebnis danebenschreiben. */
+export function useCopy() {
+  const [message, setMessage] = useState("");
+  const copy = async (work: () => Promise<void>, done: string) => {
+    try {
+      await work();
+      setMessage(done);
+    } catch {
+      setMessage("Der Browser hat das Kopieren verhindert.");
+    }
+  };
+  return [<p key="kopiert" role="status" className="flex min-h-11 items-center gap-2 text-sm text-ok empty:hidden">{message && <><Check className="size-4 shrink-0" />{message}</>}</p>, copy] as const;
+}
+
+export const signed = (value: number, unit: string) => {
+  const size = Math.abs(Math.round(value));
+  return `${value > 0 ? "+" : value < 0 ? "−" : "±"}${unit === "€" ? eur(size) : `${size.toLocaleString("de")} ${unit}`}`;
+};

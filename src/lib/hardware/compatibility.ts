@@ -1,8 +1,8 @@
 import { radiatorDepth, radiatorSide, radiatorSides, SIDE_LABEL } from "./cases";
-import { PARTS_BY, getPart } from "./catalog";
+import { NEW_BY, getPart } from "./catalog";
 import { chipset, cpuYear } from "./chips";
 import { totalPrice } from "./estimate";
-import { boardEps, boardUsbC, caseUsbC, diskLine, gpuPlugs, hbaPlug, lowProfile, partBasis, pcieSpeed, psuLeads, slotCovers } from "./facts";
+import { boardEps, boardUsbC, caseUsbC, diskLine, gpuPlugs, hbaPlug, lowProfile, partBasis, pcieSpeed, psuLeads, sataOnly, slotCovers } from "./facts";
 import { ALL, install, isMulti, MAX_MULTI } from "./mutate";
 import { measuredModel } from "./part-visuals";
 import { powerDraw, psuExcursion } from "./power";
@@ -417,7 +417,8 @@ export function auditBuild(build: Build): Check[] {
       !has && !board.integrated && { id: "usb-c", severity: "info", title: "Front-USB-C ohne Header", detail: `${box.name} hat USB-C vorn. Boards mit ${board.chipset} haben den Header oft nicht. Der Port bliebe tot, der Rest läuft.` },
     );
   }
-  if (chip && (needsDisplay || !gpu)) {
+  // Fehlt die Grafikkarte nur noch, sagt das schon „missing:gpu“. Ein Konflikt wäre es erst ohne Platz für eine.
+  if (chip && (gpu ? needsDisplay : chip.igpu || !needsGpu)) {
     compare(
       { group: "anschluss", label: "Bildausgang", need: needsDisplay ? "Monitor" : "nur Einrichtung", have: gpu ? "Grafikkarte" : chip.igpu ? "Prozessorgrafik" : board?.ipmi ? "IPMI" : "keiner", slots: ["gpu", "cpu"], parts: [gpu ?? cpu ?? board] },
       needsDisplay && !gpu && !chip.igpu && { id: "display", severity: "block", title: "Kein Bildausgang", detail: `${chip.name} hat keine Grafikeinheit und es ist keine Grafikkarte gewählt.` },
@@ -539,9 +540,9 @@ export function auditBuild(build: Build): Check[] {
       );
     }
     const extraSata = pcieOk ? expansion.reduce((sum, card) => sum + card.extraSata, 0) : 0;
-    const sasPorts = pcieOk ? expansion.reduce((sum, card) => sum + (card.kind === "hba" && /SAS/i.test(card.ports) ? card.extraSata : 0), 0) : 0;
+    const sasPorts = pcieOk ? expansion.reduce((sum, card) => sum + (card.kind === "hba" && !sataOnly(card) ? card.extraSata : 0), 0) : 0;
     if (box?.expander && sasDrives.length + sataDrives.length) {
-      const ready = pcieOk && expansion.some((card) => card.kind === "hba");
+      const ready = pcieOk && expansion.some((card) => card.kind === "hba" && !sataOnly(card));
       compare(
         { group: "laufwerke", label: "Backplane mit Expander", need: "ein SAS-HBA", have: ready ? "vorhanden" : "keiner", slots: ["storage", "expansion", "case"], parts: [box, ...expansion] },
         !ready && { id: "expander", severity: "block", title: "SAS-HBA für die Backplane fehlt", detail: `${box.name} führt alle Schächte über einen SAS-Expander. SATA-Anschlüsse am Mainboard erreichen ihn nicht, eine HBA-Karte versorgt dagegen alle auf einmal.` },
@@ -565,9 +566,9 @@ export function auditBuild(build: Build): Check[] {
       );
     }
     if (mounted.length && box?.style !== "rack") {
-      const direct = Math.min(sataDrives.length, board.sata);
+      const direct = Math.min(sataDrives.length, board.sata + expansion.reduce((sum, card) => sum + (sataOnly(card) ? card.extraSata : 0), 0));
       const viaCard = sataDrives.length - direct + sasDrives.length;
-      const hba = expansion.find((card) => card.kind === "hba");
+      const hba = expansion.find((card) => card.kind === "hba" && !sataOnly(card));
       const plug = hba && hbaPlug(hba);
       const cables = [
         direct > 0 && `${direct}× SATA-Datenkabel`,
@@ -774,7 +775,7 @@ export function suggestFixes(build: Build): Fix[] {
         (current ? Math.abs(part.price - current.price) : part.price) + (part.category === "memory" && memory ? Math.abs(part.sizeGb - memory.sizeGb) * 100 : 0);
       let best: Part | undefined;
       let least = Infinity;
-      for (const part of [...PARTS_BY[slot]].sort((a, b) => distance(a) - distance(b))) {
+      for (const part of [...NEW_BY[slot]].sort((a, b) => distance(a) - distance(b))) {
         if (part.id === current?.id || (current && isPro(part) !== isPro(current))) continue;
         const next = checkBuild(install(build, slot, part.id, from)).filter((item) => item.severity === "block" || item.severity === "warn");
         if (next.some((item) => item.id === finding.id)) continue;

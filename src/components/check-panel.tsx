@@ -126,14 +126,14 @@ function FindingCard({ build, check, fixes, onPick, onShow }: {
           </div>
           <Comparison check={check} />
           {RADIATOR.has(check.id) && <RadiatorControl build={build} />}
-          {missing && <button type="button" className="btn" onClick={() => onPick(check.slots[0])}>{SLOT_LABEL[check.slots[0]]} wählen</button>}
+          {missing && <button type="button" className="btn" onClick={() => onPick(check.slots[0])}>{`${SLOT_LABEL[check.slots[0]]} wählen`}</button>}
           {actionable && (
             <div className="flex flex-wrap gap-2">
               {check.slots.slice(0, 1).map((slot) => <button key={slot} type="button" className="btn" onClick={() => onShow(slot)}>Im Modell zeigen</button>)}
               {check.slots.map((slot) => {
                 // In Mehrfach-Steckplätzen öffnet sich der Tausch für das Teil, um das es geht, sonst kommt eins dazu.
                 const from = isMulti(slot) ? build.parts[slot].find((id) => check.partIds.includes(id)) : undefined;
-                return <button key={slot} type="button" className="btn" onClick={() => onPick(slot, from)}>{SLOT_LABEL[slot]} {isMulti(slot) && !from ? "ergänzen" : "ändern"}</button>;
+                return <button key={slot} type="button" className="btn" onClick={() => onPick(slot, from)}>{isMulti(slot) && !from ? `${SLOT_LABEL[slot]} ergänzen` : `${SLOT_LABEL[slot]} ändern`}</button>;
               })}
             </div>
           )}

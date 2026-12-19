@@ -1,7 +1,7 @@
-export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710";
-/** "epyc7" = 7003, "epyc9" = 9004, "xeon" = Scalable der 4. Generation, "xeon-e" = E-2400 und 6300. */
+export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710";
+/** "zen1" = Ryzen 1000 und 2000, "cfl" = Core 8000 und 9000, "epyc7" = 7003, "epyc9" = 9004, "xeon" = Scalable der 4. Generation, "xeon-e" = E-2400 und 6300. */
 export type CpuFamily =
-  | "zen3" | "zen4" | "zen5" | "intel14" | "arl" | "cml" | "rkl"
+  | "zen3" | "zen4" | "zen5" | "intel14" | "arl" | "cml" | "rkl" | "cfl" | "zen1" | "zen2"
   | "epyc7" | "epyc8004" | "epyc8005" | "epyc9" | "epyc9005" | "xeon" | "xeon5" | "xeon6" | "xeon-w" | "xeon-e";
 export type PcieGen = 3 | 4 | 5;
 export type Side = "front" | "top" | "side" | "bottom" | "rear";
@@ -46,6 +46,8 @@ type Base = {
   guessed?: boolean;
   /** Nicht mehr im Katalog, aber in gespeicherten Builds noch auflösbar. */
   retired?: boolean;
+  /** Nicht neu zu kaufen: lässt sich eintragen, wird aber nie vorgeschlagen. */
+  gone?: "nur gebraucht" | "nicht im Handel";
   /** "beleg": Marktpreis nachgeschlagen, "trend": geschätzt oder mit dem Markt hochgerechnet. */
   priceBasis?: "beleg" | "trend";
 };
@@ -148,6 +150,8 @@ export type Gpu = Base & {
   psuMin?: number;
   /** 8-Pin-Stecker, die der Adapter auf 12V-2x6 verlangt. */
   adapter8?: number;
+  /** 8-Pin-Stecker an der Karte, wo die Faustregel nach Watt nicht stimmt. */
+  pin8?: number;
 };
 
 export type Storage = Base & {
@@ -280,7 +284,7 @@ export type Check = {
   have?: string;
   /** Anteil der Grenze, der belegt ist. */
   fill?: number;
-  basis?: "hersteller" | "katalog" | "schaetzung" | "norm";
+  basis?: "hersteller" | "handel" | "katalog" | "schaetzung" | "norm";
   slots: SlotKey[];
   partIds: string[];
 };

@@ -14,7 +14,7 @@ const ghz = (value: number) => value.toLocaleString("de-DE", { minimumFractionDi
 export function tb(gb: number) {
   if (gb >= 1000) {
     const tbValue = gb / 1000;
-    return `${Number.isInteger(tbValue) ? tbValue : tbValue.toFixed(1)} TB`;
+    return `${tbValue.toLocaleString("de", { maximumFractionDigits: 2 })} TB`;
   }
   return `${gb} GB`;
 }
@@ -35,6 +35,10 @@ export function ramLookLabel(part: Extract<Part, { category: "memory" }>) {
 }
 
 export function blurb(part: Part): string {
+  return part.gone ? `${facts(part)} · ${part.gone}` : facts(part);
+}
+
+function facts(part: Part): string {
   switch (part.category) {
     case "cpu":
       return `${part.cores}C/${part.threads}T · ${part.socket} · ${part.tdp} W${part.igpu ? " · iGPU" : ""}`;

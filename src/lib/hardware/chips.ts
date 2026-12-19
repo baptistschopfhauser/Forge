@@ -1,3 +1,4 @@
+import { GPU_MODELS } from "./gpu-models";
 import type { Cpu, CpuFamily, Gpu, Motherboard, PcieGen } from "./types";
 
 /*
@@ -198,7 +199,7 @@ export function enrichGpu(source: Gpu): Gpu {
   const part = founders ? { ...source, lengthMm: founders[0], slots: founders[1], guessed: undefined } : source;
   // Die Tabelle steht vom speziellen zum allgemeinen Namen, der erste Treffer gilt.
   const row = GPU_ROWS.find(([name]) => part.name.includes(name));
-  if (!row) return { ...part, pcieGen: 3 };
+  if (!row) return { pcieGen: 3, ...part, ...looked(part) };
   const [, tbp, gen, lanes, psu, adapter, memory, shaders] = row;
   return {
     ...part,
@@ -210,6 +211,21 @@ export function enrichGpu(source: Gpu): Gpu {
     adapter8: adapter || undefined,
     memory,
     shaders: shaders || undefined,
+    ...looked(part),
+  };
+}
+
+/** Werte des genauen Modells, wo sie nachgeschlagen sind. */
+function looked(part: Gpu): Partial<Gpu> {
+  const model = GPU_MODELS[part.id];
+  if (!model) return {};
+  return {
+    ...(model.name && { name: model.name }),
+    ...(model.size && { lengthMm: model.size[0], slots: model.slots, guessed: undefined }),
+    ...(model.price && { price: model.price, priceBasis: "beleg" as const }),
+    ...(model.watts && { tdp: model.watts, watt: model.watts }),
+    ...(model.pin8 && { pin8: model.pin8 }),
+    ...(model.v12 !== undefined && { needsAtx3: true, adapter8: model.v12 || undefined }),
   };
 }
 
@@ -233,6 +249,10 @@ const CHIPSETS: Record<string, Chipset> = {
   B850: { gpuGen: 5, usbC: true, cpuOc: true, ramOc: true, year: 2025 },
   X870: { gpuGen: 5, usbC: true, cpuOc: true, ramOc: true, year: 2024 },
   X870E: { gpuGen: 5, usbC: true, cpuOc: true, ramOc: true, year: 2024 },
+  B360: { gpuGen: 3, usbC: true, cpuOc: false, ramOc: false, year: 2018 },
+  Z390: { gpuGen: 3, usbC: true, cpuOc: true, ramOc: true, year: 2018 },
+  B450: { gpuGen: 3, usbC: false, cpuOc: true, ramOc: true, year: 2018 },
+  Z490: { gpuGen: 3, usbC: true, cpuOc: true, ramOc: true, year: 2020 },
   B560: { gpuGen: 4, usbC: true, cpuOc: false, ramOc: true, year: 2021 },
   Z590: { gpuGen: 4, usbC: true, cpuOc: true, ramOc: true, year: 2021 },
   H610: { gpuGen: 4, usbC: false, cpuOc: false, ramOc: false, year: 2022 },
@@ -250,6 +270,7 @@ const CHIPSETS: Record<string, Chipset> = {
   SP6: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2023 },
   LGA4710: { gpuGen: 5, usbC: false, cpuOc: false, ramOc: false, year: 2025 },
   "Alder Lake-N": { gpuGen: 3, usbC: false, cpuOc: false, ramOc: false, year: 2023 },
+  "Twin Lake": { gpuGen: 3, usbC: false, cpuOc: false, ramOc: false, year: 2025 },
 };
 
 export function chipset(board: Motherboard): Chipset {
@@ -262,5 +283,8 @@ export function cpuYear(cpu: { name: string; family: CpuFamily; fresh?: boolean 
   if (/Xeon 63\d\dP/.test(cpu.name)) return 2025;
   if (cpu.family === "zen5" || /-14\d00/.test(cpu.name)) return 2024;
   if (/-13\d00/.test(cpu.name)) return 2023;
+  // Vorgänger, die auf ihrem Sockel noch Nachfolger bekamen.
+  if (cpu.family === "zen3") return 2020;
+  if (cpu.family === "zen2") return 2019;
   return 0;
 }

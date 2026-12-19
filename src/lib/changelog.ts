@@ -1,6 +1,48 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.6.0",
+    date: "Dezember 2026",
+    notes: [
+      "Aufrüsten: Trag deinen jetzigen PC ein und sieh, welches neue Teil am meisten bringt, was es kostet und was mit muss",
+      "Forge ist jetzt auf Englisch. Deutsch gibt es weiter, umschalten kannst du oben oder in der Fußzeile",
+      "Die Seite öffnet auf dem Handy viel schneller, 3D-Modelle laden erst, wenn du sie brauchst",
+      "Maße, Preise oder Stromstecker von rund 65 Grafikkarten einzeln nachgeschlagen",
+      "Ältere Prozessoren, Boards und Grafikkarten ab 2016, nur zum Eintragen und nie als Vorschlag",
+      "Datenschutz auf einen Blick, Schriften kommen nicht mehr von Google",
+      "Prozessoren ohne Grafikeinheit lassen sich wieder vor der Grafikkarte wählen",
+    ],
+  },
+  {
+    version: "1.5.0",
+    date: "Dezember 2026",
+    notes: [
+      "3D-Ansicht: Teile antippen, um sie zu tauschen oder aus der Nähe zu sehen, dazu Vollbild, Zoom, Luftstrom und Bild speichern",
+      "Rack in 3D bedienen: Geräte anklicken, verschieben und herausnehmen",
+      "Mehrere Racks speichern, per Link teilen und als Liste drucken",
+      "Senkrechte Steckdosenleisten, Festplatten und Kleinteile zählen im Rack mit",
+      "NAS und Homeserver beginnen mit dem Platz, den du brauchst, und wie viele Platten ausfallen dürfen",
+      "Lautstärke geschätzt, für Rechner und ganze Racks",
+      "Eigene Preise eintragen, alle Summen und Vorschläge rechnen damit",
+      "Builds, Racks und Preise als Datei sichern und wieder laden",
+      "44 neue Rackgeräte, 3 Racks, NAS-Boards mit 10-Gigabit-Netzwerk, SATA- und Netzwerkkarten sowie 30-TB-Festplatten",
+      "Neue 3D-Modelle für Steckkarten, NAS-Boards, flache Serverkühler und Speicherriegel",
+      "Alle Neuerungen stehen jetzt in diesem Fenster",
+    ],
+  },
+  {
+    version: "1.4.0",
+    date: "Dezember 2026",
+    notes: [
+      "Rackserver beginnen jetzt mit der Wahl des Racks, danach kommen die Geräte hinein",
+      "Stückzahl je Gerät, dazu die Angabe, wie viele noch passen, und „Auffüllen“ bis an die Grenze von Platz, Traglast oder USV",
+      "Server aus dem Rack direkt bearbeiten, im Konfigurator siehst du, wie oft der Server im Rack steckt",
+      "Einsatz als Leiste über dem Konfigurator, die Teile stehen je nach Einsatz in passender Reihenfolge",
+      "„Voll bestücken“ für Festplatten, SSDs und Arbeitsspeicher",
+      "Das vorige Rack lässt sich auch nach dem Neuladen zurückholen",
+    ],
+  },
+  {
     version: "1.3.0",
     date: "Dezember 2026",
     notes: [

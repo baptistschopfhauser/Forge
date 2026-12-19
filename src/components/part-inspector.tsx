@@ -37,7 +37,7 @@ export function PartInspector({ part }: { part: Part }) {
         {showPhoto ? (
           <>Foto: <a className="underline" href={photo.source} target="_blank" rel="noreferrer">{photo.author}</a>, <a className="underline" href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a></>
         ) : measured ? (
-          <>Maße vom Hersteller: {measured.dimensionsMm.map((value) => value.toLocaleString("de")).join(" × ")} mm, <a className="underline" href={measured.source} target="_blank" rel="noreferrer">Quelle</a>. Optik nachempfunden.</>
+          <>{measured.retail ? "Maße aus Test oder Handel" : "Maße vom Hersteller"}: {measured.dimensionsMm.map((value) => value.toLocaleString("de")).join(" × ")} mm, <a className="underline" href={measured.source} target="_blank" rel="noreferrer">Quelle</a>. Optik nachempfunden.</>
         ) : (
           <>Modell aus den Katalogmaßen, Optik der Baureihe nachempfunden.{part.guessed ? " Einzelne Maße sind geschätzt." : ""}</>
         )}

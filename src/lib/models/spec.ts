@@ -1,4 +1,4 @@
-import { gpuPlugs, lowProfile } from "@/lib/hardware/facts";
+import { gpuPlugs, lowProfile, sataOnly } from "@/lib/hardware/facts";
 import { measuredModel } from "@/lib/hardware/part-visuals";
 import { chipAccent } from "@/lib/hardware/paint";
 import { ramLook } from "@/lib/hardware/specs";
@@ -104,7 +104,7 @@ export function airSpec(cooler: Cooler): AirSpec {
   const black = brand === "be quiet!" || /black|stealth|halo|digital/i.test(name) || cooler.paint === "#1a1a1a";
   const white = WHITE.test(name);
   return {
-    kind: "air", low: flat, towers, name: `${brand} ${name}`.toUpperCase(),
+    kind: "air", low: flat, server: (server && flat) || undefined, towers, name: `${brand} ${name}`.toUpperCase(),
     // Für zwei Türme muss die Tiefe Lüfter und Lamellen aufnehmen.
     size: towers === 2 ? [Math.max(size[0], 130), size[1], z] : size,
     fans: /\bnh-p1\b/i.test(name) ? 0 : towers === 2 && !/d15s|d12l/i.test(name) ? 2 : /u12a/i.test(name) ? 2 : 1,
@@ -207,7 +207,7 @@ export function cardSpec(card: Expansion): CardSpec {
   const eight = /9[56]\d\d/.test(name);
   const ports: CardSpec["ports"] = card.kind === "capture" ? { type: "hdmi", count: 2 } : card.kind === "hba" ? { type: "sfp", count: 0 }
     : /DA2|connectx/i.test(name) ? { type: "sfp", count: 2 } : { type: "rj45", count: Number(/-T(\d)/.exec(name)?.[1] ?? 1) };
-  return { kind: "card", type: card.kind, ports, sas: (/16i/.test(name) ? 16 : 8) / (eight ? 8 : 4), lanes: card.pcie, label: card.name, size: [card.kind === "hba" ? 156 : card.kind === "nic" ? 140 : 121, 18.4, card.kind === "capture" ? 69 : 69] };
+  return { kind: "card", type: card.kind, dark: /ASUS|TP-Link|Marvell|StarTech/i.test(card.brand) || undefined, ports, sata: sataOnly(card) ? card.extraSata : undefined, sas: sataOnly(card) ? 0 : (/16i/.test(name) ? 16 : 8) / (eight ? 8 : 4), lanes: card.pcie, label: card.name, size: [sataOnly(card) ? 96 : card.kind === "hba" ? 156 : card.kind === "nic" ? 140 : 121, 18.4, card.kind === "capture" ? 69 : 69] };
 }
 
 /** Außenmaß als Tiefe, Höhe, Breite. Ohne Herstellerangabe aus Volumen und Freigängen geschätzt. */

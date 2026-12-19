@@ -1,6 +1,6 @@
 import { C, decal, type Kit, lettering, M, polygon, random, roundedRect, textWidthFont } from "./kit";
 
-export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA2066" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "SOLDERED";
+export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA2066" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "SOLDERED";
 export type Skin = "dark" | "white" | "green";
 
 export type BoardSpec = {
@@ -75,6 +75,8 @@ export function pcieSlots(spec: Outline) {
 /** Mitte der M.2-Laufwerke, das erste liegt zwischen Sockel und Grafikkarte. */
 export function m2Places(spec: Outline): [number, number][] {
   const { slots, top, left, bottom } = boardMap(spec);
+  // Ohne Sockel ist unter dem Kühlkörper Platz für zwei Laufwerke übereinander.
+  if (spec.socket === "SOLDERED" && spec.depth < 200) return (spec.m2 > 2 ? [top - 110, top - 133, top - 156] : [top - 117, top - 141]).slice(0, spec.m2).map((y) => [left + 103, y]);
   const used = pcieSlots(spec).map((slot) => slot.index);
   return [top - 141, ...slots.filter((_, index) => !used.includes(index))]
     .filter((y) => y > bottom + 14).slice(0, spec.m2).map((y) => [left + 103, y]);
@@ -88,16 +90,18 @@ const SKINS: Record<Skin, { pcb: string; trace: string; silk: string; sink: stri
 
 export const hasM2Covers = (spec: Pick<BoardSpec, "tier" | "skin">) => spec.tier !== "entry" && spec.skin !== "green";
 
-function pcbSurface(spec: BoardSpec) {
-  const skin = SKINS[spec.skin];
-  const { depth: w, height: h } = spec;
-  return decal(`pcb${w}${h}${spec.skin}`, Math.round(w * 4), Math.round(h * 4), (context, width, height) => {
+/** Bedruckte Platine mit Leiterbahnen, Durchkontaktierungen und Bestückungsdruck. */
+export function pcbSurface({ depth: w, height: h, skin: name }: Pick<BoardSpec, "depth" | "height" | "skin">) {
+  const skin = SKINS[name];
+  return decal(`pcb${w}${h}${name}`, Math.round(w * 4), Math.round(h * 4), (context, width, height) => {
     const next = random(`pcb${w}${h}`);
     context.fillStyle = skin.pcb;
     context.fillRect(0, 0, width, height);
     context.strokeStyle = skin.trace;
     // Leiterbahnen laufen in Bündeln und knicken unter 45 Grad ab.
-    for (let bundle = 0; bundle < 46; bundle++) {
+    // Dichte nach Fläche, sonst versinkt eine kleine Karte in Linien.
+    const share = Math.max(0.2, Math.min(1, (w * h) / 60000));
+    for (let bundle = 0; bundle < 46 * share; bundle++) {
       const lines = 4 + Math.floor(next() * 10);
       let [x, y] = [next() * width, next() * height];
       const points: [number, number][] = [[x, y]];
@@ -116,7 +120,7 @@ function pcbSurface(spec: BoardSpec) {
         context.stroke();
       }
     }
-    for (let via = 0; via < 900; via++) {
+    for (let via = 0; via < 900 * share; via++) {
       context.fillStyle = next() > 0.6 ? "rgba(205,170,96,.6)" : skin.trace;
       context.beginPath();
       context.arc(next() * width, next() * height, 1.5 + next(), 0, Math.PI * 2);
@@ -125,7 +129,7 @@ function pcbSurface(spec: BoardSpec) {
     context.strokeStyle = context.fillStyle = skin.silk;
     context.globalAlpha = 0.55;
     context.lineWidth = 1.4;
-    for (let mark = 0; mark < 90; mark++) {
+    for (let mark = 0; mark < 90 * share; mark++) {
       const [x, y] = [next() * width, next() * height];
       context.strokeRect(x, y, 8 + next() * 16, 6 + next() * 8);
       context.font = "600 11px monospace";
@@ -296,7 +300,8 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
       kit.box(M.plastic("#020303"), [3, 3, 0.3], [px - w / 2 + ((a + 0.5) * w) / pins[0], py - h / 2 + ((b + 0.5) * h) / pins[1], 11.05]);
     }
   };
-  if (spec.socket !== "SOLDERED" || spec.depth > 180) plug(right - 6, small ? top - 108 : top - 128, 9.4, 51, [2, 12]);
+  // NAS-Platinen hängen am normalen Netzteil, die kleinsten anderen speist ein Steckernetzteil.
+  if (spec.socket !== "SOLDERED" || spec.depth > 180 || spec.skin === "green") plug(right - 6, small ? top - 108 : top - 128, 9.4, 51, [2, 12]);
   const eps = spec.tier === "high" || spec.tier === "extreme" ? 2 : 1;
   for (let index = 0; index < eps; index++) plug(left + (small ? 36 : 34) + index * 22, top - 6, 18, 9, [4, 2]);
 
@@ -330,7 +335,7 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     kit.print(lettering(spec.chipset === spec.socket ? "BMC" : spec.chipset, spec.skin === "dark" ? "#c2cace" : "#3a4146", { ratio: 4 }), 36, 9, [chipX, chipY, 11.8]);
     if (spec.skin === "dark") kit.plate(M.glow(spec.accent, 0.9), polygon([[0, 0], [30, 0], [26, 2], [0, 2]]), 0.4, [chipX - 16, chipY - 14, 11.5]);
   }
-  kit.cyl(M.metal("#c3c9cc", 0.3), 10, 3.4, [left + (small ? 60 : 78), bottom + (small ? 22 : 60), 3.4], "z", 32);
+  kit.cyl(M.metal("#c3c9cc", 0.3), 10, 3.4, spec.socket === "SOLDERED" && small ? [right - 34, top - 16, 3.4] : [left + (small ? 60 : 78), bottom + (small ? 22 : 60), 3.4], "z", 32);
   const next = random(`${spec.name}parts`);
   for (let index = 0; index < 6; index++) kit.cyl(M.metal("#c2a25a", 0.4), 3, 6.5, [left + 16 + (index % 3) * 8, bottom + 18 + Math.floor(index / 3) * 12, 3.2], "z", 14);
   kit.box(M.plastic("#1a1d20"), [9, 9, 1.4], [left + 44, bottom + 22, 0.7]);
@@ -348,7 +353,7 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     kit.box(plastic, [14, 5.6, 8.4], [px, bottom + 5, 4.2], 0.4);
     for (let pin = 0; pin < 5; pin++) kit.box(contact, [0.7, 0.7, 5], [px - 5 + pin * 2.5, bottom + 5, 6.4]);
   }
-  const blocks = Math.min(Math.ceil(spec.sata / 2), small ? 2 : 5);
+  const blocks = Math.min(Math.ceil(spec.sata / 2), small ? 3 : 5);
   for (let index = 0; index < blocks; index++) {
     const py = (small ? bottom + 34 : bottom + 34) + index * 17;
     kit.box(plastic, [14, 14.6, 10], [right - 7, py, 5], 0.6);
@@ -362,5 +367,5 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     context.fillStyle = "#e8efe9";
     textWidthFont(context, `${spec.brand.toUpperCase()}  ${spec.name}`, w * 0.96, 70);
     context.fillText(`${spec.brand.toUpperCase()}  ${spec.name}`, 10, h * 0.65);
-  }), 62, 12, [left + 70, bottom + 22, 0.1]);
+  }), 62, 12, spec.socket === "SOLDERED" ? [right - 78, top - 15, 0.1] : [left + 70, bottom + 22, 0.1]);
 }

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { measuredModel } from "@/lib/hardware/part-visuals";
-import type { RackUnit } from "@/lib/hardware/racks";
+import type { Cabinet, RackUnit } from "@/lib/hardware/racks";
 import type { Part } from "@/lib/hardware/types";
 
 /** Gerendertes Bild eines Teils. Entsteht erst, wenn es in Sichtweite kommt. */
-export function PartImage({ part, className }: { part: Part | RackUnit; className?: string }) {
+export function PartImage({ part, className }: { part: Part | RackUnit | Cabinet; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {

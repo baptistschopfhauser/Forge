@@ -10,17 +10,16 @@ export const PRICE_DATE = "Dezember 2026";
 /** Chip → [alter Katalogpreis, heutiger Einstiegspreis]. */
 const GPU_STREET: [string, number, number][] = [
   ["RTX 5090", 2340, 7400],
-  ["RTX 5080", 1190, 1999],
+  ["RTX 5080", 1190, 1949],
   ["RTX 5070 Ti", 849, 1499],
-  ["RTX 5070", 589, 969],
-  ["RTX 5060 Ti 8 GB", 399, 571],
+  ["RTX 5070", 589, 929],
+  ["RTX 5060 Ti 8 GB", 399, 526],
   ["RTX 5060 Ti", 449, 869],
-  ["RTX 5060", 319, 539],
-  ["RX 9070 XT", 699, 1035],
+  ["RTX 5060", 319, 500],
+  ["RX 9070 XT", 699, 970],
   ["RX 9070", 569, 870],
-  // Für die 8-GB-Fassung fand sich kein Preis, daher der Trend der übrigen Karten.
-  ["RX 9060 XT 8 GB", 299, 299 * 0.9 * 1.6],
-  ["RX 9060 XT", 369, 797],
+  ["RX 9060 XT 8 GB", 299, 570],
+  ["RX 9060 XT", 369, 688],
   ["RX 7800 XT", 479, 1000],
 ];
 const GPU_TREND = 1.6;
@@ -42,6 +41,7 @@ const EXACT: Record<string, number> = {
 
 export function marketPrice(part: Part): Pick<Part, "price" | "priceBasis"> {
   if (part.priceBasis) return { price: part.price, priceBasis: part.priceBasis };
+  if (part.gone === "nur gebraucht") return { price: part.price, priceBasis: "trend" };
   const exact = EXACT[part.id];
   if (exact) return { price: exact, priceBasis: "beleg" };
   const trend = (factor: number) => ({ price: Math.round(part.price * factor), priceBasis: "trend" as const });

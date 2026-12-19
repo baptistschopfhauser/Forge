@@ -85,9 +85,9 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
   // Die Passform hängt nur am Build, nicht an Suche oder Filter.
   const ranked = useMemo(() => slotParts(slot).map((part) => ({ part, fit: previewFit(build, slot, part.id, from) })), [slot, build, from]);
   const rows = useMemo(() => {
-    // Beim Dazukaufen steht vorn, was schon im Build steckt, danach zählt die Anzahl der Einwände.
+    // Beim Dazukaufen steht vorn, was schon im Build steckt, danach zählt die Anzahl der Einwände. Gebrauchtes kommt zuletzt.
     const score = ({ part, fit }: { part: Part; fit: Fit }) =>
-      (fit.severity === "block" ? 100 : multi && installed.includes(part.id) ? -1 : (fit.warnings ?? 0));
+      (fit.severity === "block" ? 100 : multi && installed.includes(part.id) ? -1 : (fit.warnings ?? 0) + (part.gone ? 50 : 0));
     return ranked
       .filter(({ part, fit }) =>
         (!onlyFit || fit.severity !== "block") && (brand === "alle" || part.brand === brand) && passesFacets(part, slot, facets) &&

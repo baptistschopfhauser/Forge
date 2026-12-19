@@ -3,60 +3,27 @@ import type { ProfileId, SlotKey } from "./types";
 export type Profile = {
   id: ProfileId;
   label: string;
-  kicker: string;
   text: string;
+  /** Reihenfolge der Teile: zuerst, was den Rest bestimmt. */
+  order: SlotKey[];
 };
 
+const DESKTOP: SlotKey[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "storage", "case", "fans", "psu", "expansion"];
+/** Im kleinen Gehäuse entscheidet dessen Platz über alles andere. */
+const COMPACT: SlotKey[] = ["case", "motherboard", "cpu", "cooler", "gpu", "memory", "storage", "psu", "fans", "expansion"];
+
 export const PROFILES: Profile[] = [
-  {
-    id: "gaming",
-    label: "Gaming-PC",
-    kicker: "Desktop",
-    text: "Volle Plattform mit eigener Grafikkarte, Tower oder Midi.",
-  },
-  {
-    id: "creator",
-    label: "Workstation",
-    kicker: "Arbeit",
-    text: "Viel RAM, starke GPU, ECC sobald das Board es hergibt.",
-  },
-  {
-    id: "sff",
-    label: "Kompakt / SFF",
-    kicker: "Klein",
-    text: "Mini-ITX, SFX-Netzteile, enge Kühlerhöhen und kurze GPUs.",
-  },
-  {
-    id: "homeserver",
-    label: "Homeserver",
-    kicker: "Homelab",
-    text: "Für Container, virtuelle Maschinen, Medien und Dienste im Heimnetz.",
-  },
-  {
-    id: "server",
-    label: "Rackserver",
-    kicker: "19-Zoll-Rack",
-    text: "EPYC und Xeon, ECC-RDIMMs, IPMI, HBA und Netzwerk für den Rack-Einbau.",
-  },
-  {
-    id: "nas",
-    label: "NAS",
-    kicker: "Schächte",
-    text: "Laufwerksschächte, SATA, HBA und ECC. Kopflos ist erlaubt.",
-  },
-  {
-    id: "htpc",
-    label: "Wohnzimmer",
-    kicker: "Flach",
-    text: "Niedrige Gehäuse, Low-Profile, iGPU oder schmale Karte.",
-  },
-  {
-    id: "bench",
-    label: "Open Bench",
-    kicker: "Offen",
-    text: "Testbench ohne die engen Limits eines geschlossenen Towers.",
-  },
+  { id: "gaming", label: "Gaming-PC", text: "Grafikkarte und Prozessor passend zu Monitor und Budget.", order: DESKTOP },
+  { id: "creator", label: "Workstation", text: "Viele Kerne, viel Arbeitsspeicher und eine Grafikkarte zum Rendern.", order: DESKTOP },
+  { id: "sff", label: "Kompakt / SFF", text: "Mini-ITX auf wenig Raum. Das Gehäuse entscheidet, was hineinpasst.", order: COMPACT },
+  { id: "homeserver", label: "Homeserver", text: "Ein einzelner, sparsamer Rechner, der rund um die Uhr für Container, Medien und Dienste läuft.", order: ["motherboard", "cpu", "cooler", "memory", "storage", "case", "psu", "fans", "expansion", "gpu"] },
+  { id: "server", label: "Rackserver", text: "Erst das Rack, dann Server, Speicher, Netzwerk und USV, bis es voll ist.", order: ["case", "motherboard", "cpu", "cooler", "memory", "storage", "expansion", "psu", "fans", "gpu"] },
+  { id: "nas", label: "NAS", text: "Viele Festplatten in einem Gehäuse. Forge rechnet aus, was davon im Verbund nutzbar bleibt.", order: ["case", "storage", "motherboard", "cpu", "cooler", "memory", "expansion", "psu", "fans", "gpu"] },
+  { id: "htpc", label: "Wohnzimmer", text: "Flach und leise genug für das Regal unter dem Fernseher.", order: COMPACT },
+  { id: "bench", label: "Open Bench", text: "Offener Aufbau zum Testen, ohne die Grenzen eines Gehäuses.", order: DESKTOP },
 ];
+
+export const profileOf = (id: ProfileId) => PROFILES.find((profile) => profile.id === id) ?? PROFILES[0];
 
 export function isHeadlessProfile(profile: ProfileId) {
   return profile === "nas" || profile === "homeserver" || profile === "server";

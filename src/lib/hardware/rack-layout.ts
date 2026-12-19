@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Spec } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
-import { cabinetBase, portOf } from "@/lib/models/rack";
+import { cabinetBase, portOf, stripSpots } from "@/lib/models/rack";
 import { HE, type RackUnit } from "./racks";
 import type { Placed, Rack } from "./rack-plan";
 import { layoutPart, type Tone } from "./rig-layout";
@@ -13,8 +13,8 @@ export type RackPiece = { key: string; unit?: string; name?: string; piece?: "do
 export function layoutUnit(unit: RackUnit): { spec: Spec; matrix: THREE.Matrix4 }[] {
   // Die Haltewinkel der Rackgehäuse sitzen 3 mm hinter der Front.
   if (unit.box) return layoutPart(unit.box).map(({ spec, matrix }) => ({ spec, matrix: new THREE.Matrix4().makeTranslation(3 - unit.box!.outerMm![1] / 2, 0, 0).multiply(matrix) }));
-  const { u, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, name } = unit;
-  return [{ spec: { kind: "unit", type: unit.kind, u, depth: unit.depthMm, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, label: name }, matrix: new THREE.Matrix4() }];
+  const { u, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, name, longMm } = unit;
+  return [{ spec: { kind: "unit", type: unit.kind, u, depth: unit.depthMm, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, label: name, long: longMm }, matrix: new THREE.Matrix4() }];
 }
 
 const CORDS = ["#3f7fd6", "#3f7fd6", "#e8eae8", "#3f7fd6", "#e6b15a", "#e8eae8"];
@@ -33,7 +33,31 @@ function patchCords(units: Placed[]): RackPiece[] {
   });
 }
 
-export function layoutRackPlan({ cabinet, units }: Rack, checks: Check[], doorOpen: boolean) {
+/** Eine senkrechte Leiste hängt hinter den hinteren Schienen, die Buchsen zeigen nach hinten. */
+function sideSeat({ cabinet }: Rack, strip: Placed, rear: number) {
+  const z = (strip.pos === 0 ? 1 : -1) * (cabinet.outerMm[0] / 2 - 34);
+  return new THREE.Matrix4().makeTranslation(-rear - 16 - strip.depthMm, (cabinet.units * HE) / 2, z).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+}
+
+/** Netzkabel von den Geräten zu den senkrechten Leisten, der Reihe nach von oben. */
+function powerCords(rack: Rack, rear: number): RackPiece[] {
+  const strips = rack.units.filter((unit) => !unit.u && unit.sockets && unit.longMm);
+  const free = strips.map((strip) => ({ seat: sideSeat(rack, strip, rear), spots: stripSpots({ long: strip.longMm!, sockets: strip.sockets! }).filter((spot) => !spot.big) }));
+  if (!free.length) return [];
+  return rack.units.filter((unit) => unit.u && unit.cords).flatMap((unit) => Array.from({ length: unit.cords }, (_, index) => {
+    const strip = free[index % free.length].spots.length ? free[index % free.length] : free.find((item) => item.spots.length);
+    if (!strip) return [];
+    const y = (unit.pos - 1 + unit.u / 2) * HE;
+    const height = (at: number) => new THREE.Vector3(0, 0, at).applyMatrix4(strip.seat);
+    const spot = strip.spots.reduce((best, item) => (Math.abs(height(item.at).y - y) < Math.abs(height(best.at).y - y) ? item : best));
+    strip.spots.splice(strip.spots.indexOf(spot), 1);
+    const to = height(spot.at);
+    return [{ key: `netz-${unit.key}-${index}`, spec: { kind: "patch" as const, power: true, color: "#14171a", from: [-unit.depthMm - 5, y, 171 - index * 62] as V3, to: [to.x - 2, to.y, to.z] as V3 }, matrix: new THREE.Matrix4() }];
+  }).flat());
+}
+
+export function layoutRackPlan(rack: Rack, checks: Check[], doorOpen: boolean) {
+  const { cabinet, units } = rack;
   const [W, D, H] = cabinet.outerMm;
   const [near, far] = cabinet.railsMm;
   const deepest = Math.max(0, ...units.map((unit) => unit.depthMm));
@@ -50,8 +74,8 @@ export function layoutRackPlan({ cabinet, units }: Rack, checks: Check[], doorOp
   for (const unit of units) {
     const bad = checks.filter((check) => check.partIds.includes(unit.key));
     const tone: Tone = bad.some((check) => check.severity === "block") ? "bad" : bad.some((check) => check.severity === "warn") ? "warn" : "ok";
-    const seat = new THREE.Matrix4().makeTranslation(0, (unit.pos - 1 + unit.u / 2) * HE, 0);
+    const seat = !unit.u ? sideSeat(rack, unit, rear) : new THREE.Matrix4().makeTranslation(0, (unit.pos - 1 + unit.u / 2) * HE, 0);
     layoutUnit(unit).forEach(({ spec, matrix }, index) => pieces.push({ key: `${unit.key}-${index}`, unit: unit.key, name: `${unit.brand} ${unit.name}`, spec, matrix: seat.clone().multiply(matrix), tone: index ? "ok" : tone }));
   }
-  return { pieces: [...pieces, ...patchCords(units)], low, size: [open ? rear : D, H, W] as [number, number, number] };
+  return { pieces: [...pieces, ...patchCords(units), ...powerCords(rack, rear)], low, size: [open ? rear : D, H, W] as [number, number, number] };
 }

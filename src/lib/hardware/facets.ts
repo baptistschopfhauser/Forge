@@ -10,7 +10,7 @@ function opt(id: string, label: string, test: (part: Part) => boolean): FacetOpt
 export function facetGroups(slot: SlotKey): FacetGroup[] {
   if (slot === "cpu") {
     return [
-      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1200", "LGA1700", "LGA1851", "SP3", "SP5", "SP6", "LGA4677", "LGA4710"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
+      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1151", "LGA1200", "LGA1700", "LGA1851", "SP3", "SP5", "SP6", "LGA4677", "LGA4710"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
       { key: "cores", label: "Kerne", options: [opt("6", "bis 6", (part) => part.category === "cpu" && part.cores <= 6), opt("8", "8", (part) => part.category === "cpu" && part.cores === 8), opt("16", "12–16", (part) => part.category === "cpu" && part.cores >= 12 && part.cores <= 16), opt("32", "24+", (part) => part.category === "cpu" && part.cores >= 24)] },
       { key: "igpu", label: "iGPU", options: [opt("ja", "mit iGPU", (part) => part.category === "cpu" && part.igpu), opt("nein", "ohne iGPU", (part) => part.category === "cpu" && !part.igpu)] },
       { key: "ecc", label: "ECC", options: [opt("ja", "ECC", (part) => part.category === "cpu" && part.ecc)] },

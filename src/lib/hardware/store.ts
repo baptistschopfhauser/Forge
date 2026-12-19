@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { templateById, type Template } from "./templates";
 import { clearSlot, emptyBuild, install, retarget, toggleOwned } from "./mutate";
 import { partIds } from "./estimate";
+import { applyOwnPrices, type OwnPrices } from "./own-prices";
 import { DEFAULT_ENERGY, SERVER_ENERGY, type Energy } from "./power";
 import type { SharedBuild } from "./share";
 import type { Build, ProfileId, Resolution, Side, SlotKey } from "./types";
@@ -19,7 +20,9 @@ type State = {
   setProfile: (profile: ProfileId) => void;
   setResolution: (resolution: Resolution) => void;
   rename: (name: string) => void;
-  openFresh: (start?: Partial<Pick<Build, "profile" | "resolution" | "budget">>) => void;
+  openFresh: (start?: Partial<Pick<Build, "name" | "profile" | "resolution" | "budget">>) => void;
+  /** Legt einen Build dazu, ohne ihn zu öffnen. Gibt es den Inhalt schon, kommt der vorhandene zurück. */
+  adopt: (source: SharedBuild) => Build;
   spawnFrom: (source: SharedBuild) => void;
   ensureTemplate: (id: string) => void;
   activate: (id: string) => void;
@@ -32,11 +35,16 @@ type State = {
   /** Stromannahmen, getrennt für Rechner und Dauerläufer. */
   energy: Record<"pc" | "server", Energy>;
   setEnergy: (kind: "pc" | "server", patch: Partial<Energy>) => void;
+  prices: OwnPrices;
+  setPrices: (prices: OwnPrices) => void;
+  /** Ohne Preis gilt wieder der Richtpreis. */
+  setPrice: (id: string, price: number | undefined) => void;
 };
 
 const FIRST = "build-local";
 const newId = () => `b-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-const content = ({ name, parts }: Pick<Build, "name" | "parts">) => JSON.stringify([name, parts]);
+/** Unabhängig davon, in welcher Reihenfolge die Teile eingebaut wurden. */
+const content = ({ name, parts }: Pick<Build, "name" | "parts">) => JSON.stringify([name, Object.entries(parts).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b))]);
 
 function replaceActive(state: State, next: Build): Pick<State, "builds"> {
   return { builds: state.builds.map((build) => (build.id === state.activeId ? next : build)) };
@@ -50,6 +58,16 @@ export const useForge = create<State>()(
       hydrated: false,
       history: [],
       energy: { pc: DEFAULT_ENERGY, server: SERVER_ENERGY },
+      prices: {},
+      setPrices: (prices) => {
+        applyOwnPrices(prices);
+        // Neue Objekte, damit jede Ansicht ihre Summe neu rechnet.
+        set((state) => ({ prices, builds: state.builds.map((build) => ({ ...build })) }));
+      },
+      setPrice: (id, price) => {
+        const { [id]: _, ...rest } = get().prices;
+        get().setPrices(price === undefined ? rest : { ...rest, [id]: price });
+      },
       setEnergy: (kind, patch) => set((state) => ({ energy: { ...state.energy, [kind]: { ...state.energy[kind], ...patch } } })),
       setRadiatorSide: (side) => get().touch((build) => retarget(build, { radiatorSide: side })),
       toggleOwned: (id) => get().touch((build) => toggleOwned(build, id)),
@@ -73,9 +91,16 @@ export const useForge = create<State>()(
         const build = retarget(empty ?? emptyBuild(newId()), start);
         set((state) => ({ builds: [build, ...state.builds.filter((item) => item.id !== build.id)], activeId: build.id, history: [] }));
       },
-      spawnFrom: (source) => {
+      adopt: (source) => {
         const same = get().builds.find((build) => content(build) === content(source));
-        const build: Build = { ...same, ...source, id: same?.id ?? newId(), updatedAt: Date.now() };
+        if (same) return same;
+        const build: Build = { ...source, id: newId(), updatedAt: Date.now() };
+        set((state) => ({ builds: [build, ...state.builds] }));
+        return build;
+      },
+      spawnFrom: (source) => {
+        const { id } = get().adopt(source);
+        const build: Build = { ...source, id, updatedAt: Date.now() };
         set((state) => ({ builds: [build, ...state.builds.filter((item) => item.id !== build.id)], activeId: build.id, history: [] }));
       },
       ensureTemplate: (id) => {
@@ -124,7 +149,13 @@ export const useForge = create<State>()(
         const state = saved as Pick<State, "builds" | "activeId" | "energy">;
         return { ...state, builds: state.builds.map((build) => ({ ...build, parts: { ...build.parts, memory: [build.parts.memory ?? []].flat() } })) };
       },
-      partialize: (state) => ({ builds: state.builds, activeId: state.activeId, energy: state.energy }),
+      partialize: (state) => ({ builds: state.builds, activeId: state.activeId, energy: state.energy, prices: state.prices }),
+      merge: (saved, current) => {
+        const state = { ...current, ...(saved as Partial<State>) };
+        // Vor dem ersten Bild, sonst rechnen die Summen noch mit den Richtpreisen.
+        applyOwnPrices(state.prices);
+        return state;
+      },
     },
   ),
 );
