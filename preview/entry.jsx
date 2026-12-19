@@ -7,14 +7,7 @@ import { Route as Catalog } from "@/routes/katalog";
 import { Route as Builder } from "@/routes/bauen";
 import "@/styles.css";
 
-const root = createRootRoute({
-  component: () => (
-    <>
-      <aside className="forge-preview-note">Forge · Lokale Feedback-Vorschau</aside>
-      <Outlet />
-    </>
-  ),
-});
+const root = createRootRoute({ component: Outlet });
 const pages = Object.entries({ "/": Home, "/katalog": Catalog, "/bauen": Builder }).map(([path, route]) =>
   route.update({ id: path, path, getParentRoute: () => root }),
 );

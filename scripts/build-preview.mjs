@@ -80,13 +80,12 @@ const { output } = Array.isArray(result) ? result[0] : result;
 const chunks = output.filter((item) => item.type === "chunk");
 if (chunks.length !== 1) throw new Error(`build-preview: expected one script, got ${chunks.length}`);
 const css = output.filter((item) => item.fileName.endsWith(".css")).map((item) => item.source).join("");
-const note = ".forge-preview-note{padding:7px 16px;text-align:center;border-bottom:1px solid #30383f;background:#11181e;color:#a8b4bc;font:12px ui-monospace,monospace}";
 const script = (code, type = "text/javascript") => `<script type="${type}">${code.replace(/<\/script/gi, "<\\/script")}</script>`;
 const html =
   '<!doctype html><html lang="de"><head><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Forge 2.0 – Feedback-Vorschau</title>' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Forge</title>' +
   '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap">' +
-  `<style>${css}${note}</style></head><body><div id="forge">Forge wird geladen …</div>` +
+  `<style>${css}</style></head><body><div id="forge">Forge wird geladen …</div>` +
   script(`window.FORGE_MODELS=${JSON.stringify(models)}`) +
   script(chunks[0].code, "module") +
   "</body></html>";
