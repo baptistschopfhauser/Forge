@@ -263,9 +263,15 @@ function shared<T extends THREE.Material>(key: string, make: () => T): T {
   return material;
 }
 
+/** Das Tone-Mapping drückt sehr dunkle Töne auf reines Schwarz. Schwarzer Lack braucht etwas Grund, damit man Flächen und Kanten sieht. */
+function coated(color: string) {
+  const tone = new THREE.Color(color);
+  return tone.multiplyScalar(1 + 2.4 * Math.max(0, 1 - Math.max(tone.r, tone.g, tone.b) / 0.05));
+}
+
 export const M = {
   /** Pulverbeschichtetes Blech. */
-  paint: (color: string) => shared(`paint${color}`, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.62, roughnessMap: grain(), specularIntensity: 0.5 })),
+  paint: (color: string) => shared(`paint${color}`, () => new THREE.MeshPhysicalMaterial({ color: coated(color), metalness: 0.3, roughness: 0.62, roughnessMap: grain(), specularIntensity: 0.5 })),
   /** Matter Kunststoff. Der schwache Glanz hält Schwarz auch im hellen Studio schwarz. */
   plastic: (color: string) => shared(`plastic${color}`, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness: 0.6, roughnessMap: grain(), specularIntensity: 0.4 })),
   gloss: (color: string) => shared(`gloss${color}`, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.1, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.2 })),

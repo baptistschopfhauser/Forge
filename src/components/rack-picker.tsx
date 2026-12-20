@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLink, Search } from "lucide-react";
 import { arrange, auditRack, rackVerdict, spotsFor, unitByRef, unitFit, type Rack } from "@/lib/hardware/rack-plan";
 import { useRack } from "@/lib/hardware/rack-store";
-import { CABINETS, RACK_UNITS, type Cabinet, type UnitKind } from "@/lib/hardware/racks";
+import { CABINETS, RACK_UNITS, ROOF, type Cabinet, type RackUnit, type UnitKind } from "@/lib/hardware/racks";
 import { fuzzyAll } from "@/lib/hardware/search-text";
 import { eur } from "@/lib/hardware/specs";
 import { useForge } from "@/lib/hardware/store";
@@ -19,15 +19,17 @@ const GROUPS: { id: string; label: string; kinds: UnitKind[] }[] = [
   { id: "nas", label: "Speicher", kinds: ["nas"] },
   { id: "netz", label: "Netzwerk", kinds: ["switch", "gateway", "patch"] },
   { id: "strom", label: "Strom", kinds: ["ups", "pdu"] },
-  { id: "rest", label: "Zubehör", kinds: ["shelf", "panel"] },
+  { id: "luft", label: "Lüftung", kinds: ["fan"] },
+  { id: "rest", label: "Zubehör", kinds: ["shelf", "console", "panel"] },
 ];
 const PAGE = 16;
+const foreign = (unit: RackUnit, { roofs }: Cabinet) => Number(!!unit.roof && !roofs?.includes(unit.id));
 const groupOf = (kind: UnitKind) => GROUPS.findIndex((group) => group.kinds.includes(kind));
 const SERVERS = TEMPLATES.filter((template) => template.profile === "server").map((template) => `template:${template.id}`);
 /** Wörter, nach denen man sucht, die aber in keinem Produktnamen stehen. */
 const KIND_WORDS: Record<UnitKind, string> = {
   server: "Server", nas: "NAS Speicher", switch: "Switch Netzwerk", gateway: "Gateway Router Firewall", patch: "Patchpanel Patchfeld",
-  ups: "USV Notstrom Batterie", pdu: "PDU Steckdosenleiste", shelf: "Fachboden Ablage", panel: "Blende",
+  ups: "USV Notstrom Batterie", pdu: "PDU Steckdosenleiste", fan: "Lüfter Lüftung Kühlung Dachlüfter", console: "KVM Konsole Bildschirm Tastatur", shelf: "Fachboden Ablage", panel: "Blende",
 };
 
 /** Alle Geräte mit Stückzahl. `range` begrenzt die Suche auf eine Lücke im Rack. */
@@ -40,12 +42,13 @@ export function UnitPicker({ rack, checks, range, onAdd, onEdit }: { rack: Rack;
   const term = useDeferredValue(query.trim().toLowerCase());
   const all = useMemo(() => [...builds.map((build) => `build:${build.id}`), ...SERVERS, ...RACK_UNITS.map((unit) => unit.id)]
     .flatMap((ref) => { const unit = unitByRef(ref, builds); return unit ? [{ ref, unit }] : []; })
-    .sort((a, b) => groupOf(a.unit.kind) - groupOf(b.unit.kind)), [builds]);
+    // Dachlüfter für andere Schränke stehen hinten.
+    .sort((a, b) => groupOf(a.unit.kind) - groupOf(b.unit.kind) || foreign(a.unit, rack.cabinet) - foreign(b.unit, rack.cabinet)), [builds, rack.cabinet]);
   const rows = useMemo(() => {
     const kinds = GROUPS.find((item) => item.id === group)?.kinds;
     return all
       // Senkrechte Leisten gehören nicht in eine Lücke zwischen den Geräten und umgekehrt.
-      .filter(({ unit }) => (!range || !unit.u === range[1] < 1) && (!kinds || kinds.includes(unit.kind)) && (!term || fuzzyAll(`${unit.brand} ${unit.name} ${KIND_WORDS[unit.kind]} ${unitFacts(unit)}`, term)))
+      .filter(({ unit }) => (!range || (!unit.u === range[1] < 1 && !!unit.roof === (range[1] === ROOF))) && (!kinds || kinds.includes(unit.kind)) && (!term || fuzzyAll(`${unit.brand} ${unit.name} ${KIND_WORDS[unit.kind]} ${unitFacts(unit)}`, term)))
       .map((row) => ({ ...row, fit: unitFit(rack, row.unit, checks, range), spots: spotsFor(rack, row.unit, checks, range) }));
   }, [all, group, term, rack, checks, range]);
   return (

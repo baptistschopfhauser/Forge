@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { drawFace, drawFill, frameOf, isLight, meshTone, panelScreen, piercedTone } from "./case-fills";
-import { type CaseLook, caseLook } from "./case-looks";
+import { type CaseLook, caseLook, type Inlet } from "./case-looks";
 import { hole, type Kit, lettering, M, polygon, random, roundedRect, slot, type V3 } from "./kit";
 
 export type CaseShape = "tower" | "dual" | "sandwich" | "console" | "column" | "open" | "nas" | "bench" | "rack";
@@ -45,6 +45,19 @@ const frontDepth = ({ shape }: CaseSpec) => (shape === "rack" || shape === "nas"
 
 const SLOPE = Math.SQRT2;
 const lookOf = (spec: CaseSpec) => caseLook(`${spec.brand} ${spec.name}`);
+
+const CLOSED: CaseLook["face"][] = ["solid", "brushed", "door", "pane", "wood"];
+/** Wo vorn Luft hineinkommt. Hinter einer Glasecke sitzen keine Lüfter, dort zieht sie nur unten herein. */
+export function caseInlets(spec: CaseSpec): Inlet[] {
+  const { air, face, zones } = lookOf(spec);
+  if (air) return air;
+  if (spec.front === "glass") return ["bottom"];
+  return CLOSED.includes(face ?? (spec.front === "solid" && !zones ? "solid" : undefined)) ? ["sides"] : ["face"];
+}
+/** Luft kommt auch durch die Seitenwand, wie bei vielen kleinen Gehäusen. */
+export const breathesSideways = (spec: CaseSpec) => !["glass", "window", "solid", "crease", undefined].includes(lookOf(spec).side);
+/** Seitenwand aus Blech, Stoff oder Gitter. Glas und Fenster zeichnet `drawWindow`. */
+const panelOf = ({ side }: CaseLook) => (side === "glass" || side === "window" ? undefined : side);
 
 /** Breite des Streifens vor der zweiten Kammer. */
 const stripWidth = (spec: CaseSpec, look: CaseLook) => (spec.front === "glass" && look.strip && spec.board ? Math.min(spec.outer[2] * 0.45, Math.max(16, spec.board.z - 9 + spec.outer[2] / 2)) : 0);
@@ -242,12 +255,32 @@ function drawFront(kit: Kit, spec: CaseSpec) {
   }
   const usual: CaseLook["face"] = spec.front === "wood" ? "woodslats" : spec.front === "solid" ? "solid" : "mesh";
   kit.at([D / 2, y, 0], face, () => drawFace(kit, W, height, { face: usual, ...look }, spec));
-  if (spec.front === "solid" && deep > 8) for (const side of [-1, 1]) kit.box(M.perforated("#101214"), [12, height - 30, 0.6], [D / 2 - 14, y, side * (W / 2 + 0.2)]);
+  if (deep > 8) {
+    // Schlitze im Rand hinter der Blende, dort kommt die Luft herein.
+    const inlets = caseInlets(spec);
+    const slots = M.pierced("slit", meshTone(spec.paint));
+    const dark = M.plastic("#060708");
+    const strip = (size: [number, number], pos: V3, rot: V3) => kit.at(pos, rot, () => {
+      kit.box(dark, [size[0] + 2, size[1] + 2, 0.4], [0, 0, 0]);
+      kit.add(slots, new THREE.PlaneGeometry(...size), [0, 0, 0.5]);
+    });
+    if (inlets.includes("sides")) for (const side of [-1, 1]) strip([14, height - 34], [D / 2 - 15, y, side * W / 2], [0, side > 0 ? 0 : Math.PI, 0]);
+    if (inlets.includes("right")) strip([22, height - 40], [D / 2 - 21, y, -W / 2], [0, Math.PI, 0]);
+    if (inlets.includes("bottom")) strip([22, W - 40], [D / 2 - 18, -H / 2 + FOOT, 0], [Math.PI / 2, 0, 0]);
+    if (inlets.includes("top")) strip([14, W - 40], [D / 2 - 18, H / 2, 0], [-Math.PI / 2, 0, 0]);
+    // Blenden der Laufwerksschächte, oben beginnend.
+    for (let index = 0; index < (look.odd ?? 0); index++) {
+      const py = H / 2 - (look.io === "front" ? 44 : 34) - index * 42.6;
+      kit.box(M.plastic(isLight(spec.paint) ? "#e3e6e6" : "#1d2124"), [4, 41, 148], [D / 2 + 0.6, py, 0], 1);
+      if (look.face === "mesh") kit.box(M.perforated(meshTone(spec.paint)), [0.4, 31, 136], [D / 2 + 2.7, py, 0]);
+    }
+  }
   if (spec.shape === "console") {
     // Wohnzimmergehäuse: Blende in zwei Feldern, Tasten und Buchsen an der Vorderseite.
     kit.box(M.plastic("#050607"), [0.6, 1.2, W - 24], [D / 2 + 0.1, y + height * 0.16, 0]);
     frontIo(kit, spec, [D / 2 + 0.2, y - height * 0.2, W / 2 - 74], [0, 0, -Math.PI / 2]);
   } else if (look.io === "base") frontIo(kit, spec, [D / 2 + 0.4, -H / 2 + FOOT + 16, 0], [0, 0, -Math.PI / 2]);
+  else if (look.io === "front") frontIo(kit, spec, [D / 2 + 0.4, H / 2 - 12, 0], [0, 0, -Math.PI / 2]);
 }
 
 function drawTop(kit: Kit, spec: CaseSpec) {
@@ -262,11 +295,17 @@ function drawTop(kit: Kit, spec: CaseSpec) {
     return;
   }
   const glass = spec.front === "glass";
-  const depth = D - (glass ? 0 : frontDepth(spec));
+  const depth = D - (glass || look.bend ? 0 : frontDepth(spec));
   const x = -D / 2 + depth / 2;
   const top = look.top ?? "mesh";
   kit.at([x, H / 2, 0], LYING, () => {
     const inset = glass && spec.shape === "dual" ? 16 : 14;
+    if (top === "part") {
+      const [w, h] = [Math.min(depth * 0.44, 170), Math.min(W - 44, 160)];
+      frameOf(kit, depth, W, paint, 0, glass ? 1 : 4, [w, h, -depth / 2 + w / 2 + 34, 0]);
+      kit.add(M.pierced("square", piercedTone(spec.paint)), new THREE.PlaneGeometry(w + 1, h + 1), [-depth / 2 + w / 2 + 34, 0, -1.6]);
+      return;
+    }
     if (top === "solid" || top === "wood") {
       kit.plate(top === "wood" ? M.wood(look.timber) : paint, glass ? footprint(spec, look) : roundedRect(depth, W, 4), 3, [0, 0, -3], [0, 0, 0], 0.6);
       return;
@@ -281,7 +320,7 @@ function drawTop(kit: Kit, spec: CaseSpec) {
       kit.add(material, new THREE.ShapeGeometry(inner), [0, 0, -1.6]);
     }
   });
-  if (!glass && (look.radius ?? 0) < 9) kit.box(paint, [D - depth, 3, W], [D / 2 - (D - depth) / 2, H / 2 - 1.5, 0], 1);
+  if (!glass && !look.bend && (look.radius ?? 0) < 9) kit.box(paint, [D - depth, 3, W], [D / 2 - (D - depth) / 2, H / 2 - 1.5, 0], 1);
   if (look.handle) {
     // Tragegriff auf dem Deckel.
     const grip = M.plastic(isLight(spec.paint) ? "#d5d9da" : "#1c1f22");
@@ -359,9 +398,17 @@ function drawBody(kit: Kit, spec: CaseSpec) {
     kit.add(M.pierced("slit", isLight(spec.paint) ? spec.paint : "#30363b"), new THREE.PlaneGeometry(115, sideH + 1), [sideX, (floor + H / 2) / 2 + 4, trayZ - 0.6]);
   }
   kit.plate(paint, tray, 1.2, [centre, FOOT / 2, trayZ - 1.2]);
+  if (look.bar && cutX + 20 < inner) {
+    // Steht vor den Kabeln, oben und unten bleibt Platz zum Durchführen.
+    const from = floor + (spec.shroud ?? 0) + 2, to = H / 2 - 46;
+    const x = Math.min(cutX + 8, inner - 34);
+    kit.box(M.paint(look.bar), [54, to - from, 3], [x, (from + to) / 2, trayZ + 26], 1);
+    for (const side of [-1, 1]) kit.box(M.paint(look.bar), [3, to - from, 24], [x + side * 25.5, (from + to) / 2, trayZ + 13], 0.8);
+    kit.print(lettering(spec.brand.toUpperCase(), isLight(look.bar) ? "#8f989d" : "#3b4247", { ratio: 4, weight: 700 }), 76, 19, [x, (from + to) / 2, trayZ + 27.7], [0, 0, Math.PI / 2]);
+  }
   standoffs(kit, spec);
   if (spec.shape === "dual" && look.strip !== "slant") kit.box(paint, [2, H - FOOT - 10, trayZ + W / 2], [D / 2 - 14, FOOT / 2, (trayZ - W / 2) / 2], 0.6);
-  if (!spec.shroud) return;
+  if (!spec.shroud || look.bare) return;
   /* Netzteilabdeckung */
   const top = floor + spec.shroud;
   const span = (spec.shroudTo ?? inner - corner) + D / 2 - 8;
@@ -419,7 +466,7 @@ function drawSide(kit: Kit, spec: CaseSpec, look: CaseLook, depth: number, x: nu
   const h = H - FOOT;
   const paint = M.paint(spec.paint);
   const tones = { paint: spec.paint, timber: look.timber };
-  const kind = look.side ?? (spec.shape === "sandwich" ? "mesh" : "solid");
+  const kind = panelOf(look) ?? (spec.shape === "sandwich" ? "mesh" : "solid");
   const dark = M.plastic("#08090a");
   kit.at([x, FOOT / 2, (side * W) / 2], [0, side > 0 ? 0 : Math.PI, 0], () => {
     // Auf der Rückseite läuft x nach hinten, Muster sollen trotzdem zur Front zeigen.
@@ -461,10 +508,21 @@ function drawWindow(kit: Kit, spec: CaseSpec) {
     return;
   }
   if (spec.closed) return drawSide(kit, spec, look, depth, x, 1);
-  const skirt = spec.outside ? look.skirt ?? 0 : 0;
+  if (look.side === "window") {
+    // Älteres Seitenteil: Blech mit einem Fenster aus Acrylglas.
+    const h = H - FOOT;
+    const open: [number, number, number, number] = [depth * 0.62, h * 0.56, depth * 0.03, h * 0.1];
+    return kit.at([x, FOOT / 2, W / 2], [0, 0, 0], () => {
+      frameOf(kit, depth, h, M.paint(spec.paint), 0, 4, open);
+      kit.box(M.glass(), [open[0] + 8, open[1] + 8, 2], [open[2], open[3], -5], 1);
+    });
+  }
+  const apron = look.apron ?? 0;
+  const skirt = apron || (spec.outside ? look.skirt ?? 0 : 0);
   const [base, cap] = glass ? [look.base ?? 10, look.cap ?? 0] : [skirt, 0];
   if (glass) for (const [at, band] of [[-H / 2 + FOOT + base / 2, base], [H / 2 - 3 - cap / 2, cap]]) if (band) wall(kit, spec, look, M.paint(look.frame ?? spec.paint), "window", at, band, { thick: 5 });
-  if (skirt) kit.at([x, -H / 2 + FOOT + skirt / 2, W / 2], [0, 0, 0], () => {
+  if (apron) kit.plate(M.paint(spec.paint), roundedRect(depth, apron - 1, 2), 3, [x, -H / 2 + FOOT + apron / 2, W / 2 - 3], [0, 0, 0], 0.8);
+  else if (skirt) kit.at([x, -H / 2 + FOOT + skirt / 2, W / 2], [0, 0, 0], () => {
     frameOf(kit, depth, skirt, M.paint(spec.paint), 12, 3);
     drawFill(kit, "mesh", depth - 23, skirt - 23, { paint: spec.paint });
     kit.box(M.plastic("#0a0c0d"), [depth - 20, skirt - 20, 0.6], [0, 0, -5]);
@@ -488,9 +546,10 @@ function drawBack(kit: Kit, spec: CaseSpec) {
   const next = random(spec.name);
   const glass = spec.front === "glass";
   const depth = D - (glass ? 4 + corners(spec, look).back : frontDepth(spec));
-  if (!glass && look.side) return drawSide(kit, spec, look, depth, -D / 2 + depth / 2, -1);
+  if (!glass && panelOf(look)) return drawSide(kit, spec, look, depth, -D / 2 + depth / 2, -1);
   kit.box(M.paint(spec.paint), [depth, H - FOOT, 1.6], [-D / 2 + depth / 2, FOOT / 2, -W / 2 + 0.8], 0.6);
-  if (spec.shape === "dual") kit.box(M.perforated(spec.paint), [depth * 0.34, (H - FOOT) * (0.5 + next() * 0.2), 0.6], [D * 0.2 - (D - depth) / 2, 0, -W / 2 - 0.2]);
+  // Hinter einer Glasfront sitzen die Lüfter seitlich und saugen durch dieses Blech.
+  if (spec.shape === "dual" || glass) kit.box(M.perforated(spec.paint), [depth * 0.34, (H - FOOT) * (0.56 + next() * 0.14), 0.6], [Math.min(D / 2 - 74, -D / 2 + depth * 0.82), 0, -W / 2 - 0.2]);
 }
 
 export function drawCase(kit: Kit, spec: CaseSpec) {

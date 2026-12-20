@@ -14,7 +14,7 @@ No account and no installation needed. After the first visit it also works witho
 
 - **Checks the whole build.** Socket, RAM, case clearance, cooling, power supply, PCIe lanes and drives are checked together. Each check shows what is needed, what is available and how reliable the figure is.
 - **Handles several RAM kits and drives.** Combine kits and Forge checks slots, speed and mixed modules. Drives are checked for bays, ports, cables and whether they suit round-the-clock use.
-- **Plans a whole rack.** Pick a cabinet first, then choose servers, switches, storage and a UPS and how many of each. Forge shows how many more fit, fills the rack up on request and lets you edit your own servers in place. It checks rack units, depth, weight, sockets, UPS load, heat and noise. Save several racks, share them with a link or print the parts list.
+- **Plans a whole rack.** Pick a cabinet first, then choose servers, switches, storage and a UPS and how many of each. Forge shows how many more fit, fills the rack up on request and lets you edit your own servers in place. It checks rack units, depth, weight, sockets, UPS load, heat and noise, and shows how the air moves with the door open or closed. Save several racks, share them with a link or print the parts list.
 - **Shows the problem in 3D.** Parts that collide are highlighted inside the case. Click a part to swap it or look at it up close, show the airflow, or go full screen.
 - **Helps you fix it.** Forge suggests replacement parts and shows what a swap changes. You can undo every step.
 - **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, quiet, white or small if you like and built around parts you already own, or pick one of 14 templates. The guided build goes part by part and offers up to three choices that fit. For a NAS or home server, enter how much space you need and how many drives may fail.
@@ -26,7 +26,7 @@ No account and no installation needed. After the first visit it also works witho
 - **Keeps your shopping list.** Mark parts you already own, enter the prices you really pay, compare builds and share one with a link or as an image.
 - **Backs up to a file.** Save all builds, racks and prices to a file and load them in another browser.
 
-The catalog holds over 13,100 parts, from processors and cases to monitors and water cooling, plus 75 rack devices and 12 racks. That includes server hardware: EPYC, Xeon and Threadripper processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
+The catalog holds over 13,100 parts, from processors and cases to monitors and water cooling, plus 93 rack devices and accessories and 17 racks. That includes server hardware: EPYC, Xeon and Threadripper processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
 
 ![A build with five conflicts, with the cooler sticking out of the case](docs/screenshots/conflicts.png)
 

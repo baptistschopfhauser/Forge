@@ -5,7 +5,7 @@ import { ArrowDown, ArrowDownUp, ArrowLeftRight, ArrowUp, Copy, ExternalLink, Fo
 import { raidTable } from "@/lib/hardware/estimate";
 import { PRICE_DATE } from "@/lib/hardware/market";
 import { arrange, auditRack, diskChoices, gaps, rackTotals, rackVerdict, resolveRack, shiftSlot, type Placed, type Rack, type RackItem } from "@/lib/hardware/rack-plan";
-import { hasSides, SIDE_SPOTS, type Cabinet, type RackUnit } from "@/lib/hardware/racks";
+import { hasSides, ROOF, SIDE_SPOTS, type Cabinet, type RackUnit } from "@/lib/hardware/racks";
 import { savedRacks, useRack } from "@/lib/hardware/rack-store";
 import { copyLink, encodeRack } from "@/lib/hardware/share";
 import { eur, geizhals, tb } from "@/lib/hardware/specs";
@@ -204,9 +204,16 @@ function Elevation({ rack, checks, selected, ...actions }: { rack: Rack; checks:
   const { cabinet, units } = rack;
   const rows = [...units.filter((unit) => unit.u).map((unit) => ({ top: unit.pos + unit.u - 1, unit })), ...gaps(rack).map((gap) => ({ top: gap[1], gap }))].sort((a, b) => b.top - a.top);
   const row = (unit: Placed) => <UnitRow key={unit.key} rack={rack} unit={unit} checks={checks} open={unit.key === selected} {...actions} />;
-  const strips = units.filter((unit) => !unit.u);
+  const strips = units.filter((unit) => !unit.u && !unit.roof);
+  const onTop = units.filter((unit) => unit.roof);
   return (
     <>
+      {(!!cabinet.roofs?.length || onTop.length > 0) && (
+        <ul className="panel mb-2 divide-y divide-line overflow-hidden" aria-label="Im Dach">
+          {onTop.map(row)}
+          {!onTop.length && <FreeRow label={levels({ pos: ROOF, u: 0 })} text="Platz für einen Dachlüfter" onAdd={() => actions.onAdd([ROOF, ROOF])} />}
+        </ul>
+      )}
       <ol className="panel divide-y divide-line overflow-hidden" aria-label="Höheneinheiten von oben nach unten">
         {rows.map((item) => ("unit" in item ? row(item.unit) : <FreeRow key={`frei-${item.gap[0]}`} label={levels({ pos: item.gap[0], u: item.gap[1] - item.gap[0] + 1 })} text={`${item.gap[1] - item.gap[0] + 1} HE frei`} onAdd={() => actions.onAdd(item.gap)} />))}
       </ol>
@@ -262,7 +269,7 @@ function UnitRow({ rack, unit, checks, open, onSelect, onEdit, onPatch, onRemove
                 <button type="button" className="btn px-3" disabled={up === undefined} onClick={() => onPatch(unit.key, { pos: up })}><ArrowUp className="size-4" />Höher</button>
                 <button type="button" className="btn px-3" disabled={down === undefined} onClick={() => onPatch(unit.key, { pos: down })}><ArrowDown className="size-4" />Tiefer</button>
               </>
-            ) : <button type="button" className="btn px-3" disabled={up === undefined} onClick={() => onPatch(unit.key, { pos: up })}><ArrowLeftRight className="size-4" />Andere Seite</button>}
+            ) : !unit.roof && <button type="button" className="btn px-3" disabled={up === undefined} onClick={() => onPatch(unit.key, { pos: up })}><ArrowLeftRight className="size-4" />Andere Seite</button>}
             <button type="button" className="btn px-3" onClick={() => onRemove(unit.key)}><Trash2 className="size-4" />Entfernen</button>
           </div>
         </div>

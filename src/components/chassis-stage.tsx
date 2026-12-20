@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import { Expand, Focus, Pause, Play, Replace, Shrink, Square, SquareDashed, X } from "lucide-react";
 import * as THREE from "three";
+import { airPaths } from "@/lib/hardware/air-paths";
 import { airflow } from "@/lib/hardware/airflow";
 import { powerDraw } from "@/lib/hardware/power";
 import { layoutRig, type RigFocus, type RigItem, type RigLayout } from "@/lib/hardware/rig-layout";
@@ -16,13 +17,15 @@ import { useForge } from "@/lib/hardware/store";
 import { modelOf } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
 import { RIG_POSES } from "@/lib/models/pose";
-import { Airflow, AirNote, airPaths } from "./airflow";
+import { Airflow, AirNote } from "./airflow";
 import { KitModel, Spin, useBuilt } from "./kit-model";
 import { CARD_BUTTON, StageCard, StageFrame, useStill, type Tool } from "./stage-frame";
 import { Switch } from "./ui";
 
 const FOCUS: [RigFocus, string][] = [["all", "Gesamt"], ["motherboard", "Mainboard"], ["gpu", "Grafikkarte"], ["cooler", "Kühlung"], ["psu", "Netzteil"], ["storage", "Laufwerke"]];
 const BALANCE = { over: "Überdruck, hält Staub draußen", under: "Unterdruck, zieht Staub durch Ritzen", even: "Druck ausgeglichen", none: "Ohne Lüfter zieht nur wenig Luft durch die Gitter" };
+
+const WAYS = { face: "vorn", sides: "an beiden Rändern", right: "am rechten Rand", bottom: "unten", top: "oben" };
 
 /** Luftstrom dieses Aufbaus: neu gerechnet, sobald sich ein Teil ändert, gezeigt nur mit eingeschaltetem Schalter. */
 export function useAirflow(resolved: Resolved, layout: RigLayout) {
@@ -34,9 +37,12 @@ export function useAirflow(resolved: Resolved, layout: RigLayout) {
   const note = (
     <AirNote lines={[
       `Lüfter hinein: ${air.in}, hinaus: ${air.out}`,
-      `Etwa ${(Math.round(air.flow / 5) * 5).toLocaleString("de")} m³ Luft pro Stunde`,
-      air.rise > 25 ? "Unter Last innen über 25 °C wärmer als im Zimmer" : `Unter Last innen etwa ${Math.max(1, Math.round(air.rise))} °C wärmer als im Zimmer`,
-      BALANCE[air.balance],
+      ...(air.open ? ["Offenes Gestell, die Luft kommt von allen Seiten an die Teile"] : [
+        `Etwa ${(Math.round(air.flow / 5) * 5).toLocaleString("de")} m³ Luft pro Stunde`,
+        air.rise > 25 ? "Unter Last innen über 25 °C wärmer als im Zimmer" : `Unter Last innen etwa ${Math.max(1, Math.round(air.rise))} °C wärmer als im Zimmer`,
+        BALANCE[air.balance],
+        ...(!air.front ? [] : [air.front === "glass" ? "Vorn ist Glas, dort kommt keine Luft herein" : `Front geschlossen, Luft kommt nur ${air.front.map((way) => WAYS[way]).join(" und ")} herein`]),
+      ]),
     ]} />
   );
   return { on, setOn, note, flow: on && <Airflow paths={paths} still={still} /> };

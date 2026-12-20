@@ -33,7 +33,7 @@ export function RackPrint({ name, rack, checks }: { name: string; rack: Rack; ch
               </tr>
             );
           })}
-          {units.filter((unit) => !unit.u).map((unit) => <tr key={unit.key}><td className={CELL}>hinten {levels(unit)}</td><td className={CELL}>{unit.brand} {unit.name}</td><td className={CELL}>{unitFacts(unit)}</td></tr>)}
+          {units.filter((unit) => !unit.u).map((unit) => <tr key={unit.key}><td className={CELL}>{unit.roof ? "" : "hinten "}{levels(unit)}</td><td className={CELL}>{unit.brand} {unit.name}</td><td className={CELL}>{unitFacts(unit)}</td></tr>)}
         </tbody>
       </table>
 

@@ -8,7 +8,7 @@ import type { V3 } from "@/lib/models/kit";
 import { BLOCK_PORTS, reservoirPorts } from "@/lib/models/loop";
 import { CAGE, CPU_SEAT } from "@/lib/models/parts";
 import { caseLook } from "@/lib/models/case-looks";
-import { aioSpec, airSpec, blockSpec, boardSize, boardSpec, cardSpec, caseOuter, cpuSpec, driveSpec, fanSpec, gpuSpec, loopRadSpec, loopSpec, monitorSpec, psuSize, psuSpec, ramSpec, reservoirSpec } from "@/lib/models/spec";
+import { aioSpec, airSpec, blockSpec, boardSize, boardSpec, cardSpec, caseOuter, cpuSpec, driveSpec, faceOf, fanSpec, gpuSpec, loopRadSpec, loopSpec, monitorSpec, psuSize, psuSpec, ramSpec, reservoirSpec } from "@/lib/models/spec";
 import { PUMP_PORTS, radiatorFan, radiatorPorts } from "@/lib/models/water";
 import { radiatorFans, radiatorSide, radiatorSides } from "./cases";
 import { getPart } from "./catalog";
@@ -69,7 +69,9 @@ function turned(pos: V3, second: V3, first: V3): Frame {
 }
 
 /** Ein Gehäuselüfter, der noch einen Platz sucht. Ohne `fan` liegt er dem Gehäuse bei. */
-type Loose = { fan?: Fan; size: number; note: string };
+type Loose = { fan?: Fan; size: number; note: string; order?: Side[] };
+/** Wo ein beiliegender Lüfter ab Werk sitzt. */
+const FACTORY = (rear?: boolean): Side[] | undefined => (rear === undefined ? undefined : rear ? ["rear", "top"] : ["front", "side", "bottom", "top"]);
 
 class Rig {
   readonly items: RigItem[] = [];
@@ -81,7 +83,7 @@ class Rig {
   constructor(readonly resolved: Resolved, findings: Finding[], readonly small = false) {
     this.marks = new Map();
     this.loose = [
-      ...(resolved.box?.included ?? []).flatMap((entry) => Array.from({ length: entry.count }, () => ({ size: entry.size, note: `Gehäuselüfter ${entry.size} mm · mitgeliefert` }))),
+      ...(resolved.box?.included ?? []).flatMap((entry) => Array.from({ length: entry.count }, () => ({ size: entry.size, note: `Gehäuselüfter ${entry.size} mm · mitgeliefert`, order: FACTORY(entry.rear) }))),
       ...resolved.fans.flatMap((fan) => Array.from({ length: fan.pack }, () => ({ fan, size: fan.size, note: title(fan) }))),
     ];
     for (const { id, severity } of findings) if (severity === "block" || severity === "warn") this.marks.set(id, severity);
@@ -471,7 +473,7 @@ function fanSpots(room: Room, size: number, sides: Side[]): FanSpot[] {
     if (sides.includes(side)) for (let index = 0; index < count; index++) spots.push({ side, matrix: make(index) });
   };
   add("rear", room.rear ? 1 : 0, () => frame([room.rear![0], room.rear![1], Math.min(room.rear![2], room.z1 - size / 2 - 7)], INTAKE_X));
-  add("front", Math.min(3, column), (index) => frame([room.x1 + 12.5, room.y1 - 8 - step / 2 - index * step, room.zMid], INTAKE_X));
+  add("front", Math.min(3, column), (index) => frame([room.x1 + 12.5, room.y1 - 8 - step / 2 - index * step, Math.min(room.zMid, room.z1 - size / 2 - 4)], INTAKE_X));
   add("side", room.side ? Math.min(3, column) : 0, (index) => frame([room.side!.x, room.side!.y + step - index * step, room.side!.z + 14], [0, Math.PI, 0]));
   add("bottom", Math.min(3, row), (index) => frame([room.x1 - 8 - step / 2 - index * step, room.y0 + 14, room.zMid], VERTICAL));
   add("top", Math.min(3, row), (index) => frame([room.x0 + 22 + step / 2 + index * step, room.y1 - 14, room.zMid], VERTICAL));
@@ -489,7 +491,8 @@ function mountFans(rig: Rig, room: Room, sides: Side[], blocked: Side | undefine
   const taken = new Map<Side, number>();
   for (const item of rig.loose) {
     const large = item.size > 140;
-    const spots = fanSpots(room, item.size, usable).filter((spot) => !(spot.side === "rear" && large));
+    const rank = (side: Side) => (item.order?.indexOf(side) ?? 0) >>> 0;
+    const spots = fanSpots(room, item.size, usable).filter((spot) => !(spot.side === "rear" && large)).sort((a, b) => rank(a.side) - rank(b.side));
     const limit = (side: Side) => {
       const facts = box?.sides?.[side]?.fans;
       return facts && !large ? (facts[item.size as 120 | 140] ?? facts[120] ?? 0) : 9;
@@ -555,7 +558,7 @@ function mountCase(rig: Rig, spec: Omit<CaseSpec, "kind" | "piece" | "name" | "p
   const { box } = rig.resolved;
   const base = {
     kind: "case" as const, ...spec, brand: box?.brand ?? "", name: box?.name ?? "", outside: closed || undefined, paint: box?.paint ?? brandPaint(box?.brand ?? ""), wood: box?.trim === "wood", usbC: box?.frontUsbC !== false,
-    front: box?.face ?? ("none" as const), closed: closed && !hasWindow(box),
+    front: faceOf(box) ?? ("none" as const), closed: closed && !hasWindow(box),
   };
   const lifts: Record<CasePiece, V3> = { body: [0, 0, 0], front: [190, 0, 0], top: [0, 170, 0], window: [0, 0, 230], back: [0, 0, -80] };
   for (const piece of ["body", "front", "top", "window", ...(closed ? ["back" as const] : [])] as const) {
@@ -566,7 +569,9 @@ function mountCase(rig: Rig, spec: Omit<CaseSpec, "kind" | "piece" | "name" | "p
 /** Glasseite oder Blech: Schallgedämmte Gehäuse, NAS und Racks sind geschlossen. */
 function hasWindow(box?: CasePart) {
   if (!box) return true;
-  return !(caseLook(title(box)).side || box.face === "solid" || box.style === "nas" || box.style === "rack" || box.style === "htpc" || box.silhouette === "sandwich");
+  const { side } = caseLook(title(box));
+  if (side === "glass" || side === "window") return true;
+  return !(side || faceOf(box) === "solid" || box.style === "nas" || box.style === "rack" || box.style === "htpc" || box.silhouette === "sandwich");
 }
 
 /* ---------- Bauformen ---------- */
@@ -579,7 +584,7 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   const shape = box?.silhouette === "open" ? "open" : box ? (box.silhouette === "dual" || box.id === "node804" ? "dual" : "tower") : "bench";
   const dual = shape === "dual";
   const free = shape === "open" || shape === "bench";
-  const glass = box?.face === "glass";
+  const glass = faceOf(box) === "glass";
   const look = caseLook(box ? title(box) : "");
   const size = boardSize(boardForm(resolved), resolved.board);
   const tallest = boardSize(largestForm(box, boardForm(resolved))).height;
@@ -623,7 +628,7 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   if (!free) {
     const known = box?.sides ? (Object.keys(box.sides) as Side[]) : undefined;
     const usual: Side[] = box?.face === "bays" ? ["rear", "top"] : dual ? ["rear", "side", "bottom", "top"] : glass ? ["rear", "side", "top"] : ["rear", "front", "top"];
-    mountFans(rig, room, (known ?? usual).filter((entry) => (entry !== "front" || box?.face !== "glass" || !!known) && (entry !== "bottom" || !shroud)), side);
+    mountFans(rig, room, (known ?? usual).filter((entry) => (entry !== "front" || !glass || !!known) && (entry !== "bottom" || !shroud)), side);
   }
 
   if (!mounted) return { items: rig.items, outer, shape, hasWindow: true };
@@ -666,7 +671,7 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
     ]);
   }
   // Flache Laufwerke liegen auf der Netzteilabdeckung, sonst stecken sie hinter dem Trägerblech.
-  mountDisks(rig, (index) => (shroud
+  mountDisks(rig, (index) => (shroud && !look.bare
     ? frame([left + 72 + (index % 2) * 108, floor + shroud + 6 + Math.floor(index / 2) * 11, W / 2 - 52])
     : frame([dual ? D / 2 - 80 : left + 80 + (index % 2) * 110, dual && box!.id === "node804" ? floor + 46 + index * 76 : top - 50 - Math.floor(dual ? index : index / 2) * 76, boardZ - 15], [Math.PI / 2, 0, 0])), "2.5", box?.drive25 ?? Infinity, () => (shroud ? 4 : 2));
   return { items: rig.items, outer, shape, hasWindow: hasWindow(box) };
@@ -744,15 +749,15 @@ function layoutColumn(rig: Rig, closed: boolean): RigLayout {
   mountCase(rig, { shape: "column", outer, board: { top, z: boardZ, depth: size.depth, height: size.height, slots: 0, covered: 0 } }, closed);
   if (closed) return { items: rig.items, outer, shape: "column", hasWindow: hasWindow(box) };
   // Die Karte steht senkrecht, ihre Blende zeigt nach unten. In schmalen Säulen wie dem Mood sitzt sie hinter dem Board.
-  const behind = D < size.depth + 110 && box.face !== "glass" && box.maxCoolerMm < 120;
+  const behind = D < size.depth + 110 && faceOf(box) !== "glass" && box.maxCoolerMm < 120;
   const card = resolved.gpu && gpuSpec(resolved.gpu).size;
   const cardFrame = card && behind ? turned([0, H / 2 - 20 - card[0] / 2, boardZ - 12 - card[1] / 2], [0, 0, Math.PI / 2], [Math.PI / 2, 0, 0]) : card ? frame([Math.min(D / 2 - FRONT_DEPTH - 8 - card[1] / 2, -D / 2 + 12 + size.depth + card[1] / 2), floor + 12 + card[0] / 2, boardZ + 6 + card[2] / 2], [0, 0, Math.PI / 2]) : undefined;
   const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, top - size.height / 2, boardZ], [0, 0, 0], { cardFrame });
   mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, floor + 6 + psu[1] / 2, Math.min(boardZ, W / 2 - 8 - psu[2]) + psu[2] / 2]));
-  const room: Room = { x0: -D / 2 + 4, x1: D / 2 - FRONT_DEPTH, y0: floor, y1: H / 2 - 6, z0: boardZ, z1: W / 2, zMid: Math.min(0, W / 2 - 66), stand: box.face === "glass" ? "rear" : "front" };
+  const room: Room = { x0: -D / 2 + 4, x1: D / 2 - FRONT_DEPTH, y0: floor, y1: H / 2 - 6, z0: boardZ, z1: W / 2, zMid: Math.min(0, W / 2 - 66), stand: faceOf(box) === "glass" ? "rear" : "front" };
   // Am Glas entlang, damit der Radiator über den Anschlüssen des Boards bleibt.
-  const side = mountRadiator(rig, mounted, box.face === "glass" ? { ...room, zMid: W / 2 - 78 } : room);
-  mountFans(rig, room, box.face === "glass" ? ["top"] : ["top", "front"], side);
+  const side = mountRadiator(rig, mounted, faceOf(box) === "glass" ? { ...room, zMid: W / 2 - 78 } : room);
+  mountFans(rig, room, faceOf(box) === "glass" ? ["top"] : ["top", "front"], side);
   wireBoard(rig, mounted);
   const disks = byForm(resolved, "3.5").length;
   if (disks) mountCages(rig, [{ matrix: frame([-D / 2 + 90, floor + psu[1] + 10, boardZ + 64]), rows: Math.max(box.drive35, disks) }]);

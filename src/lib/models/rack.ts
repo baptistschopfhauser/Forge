@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { HE, type Cabinet, type RackUnit } from "@/lib/hardware/racks";
+import { HE, isWalled, type Cabinet, type RackUnit } from "@/lib/hardware/racks";
+import { drawFan } from "./fans";
 import { decal, type Kit, lettering, M, random, roundedRect, slot, textWidthFont, type V3 } from "./kit";
 
 /** Frontebene der Schienen ist x = 0, die unterste Höheneinheit beginnt bei y = 0. */
@@ -13,11 +14,12 @@ export type CabinetSpec = {
   /** Abstand der hinteren Schienen. */
   rear: number;
   door?: Cabinet["door"];
+  vents?: boolean;
   paint: string;
 };
 
 /** Frontplatte liegt auf x = 0, y und z sind mittig. */
-export type UnitSpec = { kind: "unit" } & Pick<RackUnit, "u" | "paint" | "rj45" | "sfp" | "poe" | "bays" | "sockets" | "brush" | "brand"> & { type: RackUnit["kind"]; depth: number; cords: number; label: string; long?: number };
+export type UnitSpec = { kind: "unit" } & Pick<RackUnit, "u" | "paint" | "rj45" | "sfp" | "poe" | "bays" | "sockets" | "brush" | "brand" | "fans" | "roof" | "vented" | "rings"> & { type: RackUnit["kind"]; depth: number; cords: number; label: string; long?: number };
 
 const FRONT: V3 = [0, Math.PI / 2, 0];
 const REAR: V3 = [0, -Math.PI / 2, 0];
@@ -32,6 +34,21 @@ const isLight = (hex: string) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 
 export function cabinetBase({ style, units, outer }: Pick<CabinetSpec, "style" | "units" | "outer">) {
   const spare = outer[2] - units * HE;
   return { front: style === "floor" ? 82 : style === "wall" ? 74 : 4, low: style === "frame" ? -spare + 22 : style === "floor" ? -spare * 0.62 : -spare / 2 };
+}
+
+/** Mitte der Lüfteröffnung im Dach, von vorn nach hinten gemessen. */
+export function roofX(spec: Pick<CabinetSpec, "style" | "units" | "outer">) {
+  const { front } = cabinetBase(spec);
+  const [lid, back] = [front - 18, front - spec.outer[1]];
+  return (lid + back) / 2 - (spec.style === "floor" ? (lid - back) * 0.12 : 0);
+}
+
+/** Feld aus Lüftungsschlitzen auf einem Blech. */
+function louvres(kit: Kit, paint: string, w: number, h: number, pos: V3, rot: V3) {
+  kit.at(pos, rot, () => {
+    kit.box(M.plastic("#060708"), [w, h, 0.4], [0, 0, 0]);
+    kit.add(M.pierced("slit", paint), new THREE.PlaneGeometry(w, h), [0, 0, 0.5]);
+  });
 }
 
 /* ---------- Schrank ---------- */
@@ -117,27 +134,50 @@ export function drawCabinet(kit: Kit, spec: CabinetSpec) {
 
   if (piece === "side") {
     const depth = D - 70;
-    if (style === "floor") kit.add(M.perforated(isLight(paint) ? paint : "#3a4248"), new THREE.PlaneGeometry(W - 56, H - 90), [back + 4, mid + 14, 0], new THREE.Quaternion().setFromEuler(new THREE.Euler(...REAR)));
+    // Netzwerkschränke haben hinten eine geschlossene Stahltür, Serverschränke eine gelochte.
+    if (isWalled(spec)) {
+      kit.box(sheet, [4, H - 70, W - 36], [back + 4, mid + 14, 0], 1.4);
+      kit.cyl(M.metal("#b5bcc1", 0.3), 9, 6, [back, mid, W / 2 - 46], "x", 20);
+    } else kit.add(M.perforated(isLight(paint) ? paint : "#3a4248"), new THREE.PlaneGeometry(W - 56, H - 90), [back + 4, mid + 14, 0], new THREE.Quaternion().setFromEuler(new THREE.Euler(...REAR)));
     kit.box(sheet, [depth, H - 60, 2], [front - D / 2 - 6, mid, W / 2 - 2], 1);
     kit.box(sheet, [depth - 60, H - 130, 2], [front - D / 2 - 6, mid, W / 2 - 0.4], 1);
     for (const x of [-0.3, 0.3]) kit.cyl(M.metal(STEEL, 0.35), 8, 2, [front - D / 2 + x * depth, low + H - 70, W / 2 + 0.8], "z", 20);
+    if (style === "wall") louvres(kit, paint, depth * 0.5, 44, [front - D / 2 - 6, low + 74, W / 2 + 0.8], [0, 0, 0]);
     return;
   }
 
   // Boden, Deckel, Ecksäulen und Rückwand. Vorn bleibt Platz für die Tür.
   const lid = front - 18;
   const plate = roundedRect(lid - back, W, 3);
-  for (const z of [-0.24, 0.24]) slot(plate, style === "floor" ? -(lid - back) * 0.12 : 0, W * z, (lid - back) * 0.34, W * 0.3);
+  const wall = style === "wall";
+  const holes = spec.vents && !wall ? [-0.24, 0.24] : [];
+  for (const z of holes) slot(plate, style === "floor" ? -(lid - back) * 0.12 : 0, W * z, (lid - back) * 0.34, W * 0.3);
   const lie: V3 = [-Math.PI / 2, 0, 0];
   const centreX = (lid + back) / 2;
+  // Am Wandgehäuse sind es zwei Felder aus Schlitzen, darüber passt der Dachlüfter. Dahinter liegt die Kabeleinführung.
+  if (wall) {
+    for (const z of [-67, 67]) for (let row = 0; row < 8; row++) slot(plate, roofX(spec) - centreX + (row - 3.5) * 14, z, 7, 108);
+    kit.box(sheet, [64, 3, 250], [back + 62, low + H + 1, 0], 1.2);
+    kit.box(M.rubber(), [18, 1, 200], [back + 62, low + H + 2.8, 0], 0.4);
+  }
   kit.plate(sheet, plate, 24, [centreX, low + H - 24, 0], lie, 1);
-  for (const z of [-0.24, 0.24]) kit.add(M.perforated(paint), new THREE.PlaneGeometry((lid - back) * 0.35, W * 0.31), [centreX - (style === "floor" ? (lid - back) * 0.12 : 0), low + H - 4, W * z], new THREE.Quaternion().setFromEuler(new THREE.Euler(...lie)));
+  // Ohne Schlitze deckt ein Blech den vorbereiteten Platz für Dachlüfter ab.
+  if (!spec.vents && style === "floor") kit.box(sheet, [(lid - back) * 0.4, 5, W * 0.74], [roofX(spec), low + H + 2, 0], 1.4);
+  for (const z of holes) kit.add(M.perforated(paint), new THREE.PlaneGeometry((lid - back) * 0.35, W * 0.31), [centreX - (style === "floor" ? (lid - back) * 0.12 : 0), low + H - 4, W * z], new THREE.Quaternion().setFromEuler(new THREE.Euler(...lie)));
   kit.box(sheet, [lid - back, 24, W], [centreX, low + (style === "floor" ? 40 : 12), 0], 1);
+  // Hinter der Glastür kommt die Luft nur durch den Boden vor den Schienen herein.
+  if (spec.door === "glass") for (const up of [-1, 1]) louvres(kit, paint, 34, W - 150, [front * 0.45, low + (style === "floor" ? 40 : 12) + up * 12.4, 0], [(-up * Math.PI) / 2, 0, 0]);
   for (const x of [lid - 16, back + 16]) for (const side of [-1, 1]) kit.box(sheet, [32, H - (style === "floor" ? 28 : 0), 28], [x, mid + (style === "floor" ? 14 : 0), side * (W / 2 - 14)], 1.4);
-  if (style === "floor") {
+  if (style === "floor" && spec.door === "glass") {
+    for (const x of [lid - 60, back + 60]) for (const side of [-1, 1]) {
+      kit.cyl(M.plastic("#15181b"), 24, 9, [x, low + 4.5, side * (W / 2 - 60)], "y", 28);
+      kit.cyl(M.metal("#aab2b7", 0.35), 7, 24, [x, low + 18, side * (W / 2 - 60)], "y", 16);
+    }
+  } else if (style === "floor") {
     castors(kit, [[lid - 60, -W / 2 + 60], [lid - 60, W / 2 - 60], [back + 60, -W / 2 + 60], [back + 60, W / 2 - 60]], low, 30);
   } else kit.box(sheet, [2, H - 20, W - 20], [back + 2, mid, 0], 1);
   kit.box(sheet, [D - 70, H - 60, 2], [front - D / 2 - 6, mid, -W / 2 + 2], 1);
+  if (wall) louvres(kit, paint, (D - 70) * 0.5, 44, [front - D / 2 - 6, low + 74, -W / 2 + 0.6], [0, Math.PI, 0]);
   // Traversen, an denen die Schienen hängen.
   for (const side of [-1, 1]) for (const share of units > 20 ? [0.03, 0.5, 0.97] : [0.06, 0.94]) kit.box(M.metal("#7c858b", 0.5), [lid - back - 40, 30, 2.5], [centreX, units * HE * share, side * (W / 2 - 30)], 0.6);
   rails(kit, units, 0, true);
@@ -285,8 +325,40 @@ function back(kit: Kit, { type, u, depth, cords, paint }: UnitSpec, h: number) {
   }
 }
 
+/** Lüfter liegend nebeneinander, sie blasen nach oben. */
+function fanBed(kit: Kit, count: number, size: number, columns: number, x: number, y: number) {
+  const rows = Math.ceil(count / columns);
+  const steel = M.metal("#b5bcc1", 0.35);
+  for (let index = 0; index < count; index++) {
+    const spot: V3 = [x - (Math.floor(index / columns) - (rows - 1) / 2) * (size + 10), y, ((index % columns) - (columns - 1) / 2) * (size + 14)];
+    kit.at(spot, [Math.PI / 2, 0, 0], () => drawFan(kit, { kind: "fan", look: "server", size, depth: 25, rpm: 2300 }));
+    for (const ring of [0.9, 0.66, 0.42, 0.2]) kit.tube(steel, (size / 2) * ring, (size / 2) * ring - 1.3, 1.3, [spot[0], y + 15, spot[2]], "y", 40);
+    for (const turn of [0, Math.PI / 2]) kit.box(steel, [size * 0.94, 1.2, 1.6], [spot[0], y + 14.4, spot[2]], 0, [0, turn + Math.PI / 4, 0]);
+  }
+}
+
+/** Dachlüfter: flache Wanne mit Lüftern, dazu Schalter und Thermostat an der Vorderkante. */
+function drawRoof(kit: Kit, { fans = 2, paint, brand }: UnitSpec) {
+  const columns = fans > 4 ? 3 : 2;
+  const [deep, wide] = [Math.ceil(fans / columns) * 130 + 34, columns * 134 + 52];
+  const sheet = M.paint(paint);
+  const top = roundedRect(deep, wide, 5);
+  for (let index = 0; index < fans; index++) slot(top, ((Math.floor(index / columns)) - (Math.ceil(fans / columns) - 1) / 2) * 130, ((index % columns) - (columns - 1) / 2) * 134, 116, 116);
+  kit.plate(sheet, top, 2, [0, 31, 0], [-Math.PI / 2, 0, 0], 0.4);
+  for (const side of [-1, 1]) {
+    kit.box(sheet, [deep, 32, 2], [0, 16, side * (wide / 2 - 1)], 0.6);
+    kit.box(sheet, [2, 32, wide], [side * (deep / 2 - 1), 16, 0], 0.6);
+  }
+  fanBed(kit, fans, 120, columns, 0, 18);
+  kit.box(M.plastic("#0d0f11"), [2, 18, 26], [deep / 2 + 1, 17, -wide / 2 + 40], 1);
+  kit.box(M.glow("#7fe08a", 1.2), [1.4, 8, 10], [deep / 2 + 2.2, 17, -wide / 2 + 40], 0.8);
+  kit.cyl(M.plastic("#d9dddd"), 9, 5, [deep / 2 + 2, 17, -wide / 2 + 76], "x", 24);
+  kit.print(lettering(brand, isLight(paint) ? "#3b444a" : "#b8c0c5", { ratio: 5, weight: 700 }), 50, 10, [deep / 2 + 0.4, 17, wide / 2 - 44], FRONT);
+}
+
 export function drawUnit(kit: Kit, spec: UnitSpec) {
   const { type, u, depth, paint, brand, label } = spec;
+  if (spec.roof) return drawRoof(kit, spec);
   const h = u * HE - 1;
   const sheet = M.paint(paint);
   const ink = isLight(paint) ? "#3b444a" : "#b8c0c5";
@@ -331,11 +403,47 @@ export function drawUnit(kit: Kit, spec: UnitSpec) {
 
   const face = roundedRect(PLATE, h, 2);
   if (spec.brush) slot(face, 0, 0, 396, 22);
+  if (spec.vented) for (let index = 0; index < 22; index++) slot(face, (index - 10.5) * 19, 0, 9, h - 16);
   kit.plate(sheet, face, 2.5, [0, 0, 0], FRONT, 0.5);
   screws();
   if (type === "panel") {
+    for (let index = 0; index < (spec.rings ?? 0); index++) {
+      const z = (index - (spec.rings! - 1) / 2) * (400 / spec.rings!);
+      const tall = u > 1 ? 80 : 38;
+      const ring = roundedRect(64, tall, 8);
+      ring.holes.push(new THREE.Path(roundedRect(58, tall - 6, 6).getPoints(6).reverse()));
+      kit.plate(M.plastic("#15181b"), ring, u > 1 ? 14 : 20, [34, 0, z - 8]);
+    }
     if (spec.brush) for (let index = 0; index < 130; index++) kit.box(M.rubber(), [3, 23, 1.8], [-1 - (index % 3), 0, -195 + index * 3], 0, [((index % 5) - 2) * 0.03, 0, 0]);
     return;
+  }
+  if (type === "fan") {
+    // Einschub mit liegenden Lüftern, vorn Schalter und Temperaturanzeige.
+    const count = spec.fans ?? 2;
+    const plate = roundedRect(depth, BODY, 2);
+    const columns = Math.min(3, count), rows = Math.ceil(count / columns);
+    const x = -Math.max(rows * 65 + 12, depth * 0.5);
+    for (let index = 0; index < count; index++) slot(plate, x + depth / 2 - (Math.floor(index / columns) - (rows - 1) / 2) * 130, ((index % columns) - (columns - 1) / 2) * 134, 114, 114);
+    kit.plate(sheet, plate, 2, [-depth / 2, 8, 0], [-Math.PI / 2, 0, 0], 0.4);
+    for (const side of [-1, 1]) kit.box(sheet, [depth, 34, 2], [-depth / 2, -5, side * (BODY / 2 - 1)], 0.6);
+    fanBed(kit, count, 120, columns, x, -5);
+    kit.box(M.gloss("#050607"), [1.4, 20, 46], [2.8, 0, 168], 1.4);
+    kit.print(lettering("24 °C", "#7fe08a", { ratio: 3 }), 33, 11, [3.7, 0, 168], FRONT);
+    for (const step of [0, 1]) kit.cyl(M.plastic("#3a4248"), 4.6, 2, [3.4, 0, 128 - step * 16], "x", 20);
+    return kit.print(lettering(brand, ink, { ratio: 6, weight: 700 }), 54, 9, [2.8, 0, -168], FRONT);
+  }
+  if (type === "console") {
+    // Eingeschoben: flache Schublade, der Bildschirm liegt zugeklappt über der Tastatur.
+    kit.box(sheet, [depth, 6, BODY], [-depth / 2, -h / 2 + 5, 0], 1);
+    kit.box(M.gloss("#0a0c0e"), [400, 14, BODY - 14], [-214, 6, 0], 3);
+    kit.box(M.plastic("#24292d"), [180, 9, BODY - 40], [-110, -9, 0], 2);
+    for (const side of [-1, 1]) {
+      kit.box(M.metal("#8f989e", 0.4), [depth, 30, 3], [-depth / 2, 0, side * (BODY / 2 + 1)], 0.6);
+      kit.box(M.plastic("#3a4248"), [8, 18, 46], [6, 0, side * 190], 3);
+    }
+    kit.box(M.plastic("#15181b"), [16, 12, 190], [9, 0, 0], 4);
+    for (const [index, color] of ["#7fe08a", "#6fb7ff"].entries()) kit.box(M.glow(color, 1.4), [0.8, 2.4, 7], [3, 8, 130 - index * 14]);
+    return kit.print(lettering(brand, ink, { ratio: 6, weight: 700 }), 54, 9, [2.8, 0, -140], FRONT);
   }
   if (type === "pdu") {
     kit.box(M.brushed("#3a4045"), [depth, h - 1, BODY], [-depth / 2 + 2.6, 0, 0], 1.2);

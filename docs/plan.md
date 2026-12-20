@@ -1,6 +1,6 @@
 # What is left to do
 
-State of version 1.12.1, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
+State of version 1.13.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
 
 ## Before showing Forge to many people
 
@@ -29,6 +29,8 @@ Since 1.12.0 most parts come from compact lists (`*-lines.ts`): type, socket, si
 | Storage, processors, fans, expansion cards | 235 of 2,485 | These rarely decide whether a build fits |
 | Monitors | 23 of 63 | Outer size of most monitors, only used for the picture |
 | Water cooling | 88 of 91 | Height and volume of most reservoirs. Where a pump fits inside a case is not checked |
+
+How each case is built (front, air inlets, top, side panel, drive bays) is in `src/lib/models/case-facts.ts`. About a quarter comes from reviews and maker pages, the rest is classified from memory and the fan positions in the catalog. Corrections go into that table.
 
 The limits of a case come from the maker, but the outer size of 37 cases in the 3D view is still worked out from volume and limits. Real sizes go into `outerMm` in `src/lib/hardware/cases.ts`.
 

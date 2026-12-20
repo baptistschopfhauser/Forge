@@ -13,6 +13,7 @@ before(async () => {
   for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop", "search-words", "pages", "detect", "airflow"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
+  for (const name of ["hardware/air-paths", "hardware/rack-layout", "models/case", "models/case-looks", "models/case-facts"]) Object.assign(lib, await server.ssrLoadModule(`/src/lib/${name}.ts`));
 });
 after(() => server.close());
 
@@ -706,6 +707,65 @@ test("Luftstrom: steht für jeden Aufbau fest, mehr Lüfter kühlen besser, anfa
   const bare = { ...allrounder, updatedAt: 0, parts: { ...allrounder.parts, fans: [] } };
   assert.ok(air({ ...allrounder, updatedAt: 0 }).rise < air(bare).rise);
   assert.equal(lib.useForge.getState().airflow, false);
+});
+
+/** Wo ein Weg die Ebene `axis = at` schneidet. */
+const crossings = (path, axis, at) => path.spots.flatMap((spot, index) => {
+  const before = path.spots[index - 1];
+  if (!before || (before[axis] - at) * (spot[axis] - at) >= 0) return [];
+  return [before.clone().lerp(spot, (at - before[axis]) / (spot[axis] - before[axis]))];
+});
+
+test("Luftstrom: geht bei keinem Gehäuse durch eine geschlossene Front oder durchs Seitenglas", () => {
+  const wrong = [];
+  for (const box of lib.PARTS_BY.case) {
+    const { items, outer: [D, H, W], shape } = lib.layoutRig(lib.resolve(build({ case: box.id })), []);
+    if (shape === "open" || shape === "rack") continue;
+    const shell = items.find((item) => item.piece === "body").spec;
+    // An den Kanten und über dem Boden liegen Schlitze.
+    const low = -H / 2 + 24;
+    const front = lib.caseInlets(shell).includes("face") ? [] : lib.airPaths(items, [D, H, W]).flatMap((path) => crossings(path, "x", D / 2 - 1)).filter(({ y, z }) => y > low && y < H / 2 - 4 && Math.abs(z) < W / 2 - 4);
+    const side = lib.breathesSideways(shell) ? [] : lib.airPaths(items, [D, H, W]).flatMap((path) => crossings(path, "z", W / 2 - 1)).filter(({ x, y }) => y > low && y < H / 2 && x < D / 2 - 30 && x > -D / 2);
+    if (front.length || side.length) wrong.push(box.id);
+  }
+  assert.deepEqual(wrong, []);
+  const flow = (name) => lib.airflow(lib.layoutRig(lib.resolve(build({ case: find("case", name), fans: ["p12-3"] })), []).items, 300);
+  assert.deepEqual([flow("H511").front, flow("Meshify C").front], [["right", "bottom"], undefined]);
+  assert.ok(flow("H511").rise > flow("Meshify C").rise, "hinter Schlitzen kommt weniger Luft an");
+});
+
+test("Gehäuse: zu jedem steht fest, wie es gebaut ist", () => {
+  const unknown = lib.PARTS_BY.case.filter((box) => box.silhouette !== "rack" && !lib.caseFacts(`${box.brand} ${box.name}`));
+  assert.deepEqual(unknown.map((box) => `${box.brand} ${box.name}`), []);
+  assert.equal(lib.caseLook("NZXT H511").front, "solid");
+  assert.equal(lib.caseLook("NZXT H5 Flow").front, "mesh");
+});
+
+test("Rack: Luft nimmt nur offene Wege, Dachlüfter passen nur in ihr Dach und kühlen", () => {
+  const unit = (id, pos) => ({ ...lib.RACK_UNITS.find((item) => item.id === id), key: `${id}-${pos}`, pos });
+  for (const cabinet of lib.CABINETS) {
+    const fan = cabinet.roofs?.[0];
+    for (const doorOpen of [true, false]) for (const withFan of fan ? [true, false] : [false]) {
+      const rack = { cabinet, gone: [], units: [unit("usw-48", 3), ...(withFan ? [unit(fan, lib.ROOF)] : [])] };
+      const { shell } = lib.layoutRackPlan(rack, [], doorOpen);
+      if (!shell) continue;
+      const y = shell.low + 200;
+      const device = { min: { x: -300, y, z: -220 }, max: { x: 0, y: y + 44, z: 220 } };
+      for (const path of lib.rackPaths([device], shell)) {
+        const name = `${cabinet.id}, Tür ${doorOpen ? "offen" : "zu"}, ${withFan ? "mit" : "ohne"} Dachlüfter`;
+        if (shell.shut) assert.equal(crossings(path, "x", shell.front).filter((spot) => spot.y > shell.low).length, 0, `${name}: durchs Glas`);
+        if (shell.walled) assert.equal(crossings(path, "x", shell.back).length, 0, `${name}: durch die Rückwand`);
+        if (!shell.roof.length) assert.equal(crossings(path, "y", shell.high).length, 0, `${name}: durchs Dach`);
+      }
+    }
+    for (const id of cabinet.roofs ?? []) {
+      const rack = { cabinet, gone: [], units: [] };
+      assert.equal(lib.unitFit(rack, unit(id), []).pos, lib.ROOF, `${id} in ${cabinet.id}`);
+      assert.ok(lib.rackCooling({ ...rack, units: [unit(id, lib.ROOF)] }).fans > lib.rackCooling(rack).fans);
+    }
+    const foreign = lib.RACK_UNITS.find((item) => item.roof && !cabinet.roofs?.includes(item.id));
+    assert.equal(lib.unitFit({ cabinet, gone: [], units: [] }, unit(foreign.id), []).severity, "block", `${foreign.id} in ${cabinet.id}`);
+  }
 });
 
 test("Katalog: gängige ältere Teile stehen darin und ihr Name findet sie", () => {

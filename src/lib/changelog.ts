@@ -1,6 +1,17 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.13.0",
+    date: "Dezember 2026",
+    notes: [
+      "Luftstrom geht nur noch durch echte Öffnungen. Hinter einer geschlossenen Front oder Glas kommt die Luft durch die Schlitze am Rand und von unten, und Forge rechnet dann mit weniger Luft",
+      "Rack: Bei geschlossener Glastür strömt die Luft unten hinein und oben hinaus. Ohne Öffnung im Dach dreht sie sich im Schrank, und Forge zeigt, wie warm es wird",
+      "Rack: Lüfter zum Nachrüsten, für das Dach oder als Einschub. Dazu eine Konsole mit Bildschirm, Kabelführungen, Fachböden, Lochblenden und fünf weitere Schränke",
+      "Gehäuse in 3D kommen den echten viel näher: Für jedes Modell ist erfasst, ob die Front aus Gitter, Stahl, Glas oder einer Tür besteht, dazu Deckel, Seitenteil und Laufwerksschächte. Neu gebaut sind zum Beispiel NZXT H500 bis H511",
+      "Schwarze Gehäuse sind in 3D besser zu erkennen",
+    ],
+  },
+  {
     version: "1.12.1",
     date: "Dezember 2026",
     notes: ["„Mein PC“: Die Suche zeigt zuerst das Modell, das deiner Eingabe am nächsten kommt. „GTX 1070 Strix“ trug vorher die 1070 Ti ein"],

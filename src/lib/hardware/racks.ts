@@ -3,7 +3,7 @@ import type { CasePart } from "./types";
 /** Eine Höheneinheit in mm. */
 export const HE = 44.45;
 
-export type UnitKind = "server" | "nas" | "ups" | "switch" | "gateway" | "patch" | "pdu" | "shelf" | "panel";
+export type UnitKind = "server" | "nas" | "ups" | "switch" | "gateway" | "patch" | "pdu" | "fan" | "console" | "shelf" | "panel";
 
 /** Ein Gerät für die 19-Zoll-Schienen. Tiefe ab der Frontplatte, ohne Stecker. */
 export type RackUnit = {
@@ -11,7 +11,7 @@ export type RackUnit = {
   brand: string;
   name: string;
   kind: UnitKind;
-  /** Höheneinheiten. 0 steht für eine Leiste, die hinten senkrecht neben den Schienen hängt. */
+  /** Höheneinheiten. 0 steht für eine Leiste, die hinten senkrecht neben den Schienen hängt, oder mit `roof` für einen Lüfter im Dach. */
   u: number;
   depthMm: number;
   /** Länge einer senkrechten Leiste. */
@@ -45,6 +45,15 @@ export type RackUnit = {
   /** Welche Angaben geschätzt sind. */
   guess?: string;
   brush?: boolean;
+  /** Lüfter fürs Rack: Anzahl und was sie freiblasend in m³ je Stunde bewegen. */
+  fans?: number;
+  flow?: number;
+  /** Sitzt im Dach. Welche passen, steht beim Schrank. */
+  roof?: boolean;
+  /** Blende mit Schlitzen statt geschlossen. */
+  vented?: boolean;
+  /** Kabelbügel an der Blende. */
+  rings?: number;
   /** Gehäuse eines selbst gebauten Servers. */
   box?: CasePart;
 };
@@ -63,6 +72,10 @@ export type Cabinet = {
   kg: number;
   price: number;
   door?: "glass" | "mesh";
+  /** Schlitze oder Gitter in Boden und Dach, durch die auch ohne Lüfter Luft zieht. */
+  vents?: boolean;
+  /** Dachlüfter, für die das Dach vorbereitet ist. */
+  roofs?: string[];
   paint: string;
   sourceUrl: string;
   guess?: string;
@@ -76,21 +89,32 @@ const ubiquiti = (page: string) => `https://techspecs.ui.com/unifi/${page}`;
 
 /** Hinten neben den Schienen ist Platz für zwei senkrechte Leisten: 0 hängt links, -1 rechts. */
 export const SIDE_SPOTS = [0, -1];
+/** Platz im Dach für eine Lüftereinheit. */
+export const ROOF = -2;
+/** Durch Glas kommt keine Luft. */
+export const isShut = ({ door }: Pick<Cabinet, "door">) => door === "glass";
+/** Auch hinten zu: an der Wand, oder mit einer Stahltür wie bei Netzwerkschränken. */
+export const isWalled = ({ style, door }: Pick<Cabinet, "style" | "door">) => style === "wall" || (style === "floor" && isShut({ door }));
 export const hasSides = ({ style }: Pick<Cabinet, "style">) => style === "floor" || style === "frame";
 
 export const CABINETS: Cabinet[] = [
-  { id: "digitus-9he", brand: "Digitus", name: "Unique Wandgehäuse 9 HE", style: "wall", units: 9, outerMm: [600, 600, 509], railsMm: [320, 450], loadKg: 100, kg: 23, price: 219, door: "glass", paint: "#7f8688", sourceUrl: assmann("4016032157519") },
-  { id: "digitus-12he", brand: "Digitus", name: "Unique Wandgehäuse 12 HE", style: "wall", units: 12, outerMm: [600, 600, 643], railsMm: [320, 450], loadKg: 100, kg: 26, price: 252, door: "glass", paint: "#7f8688", sourceUrl: assmann("4016032180517") },
+  { id: "u-rack-6", brand: "Ubiquiti", name: "Toolless Mini Rack 6 HE", style: "frame", units: 6, outerMm: [519, 460, 351], railsMm: [440, 440], loadKg: 80, kg: 10.3, price: 299, paint: "#c4c9cd", sourceUrl: ubiquiti("accessories/toolless-mini-rack"), guess: "Schienenabstand und Preis" },
+  { id: "digitus-dyn-9", brand: "Digitus", name: "Dynamic Basic Wandgehäuse 9 HE, flach", style: "wall", units: 9, outerMm: [600, 450, 474], railsMm: [219, 320], loadKg: 60, kg: 18, price: 129, door: "glass", vents: true, roofs: ["fan-2-wm-t"], paint: "#1c1e20", sourceUrl: assmann("4016032257813"), guess: "Preis" },
+  { id: "digitus-9he-sw", brand: "Digitus", name: "Unique Wandgehäuse 9 HE, schwarz", style: "wall", units: 9, outerMm: [600, 600, 509], railsMm: [320, 450], loadKg: 100, kg: 23, price: 219, door: "glass", vents: true, roofs: ["fan-2-wm-t"], paint: "#1c1e20", sourceUrl: assmann("4016032257646"), guess: "Preis" },
+  { id: "lanberg-12", brand: "Lanberg", name: "Wandgehäuse 12 HE, flach", style: "wall", units: 12, outerMm: [600, 450, 640], railsMm: [200, 355], loadKg: 60, kg: 21, price: 119, door: "glass", vents: true, roofs: ["fan-120"], paint: "#1c1e20", sourceUrl: "https://lanberg.eu/en/produkt/WF01-6412-10B", guess: "Kleinster Schienenabstand und Preis" },
+  { id: "triton-18", brand: "Triton", name: "RBA Wandgehäuse 18 HE", style: "wall", units: 18, outerMm: [600, 595, 900], railsMm: [300, 500], loadKg: 100, kg: 30, price: 289, door: "glass", vents: true, roofs: ["fan-120"], paint: "#c9cccb", sourceUrl: "https://download.discomp.cz/Triton/Datasheets/rba_as_en.pdf", guess: "Schienenabstand und Preis" },
+  { id: "digitus-9he", brand: "Digitus", name: "Unique Wandgehäuse 9 HE", style: "wall", units: 9, outerMm: [600, 600, 509], railsMm: [320, 450], loadKg: 100, kg: 23, price: 219, door: "glass", vents: true, roofs: ["fan-2-wm-t"], paint: "#7f8688", sourceUrl: assmann("4016032157519") },
+  { id: "digitus-12he", brand: "Digitus", name: "Unique Wandgehäuse 12 HE", style: "wall", units: 12, outerMm: [600, 600, 643], railsMm: [320, 450], loadKg: 100, kg: 26, price: 252, door: "glass", vents: true, roofs: ["fan-2-wm-t"], paint: "#7f8688", sourceUrl: assmann("4016032180517") },
   { id: "startech-wand-12", brand: "StarTech.com", name: "Wandgestell 12 HE", style: "wallframe", units: 12, outerMm: [520, 508, 641], railsMm: [305, 508], loadKg: 90, kg: 14.6, price: 176, paint: "#1c1f22", sourceUrl: startech("rk12walloa") },
   { id: "startech-12", brand: "StarTech.com", name: "Offenes Rack 12 HE", style: "frame", units: 12, outerMm: [600, 1016, 638], railsMm: [560, 1016], loadKg: 544, kg: 22.7, price: 293, paint: "#1c1f22", sourceUrl: startech("4postrack12u") },
   { id: "startech-25", brand: "StarTech.com", name: "Offenes Rack 25 HE", style: "frame", units: 25, outerMm: [600, 1016, 1225], railsMm: [560, 1016], loadKg: 544, kg: 33, price: 342, paint: "#1c1f22", sourceUrl: startech("4postrack25u") },
   { id: "startech-42", brand: "StarTech.com", name: "Offenes Rack 42 HE", style: "frame", units: 42, outerMm: [600, 1016, 1980], railsMm: [560, 1016], loadKg: 600, kg: 38.5, price: 430, paint: "#1c1f22", sourceUrl: startech("4postrack42") },
-  { id: "apc-24", brand: "APC", name: "NetShelter SX 24 HE", style: "floor", units: 24, outerMm: [600, 1070, 1199], railsMm: [191, 915], loadKg: 1360, kg: 89, price: 1390, door: "mesh", paint: "#1a1d20", sourceUrl: "https://www.se.com/de/de/product/AR3104/" },
-  { id: "digitus-22", brand: "Digitus", name: "Unique Netzwerkschrank 22 HE", style: "floor", units: 22, outerMm: [600, 800, 1164], railsMm: [563, 743], loadKg: 1500, kg: 64.2, price: 549, door: "glass", paint: "#1c1e20", sourceUrl: assmann("4016032332244"), guess: "Preis" },
-  { id: "digitus-26", brand: "Digitus", name: "Unique Serverschrank 26 HE", style: "floor", units: 26, outerMm: [600, 1000, 1340], railsMm: [675, 875], loadKg: 1000, kg: 70, price: 949, door: "mesh", paint: "#1c1e20", sourceUrl: assmann("4016032332503"), guess: "Preis" },
-  { id: "digitus-32", brand: "Digitus", name: "Unique Netzwerkschrank 32 HE", style: "floor", units: 32, outerMm: [600, 600, 1609], railsMm: [363, 543], loadKg: 1500, kg: 60.9, price: 629, door: "glass", paint: "#1c1e20", sourceUrl: assmann("4016032337959"), guess: "Preis" },
-  { id: "digitus-42", brand: "Digitus", name: "Unique Serverschrank 42 HE", style: "floor", units: 42, outerMm: [600, 1000, 2050], railsMm: [675, 875], loadKg: 1000, kg: 115, price: 1289, door: "mesh", paint: "#1c1e20", sourceUrl: assmann("4016032332404") },
-  { id: "apc-42", brand: "APC", name: "NetShelter SX Gen 2, 42 HE", style: "floor", units: 42, outerMm: [600, 1070, 1991], railsMm: [191, 915], loadKg: 1360, kg: 125, price: 1869, door: "mesh", paint: "#1a1d20", sourceUrl: "https://www.se.com/de/de/product/AR3100B2/" },
+  { id: "apc-24", brand: "APC", name: "NetShelter SX 24 HE", style: "floor", units: 24, outerMm: [600, 1070, 1199], railsMm: [191, 915], loadKg: 1360, kg: 89, price: 1390, door: "mesh", vents: true, roofs: ["acf502"], paint: "#1a1d20", sourceUrl: "https://www.se.com/de/de/product/AR3104/" },
+  { id: "digitus-22", brand: "Digitus", name: "Unique Netzwerkschrank 22 HE", style: "floor", units: 22, outerMm: [600, 800, 1164], railsMm: [563, 743], loadKg: 1500, kg: 64.2, price: 549, door: "glass", roofs: ["fan-2-n", "fan-4-b-n"], paint: "#1c1e20", sourceUrl: assmann("4016032332244"), guess: "Preis" },
+  { id: "digitus-26", brand: "Digitus", name: "Unique Serverschrank 26 HE", style: "floor", units: 26, outerMm: [600, 1000, 1340], railsMm: [675, 875], loadKg: 1000, kg: 70, price: 949, door: "mesh", vents: true, roofs: ["fan-4-srv-b", "fan-6-srv"], paint: "#1c1e20", sourceUrl: assmann("4016032332503"), guess: "Preis" },
+  { id: "digitus-32", brand: "Digitus", name: "Unique Netzwerkschrank 32 HE", style: "floor", units: 32, outerMm: [600, 600, 1609], railsMm: [363, 543], loadKg: 1500, kg: 60.9, price: 629, door: "glass", roofs: ["fan-2-n", "fan-4-b-n"], paint: "#1c1e20", sourceUrl: assmann("4016032337959"), guess: "Preis" },
+  { id: "digitus-42", brand: "Digitus", name: "Unique Serverschrank 42 HE", style: "floor", units: 42, outerMm: [600, 1000, 2050], railsMm: [675, 875], loadKg: 1000, kg: 115, price: 1289, door: "mesh", vents: true, roofs: ["fan-4-srv-b", "fan-6-srv"], paint: "#1c1e20", sourceUrl: assmann("4016032332404") },
+  { id: "apc-42", brand: "APC", name: "NetShelter SX Gen 2, 42 HE", style: "floor", units: 42, outerMm: [600, 1070, 1991], railsMm: [191, 915], loadKg: 1814, kg: 122, price: 1869, door: "mesh", vents: true, roofs: ["acf502"], paint: "#1a1d20", sourceUrl: "https://www.se.com/de/de/product/AR3100B2/" },
 ];
 
 const SILVER = "#c4c9cd";
@@ -181,14 +205,35 @@ export const RACK_UNITS: RackUnit[] = [
   { id: "dn-95450", brand: "Digitus", name: "Basis-PDU senkrecht, 24× C13", kind: "pdu", u: 0, longMm: 1141, depthMm: 60, kg: 2.4, watt: 0, supply: 3680, price: 118, cords: 0, sockets: { type: "C13", count: 24, c19: 3 }, plug: "CEE 16 A", paint: BLACK, sourceUrl: assmann("4016032485957") },
   { id: "dn-95451", brand: "Digitus", name: "Basis-PDU senkrecht, 24× C13, 32 A", kind: "pdu", u: 0, longMm: 1389, depthMm: 60, kg: 3, watt: 0, supply: 7360, price: 172, cords: 0, sockets: { type: "C13", count: 24, c19: 4 }, plug: "CEE 32 A", paint: BLACK, sourceUrl: assmann("4016032485964") },
 
+  { id: "dn-95610", brand: "Digitus", name: "Schaltbare Steckdosenleiste 8× C13", kind: "pdu", u: 1, depthMm: 160, kg: 3, watt: 0, supply: 3680, price: 329, cords: 0, sockets: { type: "C13", count: 8 }, plug: "Schuko", paint: BLACK, sourceUrl: assmann("4016032467403"), guess: "Stecker, Leistung und Preis" },
+
+  // Luftmenge freiblasend laut Datenblatt. 18 W je 120-mm-Lüfter nennt Digitus nur beim baugleichen FAN-2-WM-I.
+  { id: "fan-2-wm-t", brand: "Digitus", name: "Dachlüfter für Wandgehäuse, 2 Lüfter", kind: "fan", u: 0, roof: true, fans: 2, flow: 276, depthMm: 164, kg: 1.9, watt: 36, price: 129, cords: 1, db: 55, paint: "#7f8688", sourceUrl: assmann("4016032158752"), guess: "Leistung" },
+  { id: "fan-120", brand: "Zubehör", name: "Dachlüfter, 2× 120 mm mit Schutzgitter", kind: "fan", u: 0, roof: true, fans: 2, flow: 300, depthMm: 164, kg: 1.4, watt: 36, price: 45, cords: 1, db: 48, paint: BLACK, guess: "Alle Werte, gerechnet mit üblichen Lüftern für 230 V" },
+  { id: "fan-2-n", brand: "Digitus", name: "Dachlüfter für Netzwerkschränke, 2 Lüfter", kind: "fan", u: 0, roof: true, fans: 2, flow: 276, depthMm: 164, kg: 3.3, watt: 36, price: 149, cords: 1, db: 55, paint: "#9aa1a6", sourceUrl: assmann("4016032331230"), guess: "Leistung und Preis" },
+  { id: "fan-4-b-n", brand: "Digitus", name: "Dachlüfter für Netzwerkschränke, 4 Lüfter", kind: "fan", u: 0, roof: true, fans: 4, flow: 552, depthMm: 294, kg: 3.9, watt: 72, price: 190, cords: 1, db: 60, paint: BLACK, sourceUrl: assmann("4016032332855"), guess: "Leistung" },
+  { id: "fan-4-srv-b", brand: "Digitus", name: "Dachlüfter für Serverschränke, 4 Lüfter", kind: "fan", u: 0, roof: true, fans: 4, flow: 552, depthMm: 294, kg: 4.4, watt: 72, price: 268, cords: 1, db: 54, paint: BLACK, sourceUrl: assmann("4016032332831"), guess: "Leistung" },
+  { id: "fan-6-srv", brand: "Digitus", name: "Dachlüfter für Serverschränke, 6 Lüfter", kind: "fan", u: 0, roof: true, fans: 6, flow: 828, depthMm: 294, kg: 5.4, watt: 108, price: 329, cords: 1, db: 56, paint: BLACK, sourceUrl: assmann("4016032336389"), guess: "Leistung, Lautstärke und Preis" },
+  { id: "acf502", brand: "APC", name: "Dachlüfter für NetShelter SX (ACF502)", kind: "fan", u: 0, roof: true, fans: 4, flow: 629, depthMm: 294, kg: 10, watt: 80, price: 690, cords: 1, db: 51, paint: BLACK, sourceUrl: "https://www.se.com/de/de/product/ACF502/", guess: "Anzahl der Lüfter, Gewicht, Leistung und Preis" },
+  { id: "fan-2-ho", brand: "Digitus", name: "Lüftereinschub 1 HE, 2 Lüfter", kind: "fan", u: 1, fans: 2, flow: 276, depthMm: 220, kg: 3.5, watt: 36, price: 115, cords: 1, db: 55, paint: BLACK, sourceUrl: assmann("4016032185789"), guess: "Leistung und Preis" },
+  { id: "fan-4-ho", brand: "Digitus", name: "Lüftereinschub 1 HE, 4 Lüfter", kind: "fan", u: 1, fans: 4, flow: 552, depthMm: 400, kg: 6.3, watt: 72, price: 189, cords: 1, db: 60, paint: BLACK, sourceUrl: assmann("4016032189909"), guess: "Tiefe, Leistung und Preis" },
+
   { id: "dn-91624s", brand: "Digitus", name: "Patchpanel 24× Cat 6", kind: "patch", u: 1, depthMm: 109, kg: 1.4, watt: 0, price: 42, cords: 0, rj45: 24, paint: "#9aa1a6", sourceUrl: assmann("4016032241614"), guess: "Preis" },
   { id: "cabshelfv", brand: "StarTech.com", name: "Fachboden 2 HE, trägt 22 kg", kind: "shelf", u: 2, depthMm: 406, kg: 2.5, watt: 0, price: 71, cords: 0, paint: BLACK, sourceUrl: startech("cabshelfv") },
+  { id: "tray-1", brand: "Digitus", name: "Fachboden 1 HE, trägt 15 kg", kind: "shelf", u: 1, depthMm: 250, kg: 1.2, watt: 0, price: 24, cords: 0, paint: BLACK, sourceUrl: assmann("4016032185772"), guess: "Preis" },
+  { id: "tray-2", brand: "Digitus", name: "Fachboden 2 HE, trägt 25 kg", kind: "shelf", u: 2, depthMm: 352, kg: 2, watt: 0, price: 32, cords: 0, paint: BLACK, sourceUrl: assmann("4016032222613"), guess: "Preis" },
+  { id: "tray-800", brand: "Digitus", name: "Fachboden zum Ausziehen, trägt 25 kg", kind: "shelf", u: 1, depthMm: 568, kg: 3.3, watt: 0, price: 69, cords: 0, paint: "#9aa1a6", sourceUrl: assmann("4016032135470"), guess: "Preis" },
+  { id: "kvm-17", brand: "Digitus", name: "Konsole mit 17-Zoll-Bildschirm und Tastatur", kind: "console", u: 1, depthMm: 600, kg: 15, watt: 30, price: 690, cords: 1, paint: BLACK, sourceUrl: assmann("4016032449294"), guess: "Tiefe, Gewicht und Preis" },
+  { id: "org-1u", brand: "Digitus", name: "Kabelführung 1 HE, 4 Bügel", kind: "panel", rings: 4, u: 1, depthMm: 12, kg: 0.25, watt: 0, price: 15, cords: 0, paint: BLACK, sourceUrl: assmann("4016032459163"), guess: "Preis" },
+  { id: "org-2u", brand: "Digitus", name: "Kabelführung 2 HE, 5 Bügel", kind: "panel", rings: 5, u: 2, depthMm: 12, kg: 0.65, watt: 0, price: 19, cords: 0, paint: BLACK, sourceUrl: assmann("4016032246138"), guess: "Preis" },
+  { id: "vent-1", brand: "StarTech.com", name: "Blende mit Lüftungsschlitzen 1 HE", kind: "panel", vented: true, u: 1, depthMm: 12, kg: 0.3, watt: 0, price: 17, cords: 0, paint: BLACK, sourceUrl: startech("rkpnltl1uv"), guess: "Gewicht und Preis" },
+  { id: "blank-2", brand: "Digitus", name: "Blindblende 2 HE", kind: "panel", u: 2, depthMm: 10, kg: 0.4, watt: 0, price: 11, cords: 0, paint: "#9aa1a6", sourceUrl: assmann("4016032135289"), guess: "Preis" },
   { id: "blank-1", brand: "Zubehör", name: "Blindblende 1 HE", kind: "panel", u: 1, depthMm: 10, kg: 0.3, watt: 0, price: 8, cords: 0, paint: BLACK, guess: "Gewicht und Preis" },
   { id: "brush-1", brand: "Zubehör", name: "Bürstenblende 1 HE", kind: "panel", brush: true, u: 1, depthMm: 20, kg: 0.4, watt: 0, price: 14, cords: 0, paint: BLACK, guess: "Gewicht und Preis" },
 ];
 
 export const RACK_TEMPLATES: RackTemplate[] = [
-  { id: "wand", name: "Heimnetz an der Wand", blurb: "Patchpanel, PoE-Switch, Gateway und NAS in 12 HE.", cabinet: "digitus-12he", refs: ["dn-91624s", "usw-24-poe", "brush-1", "udm-pro", "dn-95402", "rs1221"] },
+  { id: "wand", name: "Heimnetz an der Wand", blurb: "Patchpanel, PoE-Switch, Gateway und NAS in 12 HE, mit Lüfter im Dach.", cabinet: "digitus-12he", refs: ["fan-2-wm-t", "dn-91624s", "usw-24-poe", "brush-1", "udm-pro", "dn-95402", "rs1221"] },
   { id: "homelab", name: "Homelab im offenen Rack", blurb: "Eigener EPYC-Server mit NAS, Netzwerk und USV in 25 HE.", cabinet: "startech-25", refs: ["smt1500", "template:epyc-rack", "rs1221", "dn-91624s", "crs326", "udm-pro", "dn-95404"] },
   { id: "firma", name: "Serverschrank fürs Büro", blurb: "Drei Server, Speicher und 10-Gigabit-Netz hinter einer großen USV.", cabinet: "apc-42", refs: ["smt3000", "r760xs", "r760xs", "r660xs", "rs2423", "dn-91624s", "usw-pro-24-poe", "usw-aggregation", "udm-pro", "dn-95404"] },
 ];

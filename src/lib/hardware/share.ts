@@ -2,7 +2,7 @@ import { getPart } from "./catalog";
 import { MAX_MULTI } from "./mutate";
 import { isProfile } from "./profiles";
 import { unitByRef, type RackPlan } from "./rack-plan";
-import { CABINETS, SIDE_SPOTS } from "./racks";
+import { CABINETS, ROOF } from "./racks";
 import type { Build, BuildParts, Resolution, Side } from "./types";
 
 export type SharedBuild = Pick<Build, "name" | "profile" | "resolution" | "parts" | "budget" | "owned" | "radiatorSide">;
@@ -84,7 +84,7 @@ export function readRack(raw: unknown): SharedRack | undefined {
   const items = data.i.slice(0, MAX_ITEMS).flatMap((item: unknown) => {
     if (!Array.isArray(item)) return [];
     const [ref, pos, id, count] = item as unknown[];
-    if (!Number.isInteger(ref) || !refs[ref as number] || !Number.isInteger(pos) || (pos as number) < Math.min(...SIDE_SPOTS) || (pos as number) > cabinet.units) return [];
+    if (!Number.isInteger(ref) || !refs[ref as number] || !Number.isInteger(pos) || (pos as number) < ROOF || (pos as number) > cabinet.units) return [];
     const filled = typeof id === "string" && getPart(id)?.category === "storage" && Number.isInteger(count) && (count as number) > 0;
     return [{ ref: ref as number, pos: pos as number, ...(filled ? { disks: { id: id as string, count: count as number } } : {}) }];
   });

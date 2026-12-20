@@ -122,3 +122,6 @@ export function advisedPsu(draw: Pick<Draw, "watts" | "peak">, gpu?: Gpu): numbe
   const need = Math.max(draw.watts * 1.25, draw.peak, gpu?.psuMin ?? 0);
   return [300, 450, 550, 650, 750, 850, 1000, 1200, 1300, 1600].find((watts) => watts >= need) ?? 2000;
 }
+
+/** Was ein Kubikmeter Luft je Stunde bei einem Grad Erwärmung an Watt mitnimmt. */
+export const AIR_WATT = 0.335;

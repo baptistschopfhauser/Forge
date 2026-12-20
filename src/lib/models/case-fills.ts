@@ -119,6 +119,10 @@ export function drawFill(kit: Kit, fill: Fill, w: number, h: number, { paint, ti
     case "dots":
       kit.plate(M.paint(paint), polygon([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]), 2, [0, 0, -2]);
       return kit.print(dots(w, h, punched), w, h, [0, 0, 0.1]);
+    case "pane":
+      // Getöntes Glas, dahinter sieht man die Lüfter.
+      kit.box(M.glass(), [w - 1, h - 1, 4], [0, 0, -2], 1);
+      return frameOf(kit, w, h, M.gloss("#08090a"), 5, 3);
     case "door":
       // Tür mit silberner Griffleiste.
       kit.plate(M.paint(paint), roundedRect(w, h, 3), 4, [0, 0, -4], [0, 0, 0], 1.2);
@@ -149,7 +153,8 @@ export function drawFace(kit: Kit, w: number, h: number, look: CaseLook, { paint
       top -= high;
     }
     kit.box(M.plastic("#0a0c0d"), [w - 8, h - 8, 1], [0, 0, -7]);
-  } else if (face === "solid" || face === "brushed" || face === "fabric") {
+  } else if (face === "pane" || face === "door" || face === "wood") drawFill(kit, face, w, h, tones);
+  else if (face === "solid" || face === "brushed" || face === "fabric") {
     kit.plate(face === "solid" ? M.paint(paint) : face === "fabric" ? M.fabric(paint) : M.brushed(isLight(paint) ? "#c9cecf" : shade(paint, 0.12)), roundedRect(w, h, radius), 4, [0, 0, -4], [0, 0, 0], 1.4);
   } else {
     const [iw, ih] = [w - rim * 2 - flank, h - rim * 2 - chin - brow];
@@ -163,6 +168,11 @@ export function drawFace(kit: Kit, w: number, h: number, look: CaseLook, { paint
     if (look.seam) kit.box(M.glow(look.seam, 1.5), [w - 2, 2, 1], [0, -h / 2 + rim + chin - 3, 0.3]);
   }
   for (const at of look.lines ?? []) kit.box(look.lineTone === "rgb" ? M.rgb() : M.glow(look.lineTone!, 1.5), [3, h - radius * 2 - 10, 1.4], [(at * w) / 2, 0, 0.4]);
+  // Schräge Kunststoffleisten, zwischen denen die Front schmaler wird.
+  if (look.wings) for (const side of [-1, 1]) {
+    const edge = polygon([[0, h / 2], [-0.05 * w, h / 2], [-0.15 * w, h * 0.12], [-0.1 * w, -h * 0.3], [-0.04 * w, -h / 2], [0, -h / 2]].map(([x, y]): Point => [side * (w / 2 + x), y]));
+    kit.plate(M.plastic(isLight(paint) ? "#2a2e32" : "#0f1113"), edge, 9, [0, 0, 0], [0, 0, 0], 2);
+  }
   if (look.tag) {
     kit.box(M.metal("#c3c9cc", 0.3), [30, 11, 1.6], [-w / 2 + rim + 24, -h / 2 + Math.max(rim + 14, chin / 2), 1], 0.5);
     kit.print(lettering(brand.toLowerCase(), "#15181a", { ratio: 4 }), 24, 6, [-w / 2 + rim + 24, -h / 2 + Math.max(rim + 14, chin / 2), 1.95]);

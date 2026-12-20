@@ -3,14 +3,14 @@ import { getPart, PARTS_BY } from "./catalog";
 import { totalPrice } from "./estimate";
 import { diskLine, rigGrams } from "./facts";
 import { addLevels, noise } from "./noise";
-import { powerDraw, wallWatts } from "./power";
-import { CABINETS, hasSides, HE, RACK_UNITS, SIDE_SPOTS, type Cabinet, type RackTemplate, type RackUnit, type UnitKind } from "./racks";
+import { AIR_WATT, powerDraw, wallWatts } from "./power";
+import { CABINETS, hasSides, HE, isShut, RACK_UNITS, ROOF, SIDE_SPOTS, type Cabinet, type RackTemplate, type RackUnit, type UnitKind } from "./racks";
 import { resolve } from "./resolve";
 import { templateById } from "./templates";
 import type { Build, Check, Storage } from "./types";
 
 /**
- * `pos` ist die unterste Höheneinheit, gezählt ab 1 von unten. Senkrechte Leisten sitzen auf `SIDE_SPOTS`.
+ * `pos` ist die unterste Höheneinheit, gezählt ab 1 von unten. Senkrechte Leisten sitzen auf `SIDE_SPOTS`, Dachlüfter auf `ROOF`.
  * `ref` ist ein Gerät, `build:<id>` oder `template:<id>`. `disks` sind die Laufwerke in einem fertigen Server oder NAS.
  */
 export type RackItem = { key: string; ref: string; pos: number; disks?: { id: string; count: number } };
@@ -25,8 +25,8 @@ const PLUGS = 60;
 const VOLT = 230;
 const byId = new Map(RACK_UNITS.map((unit) => [unit.id, unit]));
 /** Schweres nach unten, Netzwerk nach oben. Was oben sitzt, steht hier in der Reihenfolge von oben. */
-const LOW: UnitKind[] = ["ups", "server", "nas", "shelf"];
-const HIGH: UnitKind[] = ["patch", "switch", "gateway", "pdu", "panel"];
+const LOW: UnitKind[] = ["ups", "server", "nas", "console", "shelf"];
+const HIGH: UnitKind[] = ["fan", "patch", "switch", "gateway", "pdu", "panel"];
 
 /** Ein selbst gebauter Rechner im Rackgehäuse. Andere Gehäuse passen nicht auf die Schienen. */
 export function buildUnit(build: Pick<Build, "name" | "parts"> & Partial<Build>, ref: string): RackUnit | undefined {
@@ -78,11 +78,14 @@ export function resolveRack(plan: RackPlan, builds: Build[]): Rack {
 
 const overlap = (a: Pick<Placed, "pos" | "u">, b: Pick<Placed, "pos" | "u">) => (a.u && b.u ? a.pos < b.pos + b.u && b.pos < a.pos + a.u : !a.u && !b.u && a.pos === b.pos);
 const isFree = ({ cabinet, units }: Rack, pos: number, u: number, except?: string) =>
-  (u ? pos >= 1 && pos + u - 1 <= cabinet.units : hasSides(cabinet) && SIDE_SPOTS.includes(pos)) && !units.some((unit) => unit.key !== except && overlap(unit, { pos, u }));
+  (!u || (pos >= 1 && pos + u - 1 <= cabinet.units)) && !units.some((unit) => unit.key !== except && overlap(unit, { pos, u }));
+type Seat = Pick<RackUnit, "kind" | "u"> & Partial<Pick<RackUnit, "id" | "roof">>;
+/** Plätze ohne Höheneinheit: hinten neben den Schienen oder im Dach. */
+const offRails = (cabinet: Cabinet, { id, roof }: Seat) => (roof ? (cabinet.roofs?.includes(id!) ? [ROOF] : []) : hasSides(cabinet) ? SIDE_SPOTS : []);
 
 /** Freier Platz für ein Gerät, Schweres von unten gesucht, Netzwerk von oben. */
-export function freeSlot(rack: Rack, unit: Pick<RackUnit, "kind" | "u">, [from, to] = [1, rack.cabinet.units]): number | undefined {
-  if (!unit.u) return SIDE_SPOTS.find((pos) => (to > 0 || (pos >= from && pos <= to)) && isFree(rack, pos, 0));
+export function freeSlot(rack: Rack, unit: Seat, [from, to] = [1, rack.cabinet.units]): number | undefined {
+  if (!unit.u) return offRails(rack.cabinet, unit).find((pos) => (to > 0 || (pos >= from && pos <= to)) && isFree(rack, pos, 0));
   const spots = Array.from({ length: Math.max(0, to - from + 2 - unit.u) }, (_, index) => from + index);
   return (HIGH.includes(unit.kind) ? spots.reverse() : spots).find((pos) => isFree(rack, pos, unit.u));
 }
@@ -91,7 +94,7 @@ export function freeSlot(rack: Rack, unit: Pick<RackUnit, "kind" | "u">, [from, 
 export function shiftSlot(rack: Rack, key: string, step: 1 | -1): number | undefined {
   const unit = rack.units.find((item) => item.key === key);
   if (!unit) return undefined;
-  if (!unit.u) return SIDE_SPOTS.find((pos) => isFree(rack, pos, 0, key) && pos !== unit.pos);
+  if (!unit.u) return offRails(rack.cabinet, unit).find((pos) => isFree(rack, pos, 0, key) && pos !== unit.pos);
   for (let pos = unit.pos + step; pos >= 1 && pos + unit.u - 1 <= rack.cabinet.units; pos += step) if (isFree(rack, pos, unit.u, key)) return pos;
   return undefined;
 }
@@ -165,6 +168,19 @@ export function rackTotals({ cabinet, units }: Rack) {
   };
 }
 
+/** So viel wärmer als der Raum darf es im geschlossenen Schrank werden. */
+const WARMER = 15;
+/**
+ * Was ein geschlossener Schrank je Grad an Watt abgibt: über die Wände nach IEC TR 60890 mit 5,5 W je m² und K, und über seine Lüfter.
+ * Gegen Gitter, Filter und Kabel bleibt von der Herstellerangabe etwa die Hälfte, ein Einschub ohne Öffnung im Dach wälzt nur um.
+ */
+export function rackCooling({ cabinet, units }: Rack) {
+  const [w, d, h] = cabinet.outerMm.map((value) => value / 1000);
+  const roof = sum(units.filter((unit) => unit.roof), (unit) => unit.flow);
+  const trays = cabinet.vents || roof ? sum(units.filter((unit) => unit.u), (unit) => unit.flow) : 0;
+  return { walls: 5.5 * (1.8 * h * (w + d) + 1.4 * w * d), fans: AIR_WATT * 0.5 * Math.max(roof, trays * 0.6) };
+}
+
 /** Lautstärke unter Last in 1 m Abstand. Ohne Herstellerangabe nach Bauart geschätzt. */
 export function unitNoise({ kind, u, db, watt, poe }: RackUnit): number {
   if (db !== undefined) return db;
@@ -211,7 +227,10 @@ export function auditRack(rack: Rack): Check[] {
   else if (high.length || clash.length) add({ id: "units", severity: "block", ...space, title: high.length ? "Ein Gerät ragt aus dem Rack" : "Zwei Geräte belegen dieselbe Höhe", detail: "„Automatisch anordnen“ verteilt alles neu.", keys: [...high, ...clash].map((unit) => unit.key) });
   else add({ id: "units", severity: "ok", ...space, title: "Alles findet Platz", detail: "", basis: "norm" });
 
-  const upright = units.filter((unit) => !unit.u);
+  const lost = units.filter((unit) => unit.roof && !cabinet.roofs?.includes(unit.id));
+  if (lost.length) add({ id: "roof", severity: "block", group: "masse", label: "Dachlüfter", title: `${title(lost[0])} passt nicht auf dieses Dach`, detail: cabinet.roofs?.length ? "Für diesen Schrank gibt es einen eigenen Dachlüfter." : "Das Dach hat keinen vorbereiteten Platz. Nimm einen Lüftereinschub mit 1 HE.", keys: lost.map((unit) => unit.key) });
+
+  const upright = units.filter((unit) => !unit.u && !unit.roof);
   const long = upright.filter((unit) => unit.longMm! > cabinet.units * HE);
   const side = { group: "masse" as const, label: "Senkrechte Leisten", basis: "norm" as const };
   if (upright.length && !hasSides(cabinet)) add({ id: "side", severity: "block", ...side, title: "Kein Platz für senkrechte Leisten", detail: "Im Wandgehäuse hängt hinten nichts neben den Schienen. Nimm eine Leiste mit 1 HE.", keys: upright.map((unit) => unit.key) });
@@ -222,7 +241,7 @@ export function auditRack(rack: Rack): Check[] {
   const limit = cabinet.railsMm[1];
   // Gleiche Geräte ergeben eine Meldung, sonst steht sie im vollen Rack zwanzigmal da.
   const alike = new Map<string, Placed[]>();
-  for (const unit of units) alike.set(title(unit), [...(alike.get(title(unit)) ?? []), unit]);
+  for (const unit of units) if (!unit.roof) alike.set(title(unit), [...(alike.get(title(unit)) ?? []), unit]);
   for (const same of alike.values()) {
     const unit = same.reduce((a, b) => (b.depthMm > a.depthMm ? b : a));
     // Mit der Anzahl: Ein weiteres zu tiefes Gerät ist ein neuer Befund.
@@ -243,7 +262,7 @@ export function auditRack(rack: Rack): Check[] {
   const wall = cabinet.style === "wall" || cabinet.style === "wallframe";
   if (wall) add({ id: "wall", severity: "info", group: "masse", label: "Wandmontage", title: `Die Wand trägt etwa ${kg(total.kg + cabinet.kg)}`, detail: "Schrank und Geräte zusammen. In Gipskarton brauchst du dafür eine Unterkonstruktion." });
   else if (total.kg > 40) {
-    const centre = sum(units, (unit) => unit.kg * (unit.u ? (unit as Placed).pos - 1 + unit.u / 2 : unit.longMm! / HE / 2)) / total.kg / cabinet.units;
+    const centre = sum(units, (unit) => unit.kg * (unit.u ? (unit as Placed).pos - 1 + unit.u / 2 : unit.roof ? cabinet.units : unit.longMm! / HE / 2)) / total.kg / cabinet.units;
     const heavy = { group: "masse" as const, label: "Schwerpunkt", need: `${Math.round(centre * 100)} % der Höhe`, have: "bis 50 %", basis: "schaetzung" as const };
     if (centre > 0.5) add({ id: "tilt", severity: "warn", ...heavy, title: "Das Rack ist kopflastig", detail: "Ausgezogene Server können es kippen. Setz USV und Server nach unten." });
     else add({ id: "tilt", severity: "ok", ...heavy, title: "Schwerpunkt liegt unten", detail: "" });
@@ -284,13 +303,14 @@ export function auditRack(rack: Rack): Check[] {
     }
   }
 
-  if (cabinet.door === "glass" && total.watt) {
-    // Abgabe über die Schrankwände nach IEC TR 60890, 5,5 W je m² und K bei 15 K über Raumtemperatur. PoE-Leistung wird anderswo warm.
-    const [w, d, h] = cabinet.outerMm.map((value) => value / 1000);
-    const cool = 5.5 * 15 * (1.8 * h * (w + d) + 1.4 * w * d);
+  if (isShut(cabinet) && total.watt) {
+    const { walls, fans } = rackCooling(rack);
+    const cool = WARMER * (walls + fans);
+    const fit = RACK_UNITS.find((unit) => unit.roof && cabinet.roofs?.includes(unit.id));
     const heat = { group: "kuehlung" as const, label: "Abwärme", need: watts(total.watt), have: watts(cool), fill: total.watt / cool, basis: "schaetzung" as const };
-    if (total.watt > cool) add({ id: "heat", severity: "warn", ...heat, title: "Der Schrank wird warm", detail: "Hinter der Glastür staut sich die Luft. Plane einen Dachlüfter ein oder lass die Tür offen." });
-    else add({ id: "heat", severity: "ok", ...heat, title: "Wärme geht über die Wände ab", detail: "Gerechnet ohne Lüfter, mit 15 °C über Raumtemperatur." });
+    if (total.watt > cool) add({ id: "heat", severity: "warn", ...heat, title: "Der Schrank wird zu warm", detail: fans ? "Auch mit Lüftern staut sich die Wärme hinter der geschlossenen Tür. Nimm einen Schrank mit gelochter Tür oder lass die Tür offen."
+      : `Hinter der geschlossenen Tür staut sich die Luft. ${fit && !units.some((unit) => unit.roof) ? `Setz den Dachlüfter ${title(fit)} ein` : "Setz einen Lüftereinschub ein"} oder lass die Tür offen.` });
+    else add({ id: "heat", severity: "ok", ...heat, title: fans ? "Die Lüfter schaffen die Wärme hinaus" : "Wärme geht über die Wände ab", detail: `Gerechnet mit geschlossener Tür, innen ${WARMER} °C über Raumtemperatur.` });
   }
 
   const loud = Math.round(addLevels(units.map(unitNoise)));
@@ -324,7 +344,7 @@ export type RackFit = { severity: "ok" | "warn" | "block"; title: string; pos?: 
 /** Was sich ändert, wenn ein Gerät dazukommt. `range` begrenzt auf eine Lücke. */
 export function unitFit(rack: Rack, unit: RackUnit, before: Check[], range?: [number, number]): RackFit {
   const pos = freeSlot(rack, unit, range);
-  if (pos === undefined) return { severity: "block", title: unit.u ? `Keine ${unit.u} HE am Stück frei` : hasSides(rack.cabinet) ? "Hinten hängen schon zwei Leisten" : "Wandgehäuse haben hinten keinen Platz dafür" };
+  if (pos === undefined) return { severity: "block", title: unit.u ? `Keine ${unit.u} HE am Stück frei` : unit.roof ? (rack.cabinet.roofs?.includes(unit.id) ? "Im Dach sitzt schon ein Lüfter" : "Das Dach ist dafür nicht vorbereitet") : hasSides(rack.cabinet) ? "Hinten hängen schon zwei Leisten" : "Wandgehäuse haben hinten keinen Platz dafür" };
   const known = new Set(before.filter((check) => check.severity !== "ok").map(keyOf));
   const fresh = auditRack({ ...rack, units: [...rack.units, { ...unit, key: "neu", pos }] }).filter((check) => !known.has(keyOf(check)));
   const worst = fresh.find((check) => check.severity === "block") ?? fresh.find((check) => check.severity === "warn");

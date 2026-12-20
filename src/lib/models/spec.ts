@@ -4,6 +4,7 @@ import { ramLook } from "@/lib/hardware/specs";
 import type { CasePart, Cooler, Cpu, Expansion, Fan, FormFactor, Gpu, LoopPart, Memory, Monitor, Motherboard, Psu, Storage } from "@/lib/hardware/types";
 import type { BoardSpec, SocketKind } from "./board";
 import { boardLook } from "./board-looks";
+import { caseLook } from "./case-looks";
 import { airLook, type AirSpec, airTowers } from "./coolers";
 import { driveLook, type DriveSpec } from "./drives";
 import { fanLook, type FanSpec } from "./fans";
@@ -208,9 +209,12 @@ export function cardSpec(card: Expansion): CardSpec {
 }
 
 /** Außenmaß als Tiefe, Höhe, Breite. Ohne Herstellerangabe aus Volumen und Freigängen geschätzt. */
+/** Die Front, wie sie wirklich gebaut ist. Im Katalog steht nur eine grobe Einteilung. */
+export const faceOf = (box?: CasePart) => box && (caseLook(`${box.brand} ${box.name}`).front ?? box.face);
+
 export function caseOuter(box: CasePart): V3 {
   // In den Glassäulen steht das Board quer zur Front, gezeichnet wird es immer zum Fenster hin.
-  if (box.outerMm && box.silhouette === "column" && box.face === "glass") return [box.outerMm[0], box.outerMm[2], box.outerMm[1]];
+  if (box.outerMm && box.silhouette === "column" && faceOf(box) === "glass") return [box.outerMm[0], box.outerMm[2], box.outerMm[1]];
   if (box.outerMm) return [box.outerMm[1], box.outerMm[2], box.outerMm[0]];
   const litres = box.volumeL * 1e6;
   const clamp = (value: number, low: number, high: number) => Math.round(Math.min(high, Math.max(low, value)));

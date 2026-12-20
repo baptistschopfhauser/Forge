@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import type { Spec } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
-import { cabinetBase, portOf, stripSpots } from "@/lib/models/rack";
-import { HE, type RackUnit } from "./racks";
+import { cabinetBase, portOf, roofX, stripSpots } from "@/lib/models/rack";
+import type { Shell } from "./air-paths";
+import { HE, isShut, isWalled, type RackUnit } from "./racks";
 import type { Placed, Rack } from "./rack-plan";
 import { layoutPart, type Tone } from "./rig-layout";
 import type { Check } from "./types";
@@ -13,8 +14,8 @@ export type RackPiece = { key: string; unit?: string; name?: string; piece?: "do
 export function layoutUnit(unit: RackUnit): { spec: Spec; matrix: THREE.Matrix4 }[] {
   // Die Haltewinkel der Rackgehäuse sitzen 3 mm hinter der Front.
   if (unit.box) return layoutPart(unit.box).map(({ spec, matrix }) => ({ spec, matrix: new THREE.Matrix4().makeTranslation(3 - unit.box!.outerMm![1] / 2, 0, 0).multiply(matrix) }));
-  const { u, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, name, longMm } = unit;
-  return [{ spec: { kind: "unit", type: unit.kind, u, depth: unit.depthMm, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, label: name, long: longMm }, matrix: new THREE.Matrix4() }];
+  const { u, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, name, longMm, fans, roof, vented, rings } = unit;
+  return [{ spec: { kind: "unit", type: unit.kind, u, depth: unit.depthMm, paint, rj45, sfp, poe, bays, sockets, brush, brand, cords, label: name, long: longMm, fans, roof, vented, rings }, matrix: new THREE.Matrix4() }];
 }
 
 const CORDS = ["#3f7fd6", "#3f7fd6", "#e8eae8", "#3f7fd6", "#e6b15a", "#e8eae8"];
@@ -64,7 +65,7 @@ export function layoutRackPlan(rack: Rack, checks: Check[], doorOpen: boolean) {
   const open = cabinet.style === "frame" || cabinet.style === "wallframe";
   // Offene Gestelle zieht man auf die Gerätetiefe, im Schrank sitzen die hinteren Schienen üblich bei 740 mm.
   const rear = open ? Math.min(far, Math.max(near, deepest)) : Math.min(far, Math.max(near, cabinet.style === "floor" ? 740 : far));
-  const base = { kind: "cabinet" as const, style: cabinet.style, units: cabinet.units, outer: [W, open ? rear : D, H] as [number, number, number], rear, door: cabinet.door, paint: cabinet.paint };
+  const base = { kind: "cabinet" as const, style: cabinet.style, units: cabinet.units, outer: [W, open ? rear : D, H] as [number, number, number], rear, door: cabinet.door, vents: cabinet.vents, paint: cabinet.paint };
   const { front, low } = cabinetBase(base);
   const pieces: RackPiece[] = [{ key: "body", spec: { ...base, piece: "body" }, matrix: new THREE.Matrix4() }];
   if (!open) pieces.push({ key: "side", piece: "side", spec: { ...base, piece: "side" }, matrix: new THREE.Matrix4() });
@@ -74,8 +75,15 @@ export function layoutRackPlan(rack: Rack, checks: Check[], doorOpen: boolean) {
   for (const unit of units) {
     const bad = checks.filter((check) => check.partIds.includes(unit.key));
     const tone: Tone = bad.some((check) => check.severity === "block") ? "bad" : bad.some((check) => check.severity === "warn") ? "warn" : "ok";
-    const seat = !unit.u ? sideSeat(rack, unit, rear) : new THREE.Matrix4().makeTranslation(0, (unit.pos - 1 + unit.u / 2) * HE, 0);
+    const seat = unit.roof ? new THREE.Matrix4().makeTranslation(roofX(base), low + H, 0) : !unit.u ? sideSeat(rack, unit, rear) : new THREE.Matrix4().makeTranslation(0, (unit.pos - 1 + unit.u / 2) * HE, 0);
     layoutUnit(unit).forEach(({ spec, matrix }, index) => pieces.push({ key: `${unit.key}-${index}`, unit: unit.key, name: `${unit.brand} ${unit.name}`, spec, matrix: seat.clone().multiply(matrix), tone: index ? "ok" : tone }));
   }
-  return { pieces: [...pieces, ...patchCords(units), ...powerCords(rack, rear)], low, size: [open ? rear : D, H, W] as [number, number, number] };
+  // Wo die Luft hinein und hinaus kann.
+  const x = roofX(base);
+  const fans = units.some((unit) => unit.roof);
+  const shell: Shell | undefined = open ? undefined : {
+    front, back: front - D, low, high: low + H, shut: isShut(cabinet) && !doorOpen, walled: isWalled(cabinet),
+    roof: fans || (cabinet.vents && cabinet.style === "wall") ? [[x, -67], [x, 67]] : [],
+  };
+  return { shell, pieces: [...pieces, ...patchCords(units), ...powerCords(rack, rear)], low, size: [open ? rear : D, H, W] as [number, number, number] };
 }

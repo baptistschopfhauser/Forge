@@ -35,6 +35,8 @@ export function StudioLight({ size }: { size: number }) {
         <Lightformer form="rect" intensity={2} position={[4.5, 1, 2]} rotation={[0, -Math.PI / 2.6, 0]} scale={[1.2, 5, 1]} color="#fff1e2" />
         <Lightformer form="rect" intensity={1.8} position={[-4.5, 1.2, 1]} rotation={[0, Math.PI / 2.4, 0]} scale={[0.8, 5, 1]} color="#cfe0ff" />
         <Lightformer form="rect" intensity={1.1} position={[0, 0.4, 5]} scale={[6, 1.4, 1]} />
+        {/* Steht so, dass sich eine glatte schwarze Front darin spiegelt und nicht als Loch erscheint. */}
+        <Lightformer form="rect" intensity={2.4} position={[3.4, 0.9, -3.6]} target={[0, 0, 0]} scale={[3.4, 4, 1]} color="#dbe6f0" />
         <Lightformer form="rect" intensity={0.5} position={[0, -3, 2]} rotation={[Math.PI / 2, 0, 0]} scale={[6, 4, 1]} color="#8fa3b0" />
       </Environment>
     </>
