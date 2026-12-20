@@ -34,6 +34,17 @@ export function useCentered<T extends HTMLElement>(value: unknown, selector: str
 }
 
 /** Auswahl aus wenigen Möglichkeiten, eine ist immer aktiv. */
+export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={cn("flex min-h-11 shrink-0 items-center gap-2 px-1 text-xs", checked ? "text-fg" : "text-muted hover:text-fg")}>
+      {label}
+      <span aria-hidden className={cn("h-5 w-9 rounded-full border p-0.5 transition-colors", checked ? "border-accent bg-accent" : "border-muted")}>
+        <span className={cn("block size-3.5 rounded-full transition-transform", checked ? "translate-x-4 bg-ink" : "bg-muted")} />
+      </span>
+    </button>
+  );
+}
+
 export function Segmented<T extends string>({ label, value, options, onChange, className }: {
   label: string;
   value: T | undefined;

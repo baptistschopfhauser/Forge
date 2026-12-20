@@ -47,7 +47,7 @@ export function slug(value: string) {
     .replace(/^-|-$/g, "");
 }
 
-export const cpu = (part: Omit<Cpu, "category" | "watt">): Cpu => ({ category: "cpu", watt: part.tdp, paint: part.paint ?? brandPaint(part.brand), ...part });
+export const cpu = (part: Omit<Cpu, "category" | "watt"> & { watt?: number }): Cpu => ({ category: "cpu", watt: part.tdp, paint: part.paint ?? brandPaint(part.brand), ...part });
 export const board = (part: Omit<Motherboard, "category" | "watt">): Motherboard => ({
   category: "motherboard",
   watt: part.form === "ITX" ? 25 : 40,
@@ -371,7 +371,10 @@ function buildGpus() {
     { label: "Sparkle Titan", real: "Arc A750|Arc A770|Arc B580", brand: "Sparkle", vendors: ["intel"], classes: ["mid", "long"], len: { mid: 250, long: 292, halo: 320 }, slots: { mid: 2, long: 2.4, halo: 2.6 }, mul: 0.96, paint: "#243044" },
     { label: "Acer BiFrost", real: "Arc A750|Arc A770", brand: "Acer", vendors: ["intel"], classes: ["mid", "long"], len: { mid: 268, long: 305, halo: 330 }, slots: { mid: 2.2, long: 2.6, halo: 2.8 }, mul: 0.98, paint: "#222" },
   ];
+  // Diese Chips gibt es nur noch gebraucht, mit geschätztem Gebrauchtpreis.
+  const used: Record<string, number> = { "RTX 3070": 220, "RTX 3080": 310, "RTX 3090": 650, "RX 6650 XT": 150, "RX 6700 XT": 200, "RX 6800": 270, "RX 6800 XT": 310, "RX 6900 XT": 350 };
   for (const chip of chips) {
+    const second = used[chip.name.replace(/^(GeForce|Radeon) /, "")];
     for (const line of lines) {
       if (!line.vendors.includes(chip.vendor) || !line.classes.includes(chip.cls)) continue;
       const lengthMm = line.len[chip.cls];
@@ -384,7 +387,8 @@ function buildGpus() {
           id: `gpu-${slug(line.brand)}-${slug(name)}`,
           name,
           brand: line.brand,
-          price: Math.round(chip.price * line.mul),
+          price: Math.round((second ?? chip.price) * line.mul),
+          gone: second ? "nur gebraucht" : undefined,
           chip: chip.chip,
           lengthMm,
           slots,
@@ -1013,7 +1017,7 @@ function buildMore() {
     ["Core i9-11900K", "Intel", "LGA1200", 125, 8, 16, ["DDR4"], "rkl", 70, 260],
   ];
   for (const [name, brand, socket, tdp, cores, threads, mem, family, score, price] of oldCpus) {
-    add(cpu({ id: `cpu-${slug(brand)}-${slug(name)}`, name, brand, price, socket, tdp, cores, threads, igpu: false, igpuTier: 0, mem, ecc: false, family, score, gone: "nur gebraucht" }));
+    add(cpu({ id: `cpu-${slug(brand)}-${slug(name)}`, name, brand, price, socket, tdp, cores, threads, igpu: true, igpuTier: family === "rkl" ? 8 : 7, mem, ecc: false, family, score, gone: "nur gebraucht" }));
   }
 
   const boards: Omit<Motherboard, "category" | "watt" | "paint">[] = [
@@ -1033,12 +1037,12 @@ function buildMore() {
   }
 
   const oldGpus: [string, string, string, number, number, number, number, number, number, number, boolean][] = [
-    ["GeForce GTX 1660 Super", "NVIDIA", "TU116", 125, 6, 23, 229, 2, 8, 140, false],
-    ["GeForce RTX 2060", "NVIDIA", "TU106", 160, 6, 28, 242, 2, 8, 150, false],
-    ["GeForce RTX 3060 Ti", "NVIDIA", "GA104", 200, 8, 46, 242, 2, 16, 280, false],
-    ["Radeon RX 580", "AMD", "Polaris 20", 185, 8, 17, 241, 2, 8, 80, false],
+    ["GeForce GTX 1660 Super", "NVIDIA", "TU116", 125, 6, 23, 229, 2, 8, 95, false],
+    ["GeForce RTX 2060", "NVIDIA", "TU106", 160, 6, 28, 242, 2, 8, 125, false],
+    ["GeForce RTX 3060 Ti", "NVIDIA", "GA104", 200, 8, 46, 242, 2, 16, 200, false],
+    ["Radeon RX 580", "AMD", "Polaris 20", 185, 8, 17, 241, 2, 8, 55, false],
     ["Radeon RX 6600", "AMD", "Navi 23", 132, 8, 32, 190, 2, 8, 190, false],
-    ["Radeon RX 5700 XT", "AMD", "Navi 10", 225, 8, 36, 272, 2.5, 16, 170, false],
+    ["Radeon RX 5700 XT", "AMD", "Navi 10", 225, 8, 36, 272, 2.5, 16, 120, false],
     ["Arc A750", "Intel", "ACM-G10", 225, 8, 34, 270, 2, 8, 190, false],
   ];
   for (const [name, brand, chip, tdp, vram, tier, lengthMm, slots, pcie, price, needsAtx3] of oldGpus) {
@@ -1148,8 +1152,8 @@ function buildMore() {
   add(cpu({ id: "amd-5600gt", name: "Ryzen 5 5600GT", brand: "AMD", price: 109, socket: "AM4", tdp: 65, cores: 6, threads: 12, igpu: true, igpuTier: 16, mem: ["DDR4"], ecc: true, family: "zen3", score: 54 }));
   add(cooler({ id: "air-noctua-nh-d15", name: "NH-D15", brand: "Noctua", price: 109, kind: "air", sockets: ["AM4", "AM5", "LGA1700", "LGA1851", "LGA1200"], heightMm: 165, ramClearanceMm: 32, tdpRating: 250, paint: "#74614a" }));
   add(cooler({ id: "air-noctua-nh-l12s", name: "NH-L12S", brand: "Noctua", price: 69, kind: "air", sockets: ["AM4", "AM5", "LGA1700", "LGA1851", "LGA1200"], heightMm: 70, ramClearanceMm: 0, tdpRating: 95, paint: "#74614a" }));
-  add(gpu({ id: "gpu-nvidia-rtx-2070-super", name: "GeForce RTX 2070 Super", brand: "NVIDIA", price: 220, chip: "TU104", lengthMm: 268, slots: 2, tdp: 215, vram: 8, needsAtx3: false, pcie: 16, tier: 38, gone: "nur gebraucht" }));
-  add(gpu({ id: "gpu-amd-rx-5600-xt", name: "Radeon RX 5600 XT", brand: "AMD", price: 140, chip: "Navi 10", lengthMm: 270, slots: 2, tdp: 150, vram: 6, needsAtx3: false, pcie: 16, tier: 31, gone: "nur gebraucht" }));
+  add(gpu({ id: "gpu-nvidia-rtx-2070-super", name: "GeForce RTX 2070 Super", brand: "NVIDIA", price: 180, chip: "TU104", lengthMm: 268, slots: 2, tdp: 215, vram: 8, needsAtx3: false, pcie: 16, tier: 38, gone: "nur gebraucht" }));
+  add(gpu({ id: "gpu-amd-rx-5600-xt", name: "Radeon RX 5600 XT", brand: "AMD", price: 95, chip: "Navi 10", lengthMm: 270, slots: 2, tdp: 150, vram: 6, needsAtx3: false, pcie: 16, tier: 31, gone: "nur gebraucht" }));
   add(drive({ id: "drive-seagate-exos-20", name: "Exos X20 20 TB", brand: "Seagate", price: 329, iface: "SATA", form: "3.5", capacityGb: 20000, kind: "HDD", seqRead: 285 }));
 }
 

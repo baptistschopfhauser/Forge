@@ -1,6 +1,16 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.12.0",
+    date: "Dezember 2026",
+    notes: [
+      "Über 13.000 Teile statt gut 2.300: Grafikkarten, Mainboards und Prozessoren ab etwa 2011, dazu viel mehr Arbeitsspeicher, Laufwerke, Kühler, Gehäuse und Netzteile",
+      "Luftstrom für jeden Build: Forge rechnet bei jeder Änderung neu, wie viel Luft durchgeht und wie warm es innen wird. Ein Schalter unter dem 3D-Modell zeigt ihn, auch in der Bauanleitung und im Rack",
+      "Luftstrom auf zwei Arten: durch alle Teile hindurch, oder nur das, was vor ihnen liegt",
+      "„Mein PC“: Bei der Suche steht jetzt das genaue Modell oben. „RTX 2060“ und Enter trug vorher die 2060 Super ein",
+    ],
+  },
+  {
     version: "1.11.0",
     date: "Dezember 2026",
     notes: [

@@ -197,14 +197,14 @@ export function drawCard(kit: Kit, spec: CardSpec) {
 
 export type CpuSpec = { kind: "cpu"; socket: string; name: string; brand: string };
 
-const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], SP6: [58.5, 75.4], sTR5: [58.5, 75.4], sTRX4: [58.5, 75.4], LGA4677: [56.5, 77.5], LGA4710: [56.5, 77.5], LGA2066: [45, 52.5], LGA1200: [37.5, 37.5], LGA1151: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
+const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], SP6: [58.5, 75.4], sTR5: [58.5, 75.4], sTRX4: [58.5, 75.4], LGA4677: [56.5, 77.5], LGA4710: [56.5, 77.5], LGA2066: [45, 52.5], "LGA2011-3": [45, 52.5], TR4: [58.5, 75.4], LGA1200: [37.5, 37.5], LGA1151: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
 
 /** Unterseite bei z=0, Beschriftung nach +z, oben ist +y. */
 export function drawCpu(kit: Kit, spec: CpuSpec) {
   const intel = /^LGA1/.test(spec.socket);
   const [w, h] = PACKAGES[spec.socket] ?? [40, 40];
   kit.box(M.plastic("#1e5a41"), [w, h, 1.3], [0, 0, 0.65], 0.2);
-  if (spec.socket === "AM4") {
+  if (spec.socket === "AM4" || spec.socket === "AM3+") {
     for (let a = 0; a < 20; a++) for (let b = 0; b < 20; b++) if (Math.abs(a - 9.5) > 4 || Math.abs(b - 9.5) > 4) kit.box(M.metal(C.gold, 0.3), [0.5, 0.5, 2.2], [-18 + a * 1.9, -18 + b * 1.9, -1]);
   } else kit.box(M.metal(C.gold, 0.4), [w - 3, h - 3, 0.1], [0, 0, 0.02]);
   const metal = M.metal("#b3b9bd", 0.33);

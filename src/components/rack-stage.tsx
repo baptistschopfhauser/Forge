@@ -3,13 +3,17 @@ import { ContactShadows } from "@react-three/drei";
 import { ArrowDown, ArrowLeftRight, ArrowUp, DoorClosed, DoorOpen, Focus, Square, SquareDashed, Trash2, X } from "lucide-react";
 import * as THREE from "three";
 import { layoutRackPlan } from "@/lib/hardware/rack-layout";
-import { shiftSlot, type Rack } from "@/lib/hardware/rack-plan";
+import { AIR_WATT } from "@/lib/hardware/airflow";
+import { rackTotals, shiftSlot, type Rack } from "@/lib/hardware/rack-plan";
+import { useForge } from "@/lib/hardware/store";
 import type { Check } from "@/lib/hardware/types";
 import { modelOf } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
+import { Airflow, AirNote, rackPaths } from "./airflow";
 import { KitModel, useBuilt } from "./kit-model";
 import { levels } from "./rack-text";
-import { CARD_BUTTON, StageCard, StageFrame, type Tool } from "./stage-frame";
+import { CARD_BUTTON, StageCard, StageFrame, useStill, type Tool } from "./stage-frame";
+import { Switch } from "./ui";
 
 const ANGLES: Record<string, V3> = { Schräg: [1, 0.28, 0.78], Front: [1, 0.02, 0], Seite: [0.02, 0.02, 1], Rückseite: [-1, 0.24, 0.62] };
 /** Nahaufnahme des gewählten Geräts. */
@@ -45,6 +49,13 @@ function OpenRack({ rack, checks, selected, onSelect, onMove, onRemove }: RackPr
     if (active !== CLOSE) return new THREE.Box3(new THREE.Vector3(-D * 0.92, low, -W / 2), new THREE.Vector3(D * 0.08, low + H, W / 2)).expandByScalar(H * 0.05);
     return pieces.filter((piece) => piece.unit === selected).reduce((sum, piece) => sum.union(modelOf(piece.spec).bounds.clone().applyMatrix4(piece.matrix)), new THREE.Box3());
   }, [active, pieces, selected, D, H, W, low]);
+  const still = useStill();
+  const air = useForge((state) => state.airflow);
+  const setAir = useForge((state) => state.setAirflow);
+  // Nur Geräte, die Strom brauchen, ziehen Luft durch.
+  const paths = useMemo(() => (!air ? [] : rackPaths(rack.units.filter((item) => item.u && item.watt > 0).map((item) =>
+    pieces.filter((piece) => piece.unit === item.key).reduce((sum, piece) => sum.union(modelOf(piece.spec).bounds.clone().applyMatrix4(piece.matrix)), new THREE.Box3())))), [air, rack, pieces]);
+  const { watt } = rackTotals(rack);
   const radius = Math.hypot(D, H, W) / 2;
   const { cabinet } = rack;
   const onWall = cabinet.style === "wall" || cabinet.style === "wallframe";
@@ -59,6 +70,8 @@ function OpenRack({ rack, checks, selected, onSelect, onMove, onRemove }: RackPr
     <StageFrame label="3D-Ansicht des Racks" height="h-96 sm:h-[36rem]" box={box} pose={active === CLOSE ? (unit!.u ? [1, 0.32, 0.5] : [-1, 0.1, 0.7]) : ANGLES[active]} view={`${active}${nonce}`} far={8} below={Math.PI / 1.9} touched={touched} onTouch={() => setTouched(true)}
       tools={tools} size={[Math.round(W), Math.round(H), Math.round(D)]} onMiss={() => onSelect()}
       bar={{ label: "Blickwinkel", options: [...Object.keys(ANGLES), ...(unit ? [CLOSE] : [])].map((name) => [name, name] as const), active, onPick: look }}
+      toggle={watt > 0 && <Switch label="Luftstrom" checked={air} onChange={setAir} />}
+      note={air && watt > 0 && <AirNote lines={["Vorn kühl hinein, hinten warm hinaus", `${Math.round(watt).toLocaleString("de")} W Abwärme brauchen etwa ${(Math.round(watt / (AIR_WATT * 12) / 5) * 5).toLocaleString("de")} m³ Luft pro Stunde`]} />}
       hint={hover ? <span className="rounded bg-surface/90 px-2 py-1 text-fg">{hover}</span> : "Ziehen zum Drehen, Gerät antippen zum Auswählen"}
       card={unit && (
         <StageCard title={`${unit.brand} ${unit.name}`} detail={unit.u ? `HE ${levels(unit)}` : `Hinten ${levels(unit)}`}>
@@ -86,6 +99,7 @@ function OpenRack({ rack, checks, selected, onSelect, onMove, onRemove }: RackPr
           <KitModel spec={spec} tone={owner && owner === selected && key.endsWith("-0") ? "pick" : tone} />
         </group>
       ))}
+      {air && <Airflow paths={paths} still={still} size={2} />}
       {/* Bleibt über dem Ursprung, sonst rutscht der weichgezeichnete Schatten vom Motiv weg. */}
       {!onWall && <ContactShadows key={`${cabinet.id}${D}`} position={[0, low - 1, 0]} scale={D * 3} far={H * 0.4} blur={2.2} opacity={0.75} resolution={512} frames={1} />}
     </StageFrame>

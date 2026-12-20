@@ -125,7 +125,7 @@ function Prepare({ onReady }: { onReady: () => void }) {
 }
 
 /** Rahmen für jede 3D-Ansicht: Kamera, Licht, Werkzeuge, Vollbild und die Leiste mit Blickwinkeln. */
-export function StageFrame({ label, height, box, pose, view, far = 9, below = Math.PI, turn, touched, onTouch, tools = [], bar, size, hint, card, onMiss, children }: {
+export function StageFrame({ label, height, box, pose, view, far = 9, below = Math.PI, turn, touched, onTouch, tools = [], bar, toggle, size, hint, note, card, onMiss, children }: {
   label: string;
   height: string;
   box: THREE.Box3;
@@ -142,8 +142,12 @@ export function StageFrame({ label, height, box, pose, view, far = 9, below = Ma
   onTouch: () => void;
   tools?: Tool[];
   bar: { label: string; options: readonly (readonly [id: string, label: string])[]; active: string; onPick: (id: string) => void };
+  /** Schalter rechts in der Leiste. */
+  toggle?: ReactNode;
   size?: V3;
   hint?: ReactNode;
+  /** Streifen unter der Leiste. */
+  note?: ReactNode;
   card?: ReactNode;
   onMiss?: () => void;
   children: ReactNode;
@@ -210,8 +214,10 @@ export function StageFrame({ label, height, box, pose, view, far = 9, below = Ma
             </button>
           ))}
         </div>
+        {toggle}
         {size && <span className="hidden shrink-0 font-mono text-xs text-muted sm:block">{size.map((value) => value.toLocaleString("de", { maximumFractionDigits: 1 })).join(" × ")} mm</span>}
       </div>
+      {note}
     </div>
   );
 }

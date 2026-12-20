@@ -27,8 +27,8 @@ export function gpuPlugs(gpu: Gpu): { v12: number; pin8: number } {
   return { v12: 0, pin8: gpu.pin8 ?? Math.ceil((gpu.tdp - 60) / 150) };
 }
 
-/** Karten mit halber Höhe. Alles bis 185 mm im Katalog ist so gebaut, außer den kurzen ITX-Karten. */
-export const lowProfile = (gpu: Gpu) => /low profile|\bLP\b/i.test(gpu.name) || (gpu.slots <= 2 && gpu.lengthMm <= 185 && !/\bITX\b/.test(gpu.name));
+/** Karten mit halber Höhe. Nicht alle tragen es im Namen. */
+export const lowProfile = (gpu: Gpu) => /low profile|\bLP\b|RTX (A2000|2000 Ada|PRO 2000)|Blackwell SFF|Arc Pro B50|A310 (Eco|Omni)/i.test(gpu.name);
 
 export function slotCovers(box: CasePart): number {
   if (box.slotCovers) return box.slotCovers;
@@ -100,8 +100,8 @@ export function hbaPlug(card: Expansion): { plug: string; drives: number } {
 }
 
 /** Nutzbare Bandbreite in GB/s. */
-export function pcieSpeed(gen: 3 | 4 | 5, lanes: number) {
-  return Math.round({ 3: 0.985, 4: 1.969, 5: 3.938 }[gen] * lanes);
+export function pcieSpeed(gen: 2 | 3 | 4 | 5, lanes: number) {
+  return Math.round({ 2: 0.5, 3: 0.985, 4: 1.969, 5: 3.938 }[gen] * lanes);
 }
 
 export function partGrams(part: Part): number {

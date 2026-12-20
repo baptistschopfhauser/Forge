@@ -1,43 +1,32 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { airSpots } from "@/lib/hardware/airflow";
 import type { RigItem } from "@/lib/hardware/rig-layout";
+import { useForge } from "@/lib/hardware/store";
 import { modelOf } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
+import { Switch } from "./ui";
 
 const DASH = new THREE.CapsuleGeometry(2.4, 18, 3, 8);
-// Scheint durch Blech und Glas hindurch, die meisten Lüfter sitzen verdeckt.
-const DASHES = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthTest: false });
-const TRAILS = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthTest: false });
+const paint = (depthTest: boolean) => ({
+  dashes: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthTest }),
+  trails: new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: depthTest ? 0.4 : 0.28, depthTest }),
+});
+/** Durch alles hindurch, oder von den Teilen davor verdeckt. Glas lässt beides durch. */
+const THROUGH = paint(false);
+const SOLID = paint(true);
 const COLD = new THREE.Color("#6fb2ff");
 const HOT = new THREE.Color("#ff8a4c");
 const UP = new THREE.Vector3(0, 1, 0);
 const STEPS = 48;
 const PER_PATH = 5;
 
-/** Jeder Lüfter eines Radiators zählt einzeln. */
-export function airSpots(items: RigItem[]) {
-  return items.flatMap((item) => {
-    if (!item.air) return [];
-    const { spec, matrix, air } = item;
-    const radiator = spec.kind === "radiator";
-    const count = radiator ? spec.fans : 1;
-    const size = radiator ? spec.fan : spec.kind === "fan" ? spec.size : 120;
-    const volume = size ** 3 * (spec.kind === "fan" ? spec.rpm : 1500);
-    return Array.from({ length: count }, (_, index) => ({ size, volume, radiator, out: air.out, to: new THREE.Vector3(...air.to), at: new THREE.Vector3((index - (count - 1) / 2) * size, 0, 0).applyMatrix4(matrix) }));
-  });
-}
 type Spot = Omit<ReturnType<typeof airSpots>[number], "volume">;
-
-/** Mehr Luft rein als raus ergibt Überdruck. Verglichen wird Drehzahl mal Durchmesser hoch drei. */
-export function airBalance(spots: ReturnType<typeof airSpots>): "over" | "under" | "even" {
-  const sum = (out: boolean) => spots.reduce((total, spot) => total + (spot.out === out ? spot.volume : 0), 0);
-  const [input, output] = [sum(false), sum(true)];
-  return input > output * 1.15 ? "over" : output > input * 1.15 ? "under" : "even";
-}
+type Path = { spots: THREE.Vector3[]; heat: number; offset: number; length: number };
 
 /** Wege durchs Gehäuse: hinein, an Karte und Prozessor vorbei, hinaus. Nachempfunden, keine Strömungsrechnung. */
-function airPaths(items: RigItem[], outer: V3) {
+export function airPaths(items: RigItem[], outer: V3): Path[] {
   const spots: Spot[] = airSpots(items);
   const [D, H] = outer;
   const center = (item: RigItem) => modelOf(item.spec).bounds.clone().applyMatrix4(item.matrix);
@@ -75,12 +64,32 @@ function airPaths(items: RigItem[], outer: V3) {
   });
 }
 
+/** Im Rack geht die Luft gerade durch jedes Gerät: vorn kalt hinein, hinten warm hinaus. */
+export const rackPaths = (devices: THREE.Box3[]): Path[] => devices.flatMap(({ min, max }, number) => [0.2, 0.5, 0.8].map((share, line) => {
+  const y = (min.y + max.y) / 2, z = THREE.MathUtils.lerp(min.z, max.z, share);
+  const curve = new THREE.LineCurve3(new THREE.Vector3(max.x + 260, y, z), new THREE.Vector3(min.x - 260, y, z));
+  return { spots: curve.getSpacedPoints(STEPS), heat: 0.5, offset: ((number * 3 + line) * 0.37) % 1, length: curve.getLength() };
+}));
+
 const heatAt = (way: number, heat: number, into: THREE.Color) => into.copy(COLD).lerp(HOT, THREE.MathUtils.smoothstep(way, heat - 0.22, heat + 0.22));
 
+/** Was die Farben heißen und was die Schätzung ergibt. Streifen unter dem Bild. */
+export function AirNote({ lines }: { lines: string[] }) {
+  const through = useForge((state) => state.airThrough);
+  const setThrough = useForge((state) => state.setAirThrough);
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-3 py-1.5 text-xs text-muted">
+      <div className="no-print"><Switch label="Durch Teile sehen" checked={through} onChange={setThrough} /></div>
+      <p className="flex items-center gap-1.5 text-fg">kühl<i aria-hidden className="h-1.5 w-12 rounded-full" style={{ background: `linear-gradient(90deg, #${COLD.getHexString()}, #${HOT.getHexString()})` }} />warm</p>
+      {lines.map((line) => <p key={line}>{line}</p>)}
+    </div>
+  );
+}
+
 /** Der Weg der Luft: blau kommt sie kühl herein, orange geht sie warm hinaus. */
-export function Airflow({ items, outer, still }: { items: RigItem[]; outer: V3; still: boolean }) {
+export function Airflow({ paths, still, size = 1 }: { paths: Path[]; still: boolean; size?: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const paths = useMemo(() => airPaths(items, outer), [items, outer]);
+  const look = useForge((state) => state.airThrough) ? THROUGH : SOLID;
   const trails = useMemo(() => {
     const places: number[] = [], colors: number[] = [], color = new THREE.Color();
     for (const { spots, heat } of paths) for (let step = 0; step < STEPS; step++) for (const index of [step, step + 1]) {
@@ -107,7 +116,7 @@ export function Airflow({ items, outer, still }: { items: RigItem[]; outer: V3; 
         dummy.position.copy(spots[step]).addScaledVector(along, place - step);
         dummy.quaternion.setFromUnitVectors(UP, along.normalize());
         // Wächst und schrumpft, sonst springen die Striche am Ende sichtbar zurück.
-        dummy.scale.setScalar(Math.max(0.001, Math.min(1, Math.sin(way * Math.PI) * 3)));
+        dummy.scale.setScalar(size * Math.max(0.001, Math.min(1, Math.sin(way * Math.PI) * 3)));
         dummy.updateMatrix();
         mesh.setMatrixAt(path * PER_PATH + index, dummy.matrix);
         mesh.setColorAt(path * PER_PATH + index, heatAt(way, heat, color));
@@ -118,8 +127,8 @@ export function Airflow({ items, outer, still }: { items: RigItem[]; outer: V3; 
   });
   return (
     <>
-      <lineSegments geometry={trails} material={TRAILS} raycast={() => null} renderOrder={10} dispose={null} />
-      <instancedMesh key={paths.length} ref={ref} args={[DASH, DASHES, paths.length * PER_PATH]} raycast={() => null} renderOrder={11} frustumCulled={false} dispose={null} />
+      <lineSegments geometry={trails} material={look.trails} raycast={() => null} renderOrder={10} dispose={null} />
+      <instancedMesh key={paths.length} ref={ref} args={[DASH, undefined, paths.length * PER_PATH]} material={look.dashes} raycast={() => null} renderOrder={11} frustumCulled={false} dispose={null} />
     </>
   );
 }

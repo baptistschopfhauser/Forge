@@ -65,10 +65,10 @@ const words = (list) => new Set(list.flatMap((text) => text.toLowerCase().match(
 const said = words(Object.values(EN));
 const german = new Set([...words(Object.keys(EN).map((key) => key.split("|").at(-1)))].filter((word) => !said.has(word)));
 
-/** German texts in a source file that en.json does not cover. Single lower-case words are ids. */
+/** German texts in a source file that en.json does not cover. Single lower-case words are ids, texts over several lines are part lists. */
 export const forgotten = (code, file) => {
   const name = file.split("/").at(-1);
-  return texts(code, file).filter((text) => /[A-ZÄÖÜäöüß ]/.test(text) && !Object.hasOwn(EN, text) && !Object.hasOwn(EN, `${name}|${text}`) &&
+  return texts(code, file).filter((text) => !text.includes("\n") && /[A-ZÄÖÜäöüß ]/.test(text) && !Object.hasOwn(EN, text) && !Object.hasOwn(EN, `${name}|${text}`) &&
     !/(^| )(px|min-h|text)-|^https?:|\.html$/.test(text) && (/[äöüßÄÖÜ]|\bHE\b|z\. B\./.test(text) || [...words([text])].some((word) => german.has(word))));
 };
 

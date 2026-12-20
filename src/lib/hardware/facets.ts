@@ -34,7 +34,7 @@ export function facetGroups(slot?: SlotKey): FacetGroup[] {
 function ownGroups(slot: SlotKey): FacetGroup[] {
   if (slot === "cpu") {
     return [
-      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1151", "LGA1200", "LGA1700", "LGA1851", "LGA2066", "sTRX4", "sTR5", "SP3", "SP5", "SP6", "LGA4677", "LGA4710"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
+      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1155", "LGA1150", "LGA1151", "LGA1200", "LGA1700", "LGA1851", "LGA2011-3", "LGA2066", "AM3+", "TR4", "sTRX4", "sTR5", "SP3", "SP5", "SP6", "LGA4677", "LGA4710"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
       { key: "cores", label: "Kerne", options: [opt("6", "bis 6", (part) => part.category === "cpu" && part.cores <= 6), opt("8", "8", (part) => part.category === "cpu" && part.cores === 8), opt("16", "12–16", (part) => part.category === "cpu" && part.cores >= 12 && part.cores <= 16), opt("32", "24+", (part) => part.category === "cpu" && part.cores >= 24)] },
       { key: "igpu", label: "iGPU", options: [opt("ja", "mit iGPU", (part) => part.category === "cpu" && part.igpu), opt("nein", "ohne iGPU", (part) => part.category === "cpu" && !part.igpu)] },
       { key: "ecc", label: "ECC", options: [opt("ja", "ECC", (part) => part.category === "cpu" && part.ecc)] },
@@ -43,13 +43,13 @@ function ownGroups(slot: SlotKey): FacetGroup[] {
   if (slot === "motherboard") {
     return [
       { key: "form", label: "Format", options: ["ITX", "mATX", "ATX", "EATX"].map((id) => opt(id, id, (part) => part.category === "motherboard" && part.form === id)) },
-      { key: "mem", label: "RAM", options: [opt("DDR4", "DDR4", (part) => part.category === "motherboard" && part.memoryType === "DDR4"), opt("DDR5", "DDR5", (part) => part.category === "motherboard" && part.memoryType === "DDR5"), opt("RDIMM", "RDIMM", (part) => part.category === "motherboard" && part.dimm === "RDIMM"), opt("ECC", "ECC", (part) => part.category === "motherboard" && part.ecc !== "none")] },
+      { key: "mem", label: "RAM", options: [opt("DDR3", "DDR3", (part) => part.category === "motherboard" && part.memoryType === "DDR3"), opt("DDR4", "DDR4", (part) => part.category === "motherboard" && part.memoryType === "DDR4"), opt("DDR5", "DDR5", (part) => part.category === "motherboard" && part.memoryType === "DDR5"), opt("RDIMM", "RDIMM", (part) => part.category === "motherboard" && part.dimm === "RDIMM"), opt("ECC", "ECC", (part) => part.category === "motherboard" && part.ecc !== "none")] },
       { key: "net", label: "Extra", options: [opt("wifi", "WLAN", (part) => part.category === "motherboard" && part.wifi), opt("ipmi", "IPMI", (part) => part.category === "motherboard" && part.ipmi)] },
     ];
   }
   if (slot === "memory") {
     return [
-      { key: "type", label: "Typ", options: [opt("DDR4", "DDR4", (part) => part.category === "memory" && part.type === "DDR4"), opt("DDR5", "DDR5", (part) => part.category === "memory" && part.type === "DDR5"), opt("RDIMM", "RDIMM", (part) => part.category === "memory" && part.dimm === "RDIMM"), opt("SODIMM", "SO-DIMM", (part) => part.category === "memory" && part.dimm === "SO-DIMM"), opt("ECC", "ECC", (part) => part.category === "memory" && part.ecc)] },
+      { key: "type", label: "Typ", options: [opt("DDR3", "DDR3", (part) => part.category === "memory" && part.type === "DDR3"), opt("DDR4", "DDR4", (part) => part.category === "memory" && part.type === "DDR4"), opt("DDR5", "DDR5", (part) => part.category === "memory" && part.type === "DDR5"), opt("RDIMM", "RDIMM", (part) => part.category === "memory" && part.dimm === "RDIMM"), opt("SODIMM", "SO-DIMM", (part) => part.category === "memory" && part.dimm === "SO-DIMM"), opt("ECC", "ECC", (part) => part.category === "memory" && part.ecc)] },
       { key: "size", label: "Größe", options: [opt("32", "bis 32 GB", (part) => part.category === "memory" && part.sizeGb <= 32), opt("64", "64 GB", (part) => part.category === "memory" && part.sizeGb === 64), opt("128", "128 GB+", (part) => part.category === "memory" && part.sizeGb >= 128)] },
     ];
   }

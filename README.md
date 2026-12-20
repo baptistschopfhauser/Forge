@@ -26,7 +26,7 @@ No account and no installation needed. After the first visit it also works witho
 - **Keeps your shopping list.** Mark parts you already own, enter the prices you really pay, compare builds and share one with a link or as an image.
 - **Backs up to a file.** Save all builds, racks and prices to a file and load them in another browser.
 
-The catalog holds 2,299 parts, from processors and cases to monitors and water cooling, plus 75 rack devices and 12 racks. That includes server hardware: EPYC, Xeon and Threadripper processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
+The catalog holds over 13,100 parts, from processors and cases to monitors and water cooling, plus 75 rack devices and 12 racks. That includes server hardware: EPYC, Xeon and Threadripper processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
 
 ![A build with five conflicts, with the cooler sticking out of the case](docs/screenshots/conflicts.png)
 
@@ -73,7 +73,7 @@ Built with React, TanStack Start, Three.js, Tailwind CSS and Rust.
 ## Good to know
 
 - **Prices are guide prices** from December 2026, not live shop prices. You can replace any of them with your own.
-- **Not every figure comes from a manufacturer.** About 1,310 of 2,275 parts have figures looked up at the maker or a shop. The rest are catalog values, and Forge shows which is which. Check the manufacturer's data sheet before you order.
+- **Not every figure comes from a manufacturer.** About 1,750 of 13,100 parts have figures looked up at the maker or a shop. The rest are catalog values, and Forge shows which is which. Check the manufacturer's data sheet before you order.
 - **Frame rates, power and noise figures are estimates** meant for comparing builds.
 - **The 3D models are reconstructions**, not official manufacturer files.
 

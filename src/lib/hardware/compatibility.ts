@@ -10,7 +10,7 @@ import { powerDraw, psuExcursion } from "./power";
 import { isHeadlessProfile } from "./profiles";
 import { activeCpu, resolve } from "./resolve";
 import { mm } from "./specs";
-import type { Build, CasePart, Check, CheckGroup, Finding, Motherboard, Part, SlotKey } from "./types";
+import type { Build, CasePart, Check, CheckGroup, Finding, Motherboard, Part, PcieGen, SlotKey } from "./types";
 
 export { powerDraw } from "./power";
 export { resolve, type Resolved } from "./resolve";
@@ -56,7 +56,7 @@ function slotBays(form: Motherboard["form"]) {
 const VRM_WATTS: Record<Motherboard["vrm"], number> = { entry: 120, mid: 180, high: 260, extreme: 400 };
 
 /** Speicherkanäle, wo es nicht die üblichen zwei sind. */
-const CHANNELS: Partial<Record<Motherboard["socket"], number>> = { SP3: 8, SP5: 12, SP6: 6, LGA4677: 8, LGA4710: 8, sTR5: 8, sTRX4: 4, LGA2066: 4, SOLDERED: 1 };
+const CHANNELS: Partial<Record<Motherboard["socket"], number>> = { SP3: 8, SP5: 12, SP6: 6, LGA4677: 8, LGA4710: 8, sTR5: 8, sTRX4: 4, LGA2066: 4, "LGA2011-3": 4, TR4: 4, SOLDERED: 1 };
 
 /** Grafikkartenlänge, die nach Abzug eines Radiators in der Front bleibt. `depth` zählt seine Lüfter mit. */
 function gpuRoom(box: CasePart, depth = 0): { mm: number; known: boolean } {
@@ -135,6 +135,11 @@ export function auditBuild(build: Build): Check[] {
         board.chipset === "WRX90" && !listed && {
           id: "bios", severity: "block", title: "Chipsatz nimmt den Prozessor nicht",
           detail: `${board.chipset} ist für Threadripper PRO gebaut und startet keinen ${cpu.name}.`,
+        },
+        // Diese Chipsätze lernen den Prozessor auch mit einem neuen BIOS nicht.
+        !listed && (/^LGA1(151|200)$/.test(cpu.socket) || (cpu.family === "zen1" && /^[AB]5\d0$/.test(board.chipset))) && {
+          id: "bios", severity: "block", title: "Chipsatz nimmt den Prozessor nicht",
+          detail: `${cpu.name} passt in den Sockel, startet mit ${board.chipset} aber auch nach einem BIOS-Update nicht.`,
         },
         !listed && board.dimm === "RDIMM" && {
           id: "bios", severity: "warn", title: "Prozessor nicht für das Board genannt",
@@ -448,7 +453,7 @@ export function auditBuild(build: Build): Check[] {
   }
   if (gpu && board?.pcie.length) {
     const cardGen = gpu.pcieGen ?? 4;
-    const gen = Math.min(cardGen, chipset(board).gpuGen, chip?.pcieGen ?? 5) as 3 | 4 | 5;
+    const gen = Math.min(cardGen, chipset(board).gpuGen, chip?.pcieGen ?? 5) as PcieGen;
     const lanes = Math.min(gpu.pcie, Math.max(...board.pcie), chip?.gpuLanes ?? 16);
     const speed = pcieSpeed(gen, lanes);
     compare(

@@ -9,6 +9,8 @@ import type { Part } from "./types";
 export type StaticPage = { path: string; title: string; about: string; body: string; hidden?: boolean };
 
 const fullName = ({ brand, name }: Part) => `${brand} ${name}`;
+/** Gebrauchte Teile aus den langen Listen öffnet die App über die Fehlerseite, eigene Dateien wären Tausende mehr. */
+const hasPage = ({ id, gone }: Part) => !(gone && id.startsWith("line-"));
 const partPath = ({ id }: Part) => `katalog/${id}`;
 export const partTitle = (part: Part) => `${fullName(part)}: Daten, Maße und 3D-Modell`;
 
@@ -21,7 +23,7 @@ const list = (title: string, items: string[]) => `<h2 class="mt-8 text-xl font-m
 export function staticPages(home: string): StaticPage[] {
   const link = (part: Part) => `<a class="underline underline-offset-4" href="${home}${partPath(part)}">${safe(fullName(part))}</a>`;
   const parts = CATEGORY_ORDER.flatMap((category) => {
-    const sorted = [...PARTS_BY[category]].sort((a, b) => a.price - b.price);
+    const sorted = PARTS_BY[category].filter(hasPage).sort((a, b) => a.price - b.price);
     return sorted.map((part, index): StaticPage => ({
       path: partPath(part),
       title: partTitle(part),
@@ -48,7 +50,7 @@ export function staticPages(home: string): StaticPage[] {
     { path: "", title: "Forge: PC, NAS und Rack zusammenstellen und prüfen", about: "Stell Gaming-PC, NAS, Server oder ein ganzes Rack zusammen. Forge prüft, ob alles passt, und zeigt es in 3D.", body: "" },
     {
       path: "katalog", title: `${PARTS.length.toLocaleString("de")} PC-Teile mit Maßen, Richtpreis und 3D-Modell`, about: "Prozessoren, Grafikkarten, Mainboards, Gehäuse und mehr mit Datenblatt. Forge prüft jedes Teil gegen deinen Rechner.",
-      body: heading("Forge", "Katalog", "") + CATEGORY_ORDER.map((category) => list(CATEGORY_LABEL[category], [...PARTS_BY[category]].sort(best).slice(0, 12).map(link))).join(""),
+      body: heading("Forge", "Katalog", "") + CATEGORY_ORDER.map((category) => list(CATEGORY_LABEL[category], PARTS_BY[category].filter(hasPage).sort(best).slice(0, 12).map(link))).join(""),
     },
     { path: "bauen", title: "PC zusammenstellen und prüfen, ob alles passt", about: "Sockel, Maße, Strom und Anschlüsse im Vergleich, dazu Bilder pro Sekunde, Lautstärke und Stromkosten.", body: "" },
     { path: "mein-pc", title: "PC aufrüsten: Was bringt am meisten?", about: "Trag ein, was in deinem PC steckt. Forge zeigt für dein Budget die neuen Teile, die passen, und wie viele Bilder pro Sekunde sie bringen.", body: "" },

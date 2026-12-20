@@ -281,7 +281,7 @@ export function assemblySteps(build: Build, checks: Check[]): AssemblyStep[] {
         board.memoryType === "DDR5"
           ? "Schalt das Netzteil hinten ein und drück die Taste. Beim ersten Mal bleibt das Bild oft ein paar Minuten schwarz, weil das Board den Speicher einmisst. Schalt nicht aus."
           : "Schalt das Netzteil hinten ein und drück die Taste.",
-        memory && memory.speed > (board.memoryType === "DDR5" ? 5600 : 3200) && !memory.ecc
+        memory && memory.speed > { DDR3: 1600, DDR4: 3200, DDR5: 5600 }[board.memoryType] && !memory.ecc
           ? `Drück beim Start Entf oder F2 und schalte im BIOS ${board.socket === "AM5" ? "EXPO" : "XMP"} ein. Erst damit läuft dein Speicher mit ${memory.speed} MT/s.`
           : "Drück beim Start Entf oder F2. Im BIOS siehst du, ob Speicher und Laufwerke erkannt sind.",
         headless ? "Installier dein System von einem USB-Stick. Danach reicht der Zugriff über das Netzwerk." : "Installier Windows von einem USB-Stick mit mindestens 8 GB, danach den Treiber der Grafikkarte.",

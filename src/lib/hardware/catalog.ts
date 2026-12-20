@@ -1,9 +1,14 @@
 import { enrichCase } from "./cases";
 import { enrichCpu, enrichGpu } from "./chips";
 import { withSeries } from "./series";
+import { BOARD_LINES } from "./board-lines";
+import { BUILD_LINES } from "./build-lines";
+import { CPU_LINES } from "./cpu-lines";
+import { GPU_LINES } from "./gpu-lines";
 import { ENTERPRISE_STORAGE } from "./enterprise-storage";
 import { LIBRARY } from "./library";
 import { marketPrice } from "./market";
+import { MEMORY_DRIVE_LINES } from "./memory-drive-lines";
 import { MORE_BRANDS } from "./more-brands";
 import { MORE_EXTRAS } from "./more-extras";
 import { MORE_GPUS } from "./more-gpus";
@@ -335,12 +340,13 @@ function enrich(part: Part): Part {
   if (part.category === "case") return enrichCase(part);
   if (part.category === "cooler") {
     const sockets = [...part.sockets];
-    // Gleiche Lochung: LGA1151 wie LGA1200, Threadripper wie der jeweilige EPYC.
-    if (sockets.includes("LGA1200")) sockets.push("LGA1151");
+    // Gleiche Lochung: LGA115x wie LGA1200, Threadripper wie der jeweilige EPYC, X99 wie X299.
+    if (sockets.includes("LGA1200")) sockets.push("LGA1151", "LGA1150", "LGA1155");
     if (sockets.includes("SP6")) sockets.push("sTR5");
-    if (sockets.includes("SP3")) sockets.push("sTRX4");
+    if (sockets.includes("SP3")) sockets.push("sTRX4", "TR4");
     // Diese beiden legen den Rahmen für LGA2066 allen Kühlern für LGA1200 bei.
     if (sockets.includes("LGA1200") && /Noctua|be quiet!/.test(part.brand)) sockets.push("LGA2066");
+    if (sockets.includes("LGA2066")) sockets.push("LGA2011-3");
     return { ...part, sockets };
   }
   // Diese Boards starten auch die Vorgängergeneration.
@@ -355,18 +361,30 @@ const DOUBLE = new Set([
   "drive-wd-sn850x-1-tb", "drive-wd-sn850x-2-tb", "drive-wd-sn850x-4-tb",
 ]);
 /** Gleich trotz anderer Schreibweise: „SF 750W“ und „SF750“, „N300 8 TB“ und „N300 8 TB · MN10ADA800S“. */
-export const sameName = ({ category, brand, name }: Part) => `${category}${brand}${name.split(" · ")[0]}`.toLowerCase().replace(/(\d) ?w\b/g, "$1").replace(/[^a-z0-9äöüß+]/g, "");
+export const sameName = ({ category, brand, name }: Part, model = false) => `${category}${brand}${model ? name : name.split(" · ")[0]}`.toLowerCase().replace(/(\d) ?w\b/g, "$1").replace(/[^a-z0-9äöüß+]/g, "");
+
+/** Festplatten ohne Modellnummer sind das aktuelle Modell ihrer Reihe. */
+const DISKS = new Map(MEMORY_DRIVE_LINES.flatMap((part) => (part.category === "storage" && part.kind === "HDD" && !part.gone ? [[sameName(part), part.modelNumber] as const] : [])));
+const withModel = (part: Part): Part => {
+  if (part.category !== "storage" || part.kind !== "HDD" || part.name.includes(" · ")) return part;
+  const known = DISKS.get(sameName(part));
+  const modelNumber = known && (part.modelNumber ?? known);
+  return modelNumber ? { ...part, name: `${part.name} · ${modelNumber}`, modelNumber } : part;
+};
 
 const map = new Map<string, Part>();
 const names = new Set<string>();
 // Einträge mit belegter Modellnummer stehen vor den erzeugten und bleiben.
-for (const part of [...CORE, ...ENTERPRISE_STORAGE, ...LIBRARY, ...SERVER_PARTS, ...OLD_PARTS, ...MORE_GPUS, ...MORE_PLATFORMS, ...MORE_BRANDS, ...MORE_EXTRAS, ...MORE_LOOP]) {
-  if (map.has(part.id)) throw new Error(`Doppelte Teilenummer ${part.id}`);
-  const full = enrich(withSeries(part));
+for (const row of [...CORE, ...ENTERPRISE_STORAGE, ...LIBRARY, ...SERVER_PARTS, ...OLD_PARTS, ...MORE_GPUS, ...GPU_LINES, ...MORE_PLATFORMS, ...BOARD_LINES, ...CPU_LINES, ...MORE_BRANDS, ...MEMORY_DRIVE_LINES, ...BUILD_LINES, ...MORE_EXTRAS, ...MORE_LOOP]) {
+  if (map.has(row.id)) throw new Error(`Doppelte Teilenummer ${row.id}`);
+  const full = enrich(withModel(withSeries(row)));
+  // Einmal je Teil gerechnet: Das läuft beim Öffnen der Seite über den ganzen Katalog.
+  const exact = sameName(full, true);
   // Doppeltes verschwindet aus der Auswahl, gespeicherte Builds finden es weiter.
-  const double = DOUBLE.has(part.id) || (!part.retired && names.has(sameName(part)));
-  if (!part.retired && !double) names.add(sameName(part));
-  map.set(part.id, { ...full, ...marketPrice(full), ...(double && { retired: true }) });
+  // Zwei Modellnummern sind zwei Teile, auch wenn die Reihe und die Größe gleich heißen.
+  const double = DOUBLE.has(full.id) || (!full.retired && names.has(exact));
+  if (!full.retired && !double) names.add(full.name.includes(" · ") ? sameName(full) : exact).add(exact);
+  map.set(full.id, { ...full, ...marketPrice(full), ...(double && { retired: true }) });
 }
 
 for (const part of whiteParts((id) => map.get(id))) map.set(part.id, part);

@@ -2,6 +2,7 @@
  * Nachgeschlagene Grafikkarten, Stand 19. Dezember 2026. Ersetzt die geschätzten Werte der Baureihe aus library.ts.
  * Preise: günstigstes Angebot im heise-Preisvergleich. Ohne `size` blieb nur der Preis belegt, ohne `price` nur die Größe.
  */
+import { LINE_GPU_MODELS } from "./gpu-lines";
 import { MORE_GPU_MODELS } from "./more-gpus";
 
 export type GpuModel = {
@@ -38,6 +39,7 @@ const asrock = (card: string) => `https://www.asrock.com/Graphics-Card/AMD/${enc
 
 export const GPU_MODELS: Record<string, GpuModel> = {
   ...MORE_GPU_MODELS,
+  ...LINE_GPU_MODELS,
   "gpu-asus-geforce-rtx-5070-prime": { size: [304, 126, 50], slots: 2.5, source: asus("prime/prime-rtx5070-12g") },
   "gpu-asus-geforce-rtx-5070-ti-prime": { size: [304, 126, 50], slots: 2.5, source: asus("prime/prime-rtx5070ti-16g") },
   "gpu-asus-geforce-rtx-5090-rog-astral": { name: "GeForce RTX 5090 ROG Astral OC", size: [357.6, 149.3, 76], slots: 3.8, source: "https://rog.asus.com/graphics-cards/graphics-cards/rog-astral/rog-astral-rtx5090-o32g-gaming/spec/" },

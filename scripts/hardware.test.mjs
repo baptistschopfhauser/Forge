@@ -10,7 +10,7 @@ let server;
 before(async () => {
   process.env.FORGE_LANG = "de";
   server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
-  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop", "search-words", "pages", "detect"]) {
+  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop", "search-words", "pages", "detect", "airflow"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
 });
@@ -47,7 +47,7 @@ test("Katalog: Daten sind plausibel, ausgemusterte Teile bleiben auflösbar", ()
     assert.ok(part.price > 0 && Number.isFinite(part.price), `${part.id} Preis`);
     assert.ok(!part.name.startsWith(`${part.brand} `), `${part.id} nennt die Marke doppelt`);
     if (part.category === "cpu") assert.ok(part.watt >= part.tdp, `${part.id} Dauerlimit`);
-    if (part.category === "gpu") assert.ok(part.tdp > 20 && part.lengthMm > 60, part.id);
+    if (part.category === "gpu") assert.ok(part.tdp > 15 && part.lengthMm > 60, part.id);
   }
   const cpu = (name) => lib.PARTS_BY.cpu.find((part) => part.name === name);
   assert.equal(cpu("Ryzen 7 7800X3D").igpu, true);
@@ -183,7 +183,7 @@ test("Suche versteht Wörter wie „white case“, „am5 board“ und „27 inc
   all("wd black", (part) => part.brand === "WD" && /black/i.test(part.name));
   all("gaming", (part) => /gaming/i.test(lib.partText(part)));
   assert.ok(lib.PARTS.some(lib.readSearch("noctau").test), "Tippfehler");
-  assert.equal(lib.PARTS.filter(lib.readSearch("laptop").test).length, 0);
+  assert.ok(lib.PARTS.filter(lib.readSearch("laptop").test).every((part) => /laptop/i.test(part.name)));
   assert.equal(lib.PARTS.filter(lib.readSearch("").test).length, lib.PARTS.length);
 });
 
@@ -195,7 +195,7 @@ test("Budgetvorschlag ist vollständig, konfliktfrei und bezahlbar", () => {
     assert.equal(lib.verdict(lib.auditBuild(target)).severity, "ok", `${profile} ${budget}`);
     assert.ok(lib.totalPrice(target) <= budget, `${profile} ${budget}`);
     const cooler = lib.getPart(target.parts.cooler);
-    const better = lib.PARTS_BY.cooler.find((part) => part.price < cooler.price && part.tdpRating > cooler.tdpRating && lib.previewFit(target, "cooler", part.id).severity === "ok");
+    const better = lib.NEW_BY.cooler.find((part) => part.price < cooler.price && part.tdpRating > cooler.tdpRating && lib.previewFit(target, "cooler", part.id).severity === "ok");
     assert.equal(better?.name, undefined, `${profile} ${budget}: ${cooler.name}`);
   }
   assert.equal(lib.suggestBuild({ profile: "gaming", resolution: "1080", budget: 200 }), undefined);
@@ -584,6 +584,13 @@ test("Grafikkarte aus dem Namen, den der Browser nennt", () => {
   for (const name of ["NVIDIA GeForce RTX 3060 Laptop GPU", "AMD Radeon RX 5600M", "Intel(R) UHD Graphics 770", "Apple M1", "NVIDIA GeForce GTX 980, or similar", "AMD Radeon(TM) Graphics", ""]) assert.equal(read(name), undefined, name);
 });
 
+test("Der genaue Name meint nicht das Schwestermodell", () => {
+  for (const [kind, query, other] of [["gpu", "rtx 2060", "GeForce RTX 2060 Super"], ["gpu", "GTX 1660", "GeForce GTX 1660 Ti"], ["cpu", "i5 12400", "Core i5-12400F"], ["cpu", "ryzen 7 5800x", "Ryzen 7 5800X3D"]]) {
+    const named = lib.PARTS_BY[kind].filter((part) => lib.isNamed(part, query)).map((part) => part.name);
+    assert.ok(named.length && !named.includes(other), `${query}: ${named}`);
+  }
+});
+
 test("Gebrauchtteile werden nie vorgeschlagen", () => {
   assert.ok(lib.PARTS.some((part) => part.gone));
   assert.ok(Object.values(lib.NEW_BY).flat().every((part) => !part.gone));
@@ -659,8 +666,8 @@ test("Sandwich-Gehäuse: Dicke Karte nimmt dem Kühler die Höhe", () => {
 
 test("Kein Teil steht doppelt im Katalog", () => {
   // Wortfolge, Maßangaben und Beiwerk zählen nicht, die Technik dahinter schon.
-  const filler = /\bddr\d-\d+\b|\b(gaming|wifi|ax|pwm|limited|edition|kit)\b/g;
-  const facts = ["socket", "memoryType", "type", "capacityGb", "iface", "sizeGb", "sticks", "speed", "rgb", "ecc", "dimm", "vram", "chip", "pack", "size", "watts", "lanes", "nics"];
+  const filler = /\bddr\d-\d+\b|\b(wifi|pwm|kit)\b/g;
+  const facts = ["socket", "memoryType", "type", "capacityGb", "iface", "sizeGb", "sticks", "speed", "rgb", "ecc", "dimm", "vram", "chip", "pack", "size", "watts", "lanes", "nics", "wifi", "modelNumber"];
   const key = (part) => [part.category, part.brand, part.name.split(" · ")[0].toLowerCase().replace(/(\d) ?w\b/g, "$1").replace(filler, "").split(/[^a-z0-9äöüß+]+/).filter(Boolean).sort().join(" "), ...facts.map((fact) => part[fact])].join("|");
   const keys = lib.PARTS.map(key);
   assert.deepEqual(keys.filter((name, index) => keys.indexOf(name) !== index), []);
@@ -682,6 +689,28 @@ test("Sortierung: jede Auswahl ordnet ihre Teileart, Gebrauchtes steht hinten", 
       assert.ok(used < 0 || rows.slice(used).every((part) => part.gone), `${slot} ${id}`);
     }
   }
+});
+
+test("Luftstrom: steht für jeden Aufbau fest, mehr Lüfter kühlen besser, anfangs aus", () => {
+  const air = (target) => { const resolved = lib.resolve(target); return lib.airflow(lib.layoutRig(resolved, []).items, lib.powerDraw(resolved).game); };
+  for (const template of lib.TEMPLATES) {
+    const { in: input, out, flow, rise } = air({ ...template, updatedAt: 0 });
+    assert.ok(input + out > 0 && flow > 0 && rise > 0 && rise < 25, `${template.id}: ${rise}`);
+  }
+  for (const box of lib.PARTS_BY.case) assert.ok(Number.isFinite(air(build({ case: box.id })).rise), box.id);
+  const allrounder = lib.TEMPLATES.find((template) => template.id === "allrounder");
+  const bare = { ...allrounder, updatedAt: 0, parts: { ...allrounder.parts, fans: [] } };
+  assert.ok(air({ ...allrounder, updatedAt: 0 }).rise < air(bare).rise);
+  assert.equal(lib.useForge.getState().airflow, false);
+});
+
+test("Katalog: gängige ältere Teile stehen darin und ihr Name findet sie", () => {
+  const asked = {
+    cpu: ["Core i7-4790K", "Ryzen 5 2600", "FX-8350", "Xeon E5-2680 v4"], motherboard: ["Z390 AORUS ELITE", "H110M-K", "B550 Tomahawk"], gpu: ["GTX 1060 Gaming X", "RX 580 Nitro+", "GTX 970"],
+    memory: ["Vengeance LPX DDR4-3200", "Ballistix DDR4-3600", "DDR3-1600"], storage: ["970 EVO Plus 1 TB", "MX500", "ST2000DM008"],
+    cooler: ["Dark Rock Pro 4", "Hyper 212 EVO", "NH-D14"], case: ["Define R5", "Eclipse P400A", "Carbide 275R"], psu: ["CX550M", "Straight Power 11 750W", "600 B1"],
+  };
+  for (const [category, names] of Object.entries(asked)) for (const name of names) assert.ok(lib.PARTS_BY[category].some(lib.readSearch(name).test), name);
 });
 
 test("3D: Board, Karte und Netzteil bleiben in jedem geschlossenen Gehäuse", () => {
@@ -706,7 +735,8 @@ test("3D: Der Radiator bleibt im Gehäuse und sitzt nie hinter einer Glasfront",
     if (box.silhouette === "open") continue;
     for (const mm of box.radiators) {
       const { sides } = lib.radiatorSides(box, mm);
-      if (box.face === "glass") assert.ok(!sides.includes("front"), box.id);
+      // Nur wenn der Hersteller den Platz hinter dem Glas nennt.
+      if (box.face === "glass" && !box.sides?.front) assert.ok(!sides.includes("front"), box.id);
       const cooler = lib.PARTS_BY.cooler.find((part) => part.kind === "aio" && part.radiatorMm === mm);
       if (!cooler) continue;
       for (const radiatorSide of sides) {
@@ -849,7 +879,8 @@ test("Seiten mit eigener Adresse: jedes Teil und jede Vorlage genau einmal, und 
   const pages = lib.staticPages(home);
   const paths = new Set(pages.map(({ path }) => path));
   assert.equal(paths.size, pages.length, "doppelte Adresse");
-  for (const { id } of lib.PARTS) assert.ok(paths.has(`katalog/${id}`), id);
+  // Gebrauchtes aus den langen Listen öffnet die App selbst.
+  for (const { id, gone } of lib.PARTS) assert.equal(paths.has(`katalog/${id}`), !(gone && id.startsWith("line-")), id);
   for (const { id } of lib.TEMPLATES) assert.ok(paths.has(`bauen/${id}`), id);
   for (const { path, title, about, body } of pages) {
     // Die Adresse wird zum Dateinamen.

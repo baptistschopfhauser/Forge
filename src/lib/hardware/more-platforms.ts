@@ -67,7 +67,23 @@ const threadripper = workstation.map((row) => board({
 /* ---------- Boards, die es nur noch gebraucht gibt ---------- */
 
 const LATE_ZEN3 = { zen3: "ein BIOS von 2022 oder neuer" };
-const CHIPS: Record<string, { socket: Socket; bios: CpuFamily[]; needs?: Motherboard["needs"]; maxGb?: number }> = {
+type Platform = { socket: Socket; bios: CpuFamily[]; needs?: Motherboard["needs"]; maxGb?: number };
+const AM5: Platform = { socket: "AM5", bios: ["zen4", "zen5"] };
+const ARROW: Platform = { socket: "LGA1851", bios: ["arl"] };
+const SKYLAKE: Platform = { socket: "LGA1151", bios: ["skl"], maxGb: 64 };
+const HASWELL: Platform = { socket: "LGA1150", bios: ["hsw"] };
+const IVY: Platform = { socket: "LGA1155", bios: ["snb"] };
+export const CHIPS: Record<string, Platform> = {
+  A320: { socket: "AM4", bios: ["zen1", "zen2", "zen3"], needs: LATE_ZEN3, maxGb: 64 },
+  A520: { socket: "AM4", bios: ["zen2", "zen3"], maxGb: 128 }, B550: { socket: "AM4", bios: ["zen2", "zen3"], maxGb: 128 }, X570: { socket: "AM4", bios: ["zen2", "zen3"], maxGb: 128 },
+  A620: AM5, B650: AM5, B650E: AM5, X670: AM5, X670E: AM5, B850: AM5, X870: AM5, X870E: AM5,
+  H81: HASWELL, B85: HASWELL, Z87: HASWELL, H97: HASWELL, Z97: HASWELL, P67: IVY, Z68: IVY, B75: IVY, Z77: IVY,
+  H110: SKYLAKE, B150: SKYLAKE, H170: SKYLAKE, Z170: SKYLAKE, B250: SKYLAKE, H270: SKYLAKE, Z270: SKYLAKE, H370: { socket: "LGA1151", bios: ["cfl"] },
+  H470: { socket: "LGA1200", bios: ["cml", "rkl"] }, H570: { socket: "LGA1200", bios: ["cml", "rkl"] },
+  H610: { socket: "LGA1700", bios: ["intel14"] }, B760: { socket: "LGA1700", bios: ["intel14"] }, Z790: { socket: "LGA1700", bios: ["intel14"] },
+  H810: ARROW, B860: ARROW, Z890: ARROW,
+  X99: { socket: "LGA2011-3", bios: ["hsx"], maxGb: 128 }, X399: { socket: "TR4", bios: ["tr1"], maxGb: 128 },
+  "990FX": { socket: "AM3+", bios: ["fx"] }, "970": { socket: "AM3+", bios: ["fx"] }, "760G": { socket: "AM3+", bios: ["fx"] },
   B350: { socket: "AM4", bios: ["zen1", "zen2", "zen3"], needs: LATE_ZEN3, maxGb: 64 }, X370: { socket: "AM4", bios: ["zen1", "zen2", "zen3"], needs: LATE_ZEN3, maxGb: 64 },
   B450: { socket: "AM4", bios: ["zen1", "zen2", "zen3"] }, X470: { socket: "AM4", bios: ["zen1", "zen2", "zen3"] },
   H310: { socket: "LGA1151", bios: ["cfl"], maxGb: 32 }, B365: { socket: "LGA1151", bios: ["cfl"] }, B360: { socket: "LGA1151", bios: ["cfl"] }, Z370: { socket: "LGA1151", bios: ["cfl"] }, Z390: { socket: "LGA1151", bios: ["cfl"] },

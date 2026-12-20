@@ -24,7 +24,8 @@ export function popularity(part: Part, rest: (category: Category) => (a: Part, b
   if (!places.size) {
     CATEGORY_ORDER.forEach((category, offset) => {
       const top = POPULAR[category];
-      const at = ({ id }: Part) => (top.includes(id) ? top.indexOf(id) : top.length);
+      const spots = new Map(top.map((id, index) => [id, index]));
+      const at = ({ id }: Part) => spots.get(id) ?? top.length;
       const compare = rest(category);
       [...PARTS_BY[category]].sort((a, b) => at(a) - at(b) || compare(a, b)).forEach(({ id }, index) => places.set(id, index * 100 + offset));
     });

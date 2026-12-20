@@ -1,24 +1,46 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
-import { Expand, Focus, Pause, Play, Replace, Shrink, Square, SquareDashed, Wind, X } from "lucide-react";
+import { Expand, Focus, Pause, Play, Replace, Shrink, Square, SquareDashed, X } from "lucide-react";
 import * as THREE from "three";
-import { layoutRig, type RigFocus, type RigItem } from "@/lib/hardware/rig-layout";
+import { airflow } from "@/lib/hardware/airflow";
+import { powerDraw } from "@/lib/hardware/power";
+import { layoutRig, type RigFocus, type RigItem, type RigLayout } from "@/lib/hardware/rig-layout";
 import { getPart } from "@/lib/hardware/catalog";
 import { isMulti } from "@/lib/hardware/mutate";
 import { SLOT_LABEL } from "@/lib/hardware/profiles";
 import type { Resolved } from "@/lib/hardware/resolve";
 import { eur } from "@/lib/hardware/specs";
 import type { Finding, SlotKey } from "@/lib/hardware/types";
+import { useForge } from "@/lib/hardware/store";
 import { modelOf } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
 import { RIG_POSES } from "@/lib/models/pose";
-import { airBalance, Airflow, airSpots } from "./airflow";
+import { Airflow, AirNote, airPaths } from "./airflow";
 import { KitModel, Spin, useBuilt } from "./kit-model";
 import { CARD_BUTTON, StageCard, StageFrame, useStill, type Tool } from "./stage-frame";
+import { Switch } from "./ui";
 
 const FOCUS: [RigFocus, string][] = [["all", "Gesamt"], ["motherboard", "Mainboard"], ["gpu", "Grafikkarte"], ["cooler", "Kühlung"], ["psu", "Netzteil"], ["storage", "Laufwerke"]];
-const BALANCE = { over: "Überdruck, hält Staub draußen", under: "Unterdruck, zieht Staub durch Ritzen", even: "ausgeglichen" };
+const BALANCE = { over: "Überdruck, hält Staub draußen", under: "Unterdruck, zieht Staub durch Ritzen", even: "Druck ausgeglichen", none: "Ohne Lüfter zieht nur wenig Luft durch die Gitter" };
+
+/** Luftstrom dieses Aufbaus: neu gerechnet, sobald sich ein Teil ändert, gezeigt nur mit eingeschaltetem Schalter. */
+export function useAirflow(resolved: Resolved, layout: RigLayout) {
+  const on = useForge((state) => state.airflow);
+  const setOn = useForge((state) => state.setAirflow);
+  const still = useStill();
+  const air = useMemo(() => airflow(layout.items, powerDraw(resolved).game), [layout, resolved]);
+  const paths = useMemo(() => (on ? airPaths(layout.items, layout.outer) : []), [on, layout]);
+  const note = (
+    <AirNote lines={[
+      `Lüfter hinein: ${air.in}, hinaus: ${air.out}`,
+      `Etwa ${(Math.round(air.flow / 5) * 5).toLocaleString("de")} m³ Luft pro Stunde`,
+      air.rise > 25 ? "Unter Last innen über 25 °C wärmer als im Zimmer" : `Unter Last innen etwa ${Math.max(1, Math.round(air.rise))} °C wärmer als im Zimmer`,
+      BALANCE[air.balance],
+    ]} />
+  );
+  return { on, setOn, note, flow: on && <Airflow paths={paths} still={still} /> };
+}
 /** Auf dem Mainboard zeigt die Nahaufnahme auch, was darin steckt. */
 const inFocus = (item: RigItem, focus: RigFocus) => focus === "all" || item.slot === focus || (focus === "motherboard" && (item.slot === "cpu" || item.slot === "memory")) || (focus === "storage" && item.spec.kind === "cage");
 
@@ -60,19 +82,19 @@ export function Item({ item, explode = false, from, picked, onHover, onPick }: {
 /** Der geöffnete Rechner. Ein Klick auf ein Teil wählt es an und bietet den Tausch an. */
 export default function ChassisStage({ resolved, findings, loading, ...rest }: { resolved: Resolved; findings: Finding[]; loading: ReactNode } & RigProps) {
   const layout = useMemo(() => layoutRig(resolved, findings), [resolved, findings]);
-  return useBuilt(layout.items) ? <Rig layout={layout} {...rest} /> : loading;
+  return useBuilt(layout.items) ? <Rig layout={layout} resolved={resolved} {...rest} /> : loading;
 }
 
 type RigProps = { focus: RigFocus; onFocus: (focus: RigFocus) => void; onSwap?: (slot: SlotKey, from?: string) => void };
 
-function Rig({ layout, focus, onFocus, onSwap }: { layout: ReturnType<typeof layoutRig> } & RigProps) {
+function Rig({ layout, resolved, focus, onFocus, onSwap }: { layout: RigLayout; resolved: Resolved } & RigProps) {
   const [hover, setHover] = useState<string>();
   const [picked, setPicked] = useState<string>();
   const [touched, setTouched] = useState(false);
   const [explode, setExplode] = useState(false);
   const [glass, setGlass] = useState(true);
   const [paused, setPaused] = useState(false);
-  const [air, setAir] = useState(false);
+  const air = useAirflow(resolved, layout);
   const [nonce, setNonce] = useState(0);
   const still = useStill();
 
@@ -86,13 +108,11 @@ function Rig({ layout, focus, onFocus, onSwap }: { layout: ReturnType<typeof lay
     return { box: boundsOf(items), pose: direction };
   }, [layout, active, whole]);
   const visible = layout.items.filter((item) => inFocus(item, active) && (glass || (item.piece !== "window" && item.piece !== "back")) && !(explode && item.piece === "window"));
-  const fans = useMemo(() => airSpots(layout.items), [layout]);
   const [D, H, W] = layout.outer;
   const focusOn = (id: RigFocus) => { onFocus(id); setHover(undefined); setTouched(true); setNonce((value) => value + 1); };
 
   const tools: Tool[] = [
     { label: paused ? "Lüfter drehen" : "Lüfter anhalten", icon: paused ? Play : Pause, on: () => setPaused((value) => !value), pressed: paused },
-    ...(whole && fans.length ? [{ label: air ? "Luftstrom ausblenden" : "Luftstrom zeigen", icon: Wind, on: () => setAir((value) => !value), pressed: air }] : []),
     ...(whole ? [{ label: glass ? "Seitenteile abnehmen" : "Seitenteile einsetzen", icon: glass ? SquareDashed : Square, on: () => setGlass((value) => !value), pressed: !glass }] : []),
     ...(whole ? [{ label: explode ? "Zusammenbauen" : "Auseinanderziehen", icon: explode ? Shrink : Expand, on: () => setExplode((value) => !value), pressed: explode }] : []),
   ];
@@ -100,12 +120,13 @@ function Rig({ layout, focus, onFocus, onSwap }: { layout: ReturnType<typeof lay
   const part = getPart(item?.part);
   const slot = item?.slot as SlotKey;
   const close = FOCUS.find(([id]) => id !== "all" && id !== active && item && inFocus(item, id) && options.some(([other]) => other === id))?.[0];
-  const out = fans.filter((fan) => fan.out).length;
   return (
     <StageFrame label="3D-Ansicht des Rechners" height="h-80 sm:h-[30rem]" box={box} pose={pose} view={`${active}${layout.shape}${nonce}`} below={whole ? Math.PI / 1.98 : Math.PI} turn={whole && !paused} touched={touched} onTouch={() => setTouched(true)}
       tools={tools} size={[W, H, D]} onMiss={() => setPicked(undefined)}
       bar={{ label: "Bauteil im Fokus", options, active, onPick: (id) => focusOn(id as RigFocus) }}
-      hint={hover ? <span className="rounded bg-surface/90 px-2 py-1 text-fg">{hover}</span> : air && whole ? `Lüfter hinein: ${fans.length - out}, hinaus: ${out}. ${BALANCE[airBalance(fans)]}` : touched ? undefined : onSwap ? "Ziehen zum Drehen, Teil antippen zum Tauschen" : "Ziehen zum Drehen"}
+      toggle={resolved.box && <Switch label="Luftstrom" checked={air.on} onChange={(value) => { air.setOn(value); if (value) { setExplode(false); if (!whole) focusOn("all"); } }} />}
+      note={whole && !explode && resolved.box && air.on && air.note}
+      hint={hover ? <span className="rounded bg-surface/90 px-2 py-1 text-fg">{hover}</span> : touched ? undefined : onSwap ? "Ziehen zum Drehen, Teil antippen zum Tauschen" : "Ziehen zum Drehen"}
       card={part && onSwap && (
         <StageCard title={`${part.brand} ${part.name}`} detail={`${SLOT_LABEL[slot]}, ${eur(part.price)}`}>
           <button type="button" className={CARD_BUTTON} onClick={() => onSwap(slot, isMulti(slot) ? part.id : undefined)}><Replace className="size-4" />Tauschen</button>
@@ -117,7 +138,7 @@ function Rig({ layout, focus, onFocus, onSwap }: { layout: ReturnType<typeof lay
         {/* Innenlicht, damit das Mainboard nicht im Gehäuseschatten verschwindet. */}
         {whole && <pointLight position={layout.shape === "rack" ? [0, H / 2 + 260, W * 0.2] : [D * 0.12, H * 0.28, W * 0.42]} intensity={1.7e5} color="#eef4ff" />}
         {visible.map((entry) => <Item key={entry.key} item={entry} explode={whole && explode} picked={!!picked && entry.part === picked} onHover={setHover} onPick={(id) => { if (onSwap) setPicked(id); setTouched(true); }} />)}
-        {whole && air && !explode && <Airflow items={layout.items} outer={layout.outer} still={still} />}
+        {whole && !explode && resolved.box && air.flow}
         {whole && <ContactShadows key={layout.shape + D + W} position={[0, -H / 2 - (explode ? 60 : 1), 0]} scale={Math.max(D, W) * 2.4} far={H * 0.5} blur={2.4} opacity={0.75} resolution={512} frames={explode ? Infinity : 1} />}
       </Spin.Provider>
     </StageFrame>

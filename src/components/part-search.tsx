@@ -2,7 +2,7 @@ import { useDeferredValue, useId, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { CATEGORY_LABEL, PARTS } from "@/lib/hardware/catalog";
 import { compareParts } from "@/lib/hardware/sorting";
-import { readSearch } from "@/lib/hardware/search-words";
+import { isNamed, readSearch } from "@/lib/hardware/search-words";
 import { blurb } from "@/lib/hardware/specs";
 import type { Part } from "@/lib/hardware/types";
 
@@ -14,7 +14,7 @@ export function PartSearch({ label, kinds, placeholder, onPick }: { label: strin
   const found = useMemo(() => {
     if (term.length < 2) return [];
     const asked = readSearch(term);
-    return PARTS.filter((part) => kinds.includes(part.category) && asked.test(part)).sort(compareParts(undefined, "popular")).slice(0, 5);
+    return PARTS.filter((part) => kinds.includes(part.category) && asked.test(part)).sort(compareParts(undefined, "popular")).sort((a, b) => Number(isNamed(b, term)) - Number(isNamed(a, term))).slice(0, 5);
   }, [term, kinds]);
   const pick = (part: Part) => { onPick(part); setQuery(""); };
   return (

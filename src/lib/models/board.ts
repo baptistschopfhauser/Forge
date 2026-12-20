@@ -1,7 +1,7 @@
 import { type BoardLook, camo, LOOKS, type PcbArt, Plate } from "./board-looks";
 import { C, decal, type Kit, lettering, M, type Point, polygon, random, roundedRect, textWidthFont } from "./kit";
 
-export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA2066" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "sTRX4" | "sTR5" | "SOLDERED";
+export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA1150" | "LGA1155" | "LGA2066" | "LGA2011-3" | "AM3+" | "TR4" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "sTRX4" | "sTR5" | "SOLDERED";
 export type Skin = "dark" | "white" | "green";
 
 export type BoardSpec = {
@@ -28,7 +28,7 @@ export type BoardSpec = {
   bare?: boolean;
 };
 
-const BIG: SocketKind[] = ["SP3", "SP5", "SP6", "LGA4677", "LGA4710", "LGA2066", "sTRX4", "sTR5"];
+const BIG: SocketKind[] = ["SP3", "SP5", "SP6", "LGA4677", "LGA4710", "LGA2066", "LGA2011-3", "TR4", "sTRX4", "sTR5"];
 export const isBigSocket = (socket: string) => BIG.includes(socket as SocketKind);
 
 /**
@@ -185,7 +185,7 @@ function socket(kit: Kit, spec: BoardSpec, x: number, y: number) {
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) kit.cyl(M.metal(C.steel), 4, 10, [x + sx * 33, y + sy * 48, 5], "z", 12);
     return;
   }
-  if (spec.socket === "AM4") {
+  if (spec.socket === "AM4" || spec.socket === "AM3+") {
     kit.box(M.plastic("#e4ddc9"), [42, 42, 4], [x, y, 2], 0.8);
     kit.box(M.plastic("#2a2420"), [37, 37, 0.4], [x, y, 4.1]);
     kit.box(M.metal(C.steel), [2, 46, 2], [x + 24, y, 3], 0.8);

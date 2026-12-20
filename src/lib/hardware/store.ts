@@ -15,6 +15,12 @@ type State = {
   setMine: (mine: Build | undefined) => void;
   activeId: string;
   hydrated: boolean;
+  /** Luftstrom in jeder 3D-Ansicht. Nach dem Neuladen wieder aus. */
+  airflow: boolean;
+  setAirflow: (value: boolean) => void;
+  /** Luft scheint durch alle Teile hindurch. Aus: zu sehen ist nur, was vor ihnen liegt. */
+  airThrough: boolean;
+  setAirThrough: (value: boolean) => void;
   history: Build[];
   setHydrated: (value: boolean) => void;
   touch: (recipe: (build: Build) => Build) => void;
@@ -66,6 +72,10 @@ export const useForge = create<State>()(
       setMine: (mine) => set({ mine }),
       activeId: FIRST,
       hydrated: false,
+      airflow: false,
+      setAirflow: (airflow) => set({ airflow }),
+      airThrough: true,
+      setAirThrough: (airThrough) => set({ airThrough }),
       history: [],
       energy: { pc: DEFAULT_ENERGY, server: SERVER_ENERGY },
       favorites: [],

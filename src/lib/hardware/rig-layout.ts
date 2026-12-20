@@ -284,7 +284,7 @@ function radiatorFrame(side: Side, room: Room, length: number, width: number, th
   const alongX = Math.max(room.x0 + length / 2, Math.min(midX, room.x1 - length / 2 - 34));
   if (side === "top") return frame([alongX, room.y1 - gap, room.zMid]);
   if (side === "bottom") return frame([alongX, room.y0 + gap + 26, room.zMid]);
-  if (side === "front") return frame([room.x1 - gap, Math.max(room.y1 - length / 2 - 16, midY - 40), room.zMid], [0, 0, -Math.PI / 2]);
+  if (side === "front") return frame([room.x1 - gap, Math.max(room.y1 - length / 2 - 16, Math.min(midY - 40, Math.max(0, room.y1 - length / 2))), room.zMid], [0, 0, -Math.PI / 2]);
   if (side === "rear" && length > room.y1 - room.y0) return turned([room.x0 + gap, midY, room.z1 - length / 2 - 6], [Math.PI / 2, 0, 0], [0, 0, Math.PI / 2]);
   if (side === "rear") return frame([room.x0 + gap, room.y1 - length / 2 - (room.stand ? 48 : 14), room.zMid], [0, 0, Math.PI / 2]);
   const spot = room.side ?? { x: room.x1 - width / 2 - 8, y: Math.min(midY, room.y1 - length / 2 - 4), z: room.z0 };
@@ -623,7 +623,7 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   if (!free) {
     const known = box?.sides ? (Object.keys(box.sides) as Side[]) : undefined;
     const usual: Side[] = box?.face === "bays" ? ["rear", "top"] : dual ? ["rear", "side", "bottom", "top"] : glass ? ["rear", "side", "top"] : ["rear", "front", "top"];
-    mountFans(rig, room, (known ?? usual).filter((entry) => (entry !== "front" || box?.face !== "glass") && (entry !== "bottom" || !shroud)), side);
+    mountFans(rig, room, (known ?? usual).filter((entry) => (entry !== "front" || box?.face !== "glass" || !!known) && (entry !== "bottom" || !shroud)), side);
   }
 
   if (!mounted) return { items: rig.items, outer, shape, hasWindow: true };
@@ -744,7 +744,7 @@ function layoutColumn(rig: Rig, closed: boolean): RigLayout {
   mountCase(rig, { shape: "column", outer, board: { top, z: boardZ, depth: size.depth, height: size.height, slots: 0, covered: 0 } }, closed);
   if (closed) return { items: rig.items, outer, shape: "column", hasWindow: hasWindow(box) };
   // Die Karte steht senkrecht, ihre Blende zeigt nach unten. In schmalen Säulen wie dem Mood sitzt sie hinter dem Board.
-  const behind = D < size.depth + 110 && box.face !== "glass";
+  const behind = D < size.depth + 110 && box.face !== "glass" && box.maxCoolerMm < 120;
   const card = resolved.gpu && gpuSpec(resolved.gpu).size;
   const cardFrame = card && behind ? turned([0, H / 2 - 20 - card[0] / 2, boardZ - 12 - card[1] / 2], [0, 0, Math.PI / 2], [Math.PI / 2, 0, 0]) : card ? frame([Math.min(D / 2 - FRONT_DEPTH - 8 - card[1] / 2, -D / 2 + 12 + size.depth + card[1] / 2), floor + 12 + card[0] / 2, boardZ + 6 + card[2] / 2], [0, 0, Math.PI / 2]) : undefined;
   const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, top - size.height / 2, boardZ], [0, 0, 0], { cardFrame });

@@ -1,6 +1,6 @@
 # What is left to do
 
-State of version 1.11.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
+State of version 1.12.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
 
 ## Before showing Forge to many people
 
@@ -16,15 +16,17 @@ State of version 1.11.0, December 2026. Everything from the first concept (check
 
 Run `npm test` after every change. New manufacturer figures go into `src/lib/hardware/series.ts` for a whole product line, or directly on the part with `sourceUrl`.
 
+Since 1.12.0 most parts come from compact lists (`*-lines.ts`): type, socket, size class and wattage are known, exact dimensions and used prices are estimates and marked as such.
+
 | Category | With a source | Still open |
 | --- | --- | --- |
-| Cases | 175 of 184 | NCASE M2, Meshroom S, Meshlicious, Ghost S1, Node 304, Pure Base 500, IM01, BF 360, RSV-L4500, Supermicro chassis |
-| Graphics cards | 326 of 427 | Founders Editions, reference cards and the "old card" entries. Only the RTX 4080 Super GameRock, RX 9050 and RX 9060 are pure estimates among new cards |
-| Memory | 200 of 316 | Crucial (the maker gives no height), ECC modules, DDR4 from Patriot and T-Create |
-| Power supplies | 127 of 173 | Corsair RM 1000, Seasonic Prime PX, Focus GX 550 and 650, Silverstone DA |
-| Coolers | 98 of 130 | RAM clearance of most tower coolers is an estimate. Liquid coolers without a source only affect the 3D view |
-| Motherboards | 55 of 268 | Slot and port counts for older boards |
-| Storage, processors, fans, expansion cards | 218 of 623 | These rarely decide whether a build fits |
+| Cases | 199 of 1,185 | NCASE M2, Meshroom S, Meshlicious, Ghost S1, Node 304, Pure Base 500, IM01, BF 360, RSV-L4500, Supermicro chassis |
+| Graphics cards | 334 of 2,401 | Founders Editions, reference cards and the "old card" entries. Only the RTX 4080 Super GameRock, RX 9050 and RX 9060 are pure estimates among new cards |
+| Memory | 541 of 1,612 | Crucial (the maker gives no height), ECC modules, DDR4 from Patriot and T-Create |
+| Power supplies | 164 of 2,327 | Corsair RM 1000, Seasonic Prime PX, Focus GX 550 and 650, Silverstone DA |
+| Coolers | 109 of 1,040 | RAM clearance of most tower coolers is an estimate. Liquid coolers without a source only affect the 3D view |
+| Motherboards | 57 of 1,934 | Slot and port counts for older boards |
+| Storage, processors, fans, expansion cards | 235 of 2,485 | These rarely decide whether a build fits |
 | Monitors | 23 of 63 | Outer size of most monitors, only used for the picture |
 | Water cooling | 88 of 91 | Height and volume of most reservoirs. Where a pump fits inside a case is not checked |
 

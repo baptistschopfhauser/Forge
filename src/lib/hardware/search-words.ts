@@ -124,6 +124,11 @@ export function readSearch(query: string): { words: string; fits: (part: Part) =
   return { words: tokens.map(({ token }) => token).join(" "), fits, test: (part) => fits(part) && tokens.every(({ token, loose }) => holds(partText(part), token, loose)) };
 }
 
+const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Steht der Name genau so im Suchfeld? „RTX 2060“ meint nicht die 2060 Super. */
+export const isNamed = (part: Part, query: string) => plain(part.name).endsWith(plain(query));
+
 export function matchesArea(part: Part, area: Area) {
   switch (part.category) {
     case "case":

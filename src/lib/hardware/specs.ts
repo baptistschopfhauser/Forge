@@ -3,9 +3,8 @@ import { chipset } from "./chips";
 import { caseUsbC, gpuPlugs } from "./facts";
 import type { Expansion, LoopPart, Part, Psu } from "./types";
 
-export function eur(value: number) {
-  return new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
-}
+const EURO = new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+export const eur = (value: number) => EURO.format(value);
 
 /** Höhen haben oft eine Nachkommastelle, im Deutschen mit Komma. */
 export const mm = (value = 0) => `${value.toLocaleString("de-DE")} mm`;
