@@ -39,7 +39,9 @@ export function noise(resolved: Resolved) {
     else add("CPU-Kühler", 1, (load) => (rack && (cooler.heightMm ?? 0) <= 70 ? 46 : (cooler.heightMm ?? 160) <= 75 ? 37 : 31) + 55 * Math.log10(share(load)));
   }
   // Im Leerlauf stehen die Lüfter aktueller Karten still.
-  if (gpu) add("Grafikkarte", 1, (load) => (load === "idle" ? 0 : 29 + 9 * Math.log10(gpu.tdp / 100) + (gpu.slots < 2.5 && gpu.tdp > 220 ? 4 : 0) - (load === "game" ? 0 : -1)));
+  const pumps = resolved.loop.filter((part) => part.kind === "pump").length;
+  if (pumps) add("Wasserpumpe", pumps, (load) => (load === "idle" ? 17 : 22));
+  if (gpu && !gpu.block) add("Grafikkarte", 1, (load) => (load === "idle" ? 0 : 29 + 9 * Math.log10(gpu.tdp / 100) + (gpu.slots < 2.5 && gpu.tdp > 220 ? 4 : 0) - (load === "game" ? 0 : -1)));
   const speed = { idle: 0.4, game: 0.6, full: 0.8 };
   const single = fans.reduce((sum, item) => sum + item.pack, 0);
   if (single) add("Gehäuselüfter", 1, (load) => addLevels(fans.map((item) => fan(item.size, item.rpm * speed[load]) + 10 * Math.log10(item.pack))));

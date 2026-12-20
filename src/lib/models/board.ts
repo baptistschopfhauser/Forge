@@ -1,6 +1,7 @@
-import { C, decal, type Kit, lettering, M, polygon, random, roundedRect, textWidthFont } from "./kit";
+import { type BoardLook, camo, LOOKS, type PcbArt, Plate } from "./board-looks";
+import { C, decal, type Kit, lettering, M, type Point, polygon, random, roundedRect, textWidthFont } from "./kit";
 
-export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA2066" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "SOLDERED";
+export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA2066" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "sTRX4" | "sTR5" | "SOLDERED";
 export type Skin = "dark" | "white" | "green";
 
 export type BoardSpec = {
@@ -20,12 +21,14 @@ export type BoardSpec = {
   ipmi: boolean;
   tier: "entry" | "mid" | "high" | "extreme";
   skin: Skin;
-  accent: string;
+  look: BoardLook;
+  /** Für sich allein gezeigt: Auch über dem ersten M.2-Platz liegt der Kühler. */
+  alone?: boolean;
   /** Verlöteter Chip ohne eigenen Kühlkörper, weil ein gewählter Kühler daraufsitzt. */
   bare?: boolean;
 };
 
-const BIG: SocketKind[] = ["SP3", "SP5", "SP6", "LGA4677", "LGA4710", "LGA2066"];
+const BIG: SocketKind[] = ["SP3", "SP5", "SP6", "LGA4677", "LGA4710", "LGA2066", "sTRX4", "sTR5"];
 export const isBigSocket = (socket: string) => BIG.includes(socket as SocketKind);
 
 /**
@@ -83,20 +86,40 @@ export function m2Places(spec: Outline): [number, number][] {
 }
 
 const SKINS: Record<Skin, { pcb: string; trace: string; silk: string; sink: string; plastic: string }> = {
-  dark: { pcb: "#1b1f23", trace: "#2b3238", silk: "#b4bcc0", sink: "#343b41", plastic: "#131618" },
-  white: { pcb: "#c3c8ca", trace: "#b2b8ba", silk: "#4f575c", sink: "#dfe2e2", plastic: "#d8dcdc" },
+  dark: { pcb: "#15181b", trace: "#23292e", silk: "#b4bcc0", sink: "#343b41", plastic: "#0f1113" },
+  white: { pcb: "#d9dddf", trace: "#c6cbcd", silk: "#4f575c", sink: "#d9dddf", plastic: "#e3e6e7" },
   green: { pcb: "#0f4630", trace: "#17593d", silk: "#d5e0d8", sink: "#8f989e", plastic: "#17191b" },
 };
 
 export const hasM2Covers = (spec: Pick<BoardSpec, "tier" | "skin">) => spec.tier !== "entry" && spec.skin !== "green";
 
 /** Bedruckte Platine mit Leiterbahnen, Durchkontaktierungen und Bestückungsdruck. */
-export function pcbSurface({ depth: w, height: h, skin: name }: Pick<BoardSpec, "depth" | "height" | "skin">) {
+export function pcbSurface({ depth: w, height: h, skin: name }: Pick<BoardSpec, "depth" | "height" | "skin">, art: PcbArt = "plain") {
   const skin = SKINS[name];
-  return decal(`pcb${w}${h}${name}`, Math.round(w * 4), Math.round(h * 4), (context, width, height) => {
+  return decal(`pcb${w}${h}${name}${art}`, Math.round(w * 4), Math.round(h * 4), (context, width, height) => {
     const next = random(`pcb${w}${h}`);
     context.fillStyle = skin.pcb;
     context.fillRect(0, 0, width, height);
+    if (art === "lines" || art === "gold") {
+      // Breite schräge Streifen über die ganze Platine.
+      context.strokeStyle = art === "gold" ? "rgba(176,143,82,.55)" : "rgba(214,220,223,.6)";
+      for (let index = 0; index < 15; index++) {
+        context.lineWidth = art === "gold" ? 2 : 3 + (index % 3) * 5;
+        const x = (index / 13) * width * 1.5 - width * 0.3;
+        context.beginPath();
+        context.moveTo(x, height);
+        context.lineTo(x + width * 0.32, height * 0.46);
+        context.lineTo(x + width * 0.32 + (index % 2) * width * 0.2, height * 0.46 - (index % 2) * height * 0.22);
+        context.stroke();
+      }
+    } else if (art === "shapes") {
+      context.fillStyle = "rgba(122,130,136,.42)";
+      for (const points of [[[0, 0.58], [0.4, 0.58], [0.52, 0.72], [0.34, 0.9], [0, 0.82]], [[0.6, 0.66], [1, 0.5], [1, 0.74], [0.74, 0.86]], [[0.38, 0.93], [0.72, 0.93], [0.82, 1], [0.3, 1]]]) {
+        context.beginPath();
+        for (const [px, py] of points) context.lineTo(px * width, py * height);
+        context.fill();
+      }
+    } else if (art === "camo") camo(context, width, height, ["rgba(88,96,102,.45)", "rgba(168,174,178,.42)", "rgba(44,50,55,.5)"], width / 46);
     context.strokeStyle = skin.trace;
     // Leiterbahnen laufen in Bündeln und knicken unter 45 Grad ab.
     // Dichte nach Fläche, sonst versinkt eine kleine Karte in Linien.
@@ -121,14 +144,14 @@ export function pcbSurface({ depth: w, height: h, skin: name }: Pick<BoardSpec, 
       }
     }
     for (let via = 0; via < 900 * share; via++) {
-      context.fillStyle = next() > 0.6 ? "rgba(205,170,96,.6)" : skin.trace;
+      context.fillStyle = next() > 0.8 ? "rgba(205,170,96,.45)" : skin.trace;
       context.beginPath();
       context.arc(next() * width, next() * height, 1.5 + next(), 0, Math.PI * 2);
       context.fill();
     }
     context.strokeStyle = context.fillStyle = skin.silk;
-    context.globalAlpha = 0.55;
-    context.lineWidth = 1.4;
+    context.globalAlpha = 0.4;
+    context.lineWidth = 1.2;
     for (let mark = 0; mark < 90 * share; mark++) {
       const [x, y] = [next() * width, next() * height];
       context.strokeRect(x, y, 8 + next() * 16, 6 + next() * 8);
@@ -195,8 +218,11 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
   const [cx, cy] = map.cpu;
   const big = isBigSocket(spec.socket);
   const small = spec.depth < 200;
-  const sink = spec.skin === "green" ? M.metal(skin.sink, 0.4) : spec.skin === "white" ? M.paint(skin.sink) : M.paint(skin.sink);
-  const fin = spec.skin === "green" ? M.metal("#a4acb1", 0.4) : M.paint(spec.skin === "white" ? "#aeb5b8" : "#1d2226");
+  const server = spec.skin === "green";
+  const look = LOOKS[spec.look];
+  const shade = (color: string) => (look.finish === "brushed" ? M.brushed(color) : M.paint(color));
+  const sink = server ? M.metal(skin.sink, 0.4) : spec.skin === "white" ? M.paint(skin.sink) : shade(look.sink);
+  const fin = server ? M.metal("#a4acb1", 0.4) : spec.skin === "white" ? M.paint("#aeb5b8") : shade(look.second);
   const plastic = M.plastic(skin.plastic);
   const contact = M.metal(C.gold, 0.3);
 
@@ -208,7 +234,7 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     kit.cyl(M.metal(C.steel), 3.2, 1.4, [hx, hy, 0.8], "z", 6);
   }
   kit.plate(M.plastic(skin.pcb), outline, 1.6, [0, 0, -1.6]);
-  kit.print(pcbSurface(spec), spec.depth - 0.6, spec.height - 0.6, [0, 0, 0.03]);
+  kit.print(pcbSurface(spec, look.pcb), spec.depth - 0.6, spec.height - 0.6, [0, 0, 0.03]);
 
   socket(kit, spec, cx, cy);
 
@@ -222,29 +248,46 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     for (let index = 0; index < across; index++) kit.box(M.plastic("#2b2f33"), [7.6, 7.6, 5], [cx - spanX / 2 + ((index + 0.5) * spanX) / across, cy + 36, 2.5], 0.8);
     for (let index = 0; index < down; index++) kit.box(M.plastic("#2b2f33"), [7.6, 7.6, 5], [cx - 40, cy + spanY / 2 - 6 - ((index + 0.5) * spanY) / down, 2.5], 0.8);
     for (let index = 0; index < phases - 2; index++) kit.cyl(M.metal("#5f666b", 0.4), 2.6, 6, [cx - 30 + index * 5.6, cy + 27.5, 3], "z", 14);
-    if (spec.tier !== "entry") {
-      const tall = spec.tier === "mid" ? 20 : 28;
-      const wideY = cy + 50 + (top - cy - 64) * 0.25;
-      kit.box(sink, [spanX + 8, 17, tall], [cx - 2, Math.min(wideY, top - 14), tall / 2 + 5], 2.5);
-      kit.box(sink, [20, spanY + 6, tall], [cx - 55, cy + 2, tall / 2 + 5], 2.5);
-      const grooves = Math.floor(spanX / 7);
-      for (let index = 0; index < grooves; index++) kit.box(fin, [2.2, 17.6, tall * 0.62], [cx - 2 - spanX / 2 + 4 + index * 7, Math.min(wideY, top - 14), tall * 0.69 + 5.2], 0.4);
-      for (let index = 0; index < Math.floor(spanY / 8); index++) kit.box(fin, [20.6, 2.4, tall * 0.6], [cx - 55, cy + 2 - spanY / 2 + 5 + index * 8, tall * 0.7 + 5.2], 0.4);
-      if (spec.tier !== "mid") kit.path(M.metal(C.copper), [[cx - 55, cy + spanY / 2 - 4, 16], [cx - 55, cy + spanY / 2 + 8, 16], [cx - 40, Math.min(wideY, top - 14), 16], [cx - 26, Math.min(wideY, top - 14), 16]], 3);
+    if (spec.tier !== "entry" && !server) {
+      // Kühlkörper über dem Sockel, zum Sockel hin mit Rippen.
+      const tall = spec.tier === "mid" ? 22 : 28;
+      const [l, r] = [cx - 2 - spanX / 2 - 4, cx + 2 + spanX / 2];
+      const mid = Math.min(cy + 50 + (top - cy - 64) * 0.25, top - 14);
+      const [b, t] = [mid - 8.5, mid + 8.5];
+      kit.plate(sink, polygon([[l, b], [r - 5, b], [r, b + 5], [r, t], [l + 5, t], [l, t - 5]]), tall, [0, 0, 5], [0, 0, 0], 1);
+      for (let x = l + 5; x < r - 8; x += 6) kit.box(fin, [2.4, 3, tall * 0.7], [x, b - 0.8, tall * 0.62 + 5], 0.4);
+      look.crown?.(new Plate(kit, l, r - 10, b + 1, t - 1, tall + 5));
+      if (spec.tier !== "mid") kit.path(M.metal(C.copper), [[cx - 55, cy + spanY / 2 - 4, 16], [cx - 55, cy + spanY / 2 + 8, 16], [cx - 40, mid, 16], [cx - 26, mid, 16]], 3);
+    } else if (server ? spec.tier !== "entry" : look.small) {
+      // Schlichter Rippenkühler links neben dem Sockel.
+      const tall = server ? 22 : 18;
+      kit.box(sink, [18, spanY + 6, tall * 0.4], [cx - 55, cy + 2, tall * 0.2 + 5], 1);
+      for (let index = 0; index < 4; index++) kit.box(sink, [2.6, spanY + 6, tall], [cx - 62.4 + index * 4.9, cy + 2, tall / 2 + 5], 0.5);
+      if (server) for (let index = 0; index < Math.floor(spanX / 7); index++) kit.box(fin, [2.2, 17, tall], [cx - 2 - spanX / 2 + 4 + index * 7, Math.min(cy + 50 + (top - cy - 64) * 0.25, top - 14), tall / 2 + 5], 0.4);
     }
   }
   if (big) {
     for (let index = 0; index < 10; index++) kit.box(M.plastic("#2b2f33"), [8, 8, 6], [cx - 45 + index * 10, top - 14, 3], 0.8);
-    kit.box(M.metal("#9aa3a9", 0.4), [108, 14, 24], [cx, top - 14, 18], 1.5);
-    for (let index = 0; index < 16; index++) kit.box(M.metal("#b3bbc0", 0.4), [2, 14.6, 17], [cx - 50 + index * 6.7, top - 14, 22]);
+    kit.box(server ? M.metal("#9aa3a9", 0.4) : sink, [108, 14, 24], [cx, top - 14, 18], 1.5);
+    for (let index = 0; index < 16; index++) kit.box(server ? M.metal("#b3bbc0", 0.4) : fin, [2, 14.6, 17], [cx - 50 + index * 6.7, top - 14, 22]);
   }
 
   /* Rückseitige Anschlüsse */
-  const coverH = Math.min(spec.height * 0.56, small ? 138 : 152);
-  if (spec.skin !== "green" && spec.tier !== "entry") {
-    kit.box(M.paint(skin.sink), [30, coverH, 30], [left + 14, top - 6 - coverH / 2, 16], 4);
-    kit.print(lettering(spec.brand, spec.skin === "white" ? "#3a4146" : "#cdd4d8", { ratio: 6 }), 72, 12, [left + 14, top - 6 - coverH * 0.42, 31.2], [0, 0, Math.PI / 2]);
-    kit.box(M.glow(spec.accent, 1.1), [0.8, coverH * 0.5, 1.2], [left + 25, top - 6 - coverH * 0.62, 31], 0.3);
+  const coverH = small ? Math.min(spec.height * 0.56, 138) : 152;
+  if (!server && spec.tier !== "entry") {
+    // Die Blende deckt die Anschlüsse und läuft bis an den Sockel. Oben links bleibt Platz für den Stromstecker.
+    const high = spec.tier === "mid" ? 28 : 31;
+    // Große Sockel haben links Speicherplätze, davor endet die Blende.
+    const [l, r, t, b] = [left - 1, big ? Math.max(left + 29, Math.min(...map.dimm.map(([x]) => x)) - 7) : Math.max(left + 29, cx - 45), top - 4, top - 6 - coverH];
+    const low = cy - 36;
+    const wide = r - left > 34;
+    const shape: Point[] = wide
+      ? [[l, b], [left + 24, b], [left + 29, b + 5], [left + 29, low - 14], [r - 4, low], [r, low + 4], [r, t - 14], [r - 4, t - 10], [left + 23, t - 10], [left + 23, t], [l, t]]
+      : [[l, b], [r - 5, b], [r, b + 5], [r, t - 6], [r - 6, t], [l, t]];
+    kit.plate(sink, polygon(shape), high, [0, 0, 1.5], [0, 0, 0], 1.4);
+    if (wide) for (let y = low + 8; y < t - 16; y += 6) kit.box(fin, [3, 2.4, high * 0.7], [r + 0.6, y, high * 0.6 + 1.5], 0.4);
+    look.cover(new Plate(kit, l + 2, r - 2, wide ? low + 2 : b + 14, t - (wide ? 12 : 4), high + 1.5));
+    if (wide) kit.print(lettering(spec.brand, look.ink === "#30363a" || spec.skin === "white" ? "#30363a" : "#8d959a", { ratio: 5 }), 24, 4.8, [left + 14, b + 20, high + 1.7], [0, 0, Math.PI / 2]);
   }
   const port = (y: number, h: number, depth: number, color: string, inner = "#0a0c0d") => {
     kit.box(M.metal("#a9b1b6", 0.35), [18, h, depth], [left + 7, y, depth / 2 + 0.5], 0.6);
@@ -306,7 +349,9 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
   for (let index = 0; index < eps; index++) plug(left + (small ? 36 : 34) + index * 22, top - 6, 18, 9, [4, 2]);
 
   /* Steckplätze und M.2 */
-  for (const { y: sy, lanes } of pcieSlots(spec)) {
+  const slots = pcieSlots(spec);
+  const armored = !!look.armor && hasM2Covers(spec) && !small;
+  for (const { y: sy, lanes } of slots) {
     const long = lanes >= 8 ? 89 : lanes >= 4 ? 39 : 25;
     const x0 = left + 46;
     kit.box(plastic, [long, 7.4, 11], [x0 + long / 2, sy, 5.5], 0.6);
@@ -321,21 +366,47 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     kit.box(plastic, [6, 21, 4.2], [x - 46, my, 2.1], 0.6);
     kit.cyl(M.metal(C.steel), 2.6, 3.4, [x + 38, my, 1.7], "z", 6);
     // Der erste Platz bleibt offen, weil dort das gewählte Laufwerk liegt.
-    if (index === 0 || !hasM2Covers(spec)) continue;
-    kit.box(sink, [92, 19, 6], [x, my, 6.4], 1.6);
-    kit.box(fin, [90, 1.2, 0.4], [x, my + 5, 9.5]);
-    kit.print(lettering("M.2", spec.skin === "white" ? "#51595e" : "#7d868c", { ratio: 2 }), 12, 6, [x + 34, my - 2, 9.45]);
+    if ((index === 0 && !spec.alone) || !hasM2Covers(spec)) continue;
+    if (armored && my < slots[0].y) continue;
+    kit.plate(sink, polygon([[x - 47, my - 10], [x + 43, my - 10], [x + 48, my - 4], [x + 48, my + 10], [x - 40, my + 10], [x - 47, my + 3]]), 6, [0, 0, 3.4], [0, 0, 0], 0.8);
+    for (const step of [0, 1, 2]) kit.plate(fin, polygon([[x + 4 + step * 6, my - 9], [x + 6.4 + step * 6, my - 9], [x + 15.4 + step * 6, my + 9], [x + 13 + step * 6, my + 9]]), 0.5, [0, 0, 9.3]);
+    kit.print(lettering(look.m2, spec.skin === "white" ? "#51595e" : look.ink, { ratio: 8 }), 40, 5, [x - 18, my, 9.6]);
+    kit.cyl(M.metal("#5d656a"), 2, 0.6, [x - 41, my - 5, 9.6], "z", 12);
+  }
+  if (armored) {
+    // Eine Platte über der ganzen unteren Hälfte, ausgespart sind nur die Steckplätze.
+    const [l, split, r, b, t] = [left + 47, left + 152, right - 16, bottom + 14, slots[0].y - 6];
+    const edges = [t + 6, ...slots.slice(1).map((slot) => slot.y).sort((a, b) => b - a), b - 5];
+    for (let index = 1; index < edges.length; index++) {
+      const [from, to] = [edges[index] + 5, edges[index - 1] - 6];
+      if (to - from > 6) kit.plate(sink, polygon([[l + 4, from], [split, from], [split, to], [l, to], [l, from + 4]]), 7, [0, 0, 2.4], [0, 0, 0], 0.6);
+    }
+    kit.plate(sink, polygon([[split, b], [r - 6, b], [r, b + 6], [r, t], [split, t]]), 7, [0, 0, 2.4], [0, 0, 0], 0.6);
+    const clear = edges[1] + 5;
+    // Unter dem letzten Steckplatz: Streifen im zweiten Ton und der Name der Reihe.
+    const foot = new Plate(kit, l + 4, split - 2, b + 2, edges[edges.length - 2] - 8, 9.4);
+    if (foot.h > 14) {
+      foot.slashes(0.56, 0.06, 0.94, 3, 4, 9, foot.h * 0.7, fin, 0.5);
+      foot.word(look.m2, spec.skin === "white" ? "#51595e" : look.ink, 0.26, 0.5, 40, 8);
+    }
+    look.armor!(new Plate(kit, l + 2, r - 2, slots.length > 1 ? clear : b, t - 1, 9.4));
   }
 
   /* Chipsatz, Batterie, Audio, Kleinteile */
   if (spec.socket !== "SOLDERED" && !small) {
     const chipX = right - 44;
     const chipY = bottom + (spec.height > 260 ? 78 : 52);
-    kit.box(sink, [58, 62, 11], [chipX, chipY, 6], 3);
-    kit.print(lettering(spec.chipset === spec.socket ? "BMC" : spec.chipset, spec.skin === "dark" ? "#c2cace" : "#3a4146", { ratio: 4 }), 36, 9, [chipX, chipY, 11.8]);
-    if (spec.skin === "dark") kit.plate(M.glow(spec.accent, 0.9), polygon([[0, 0], [30, 0], [26, 2], [0, 2]]), 0.4, [chipX - 16, chipY - 14, 11.5]);
+    if (server) {
+      kit.box(sink, [46, 46, 9], [chipX, chipY, 5], 1);
+      for (let index = 0; index < 9; index++) kit.box(fin, [1.6, 46, 8], [chipX - 21 + index * 5.2, chipY, 13], 0.3);
+      kit.print(lettering(spec.chipset === spec.socket ? "BMC" : spec.chipset, "#d5e0d8", { ratio: 4 }), 24, 6, [chipX, chipY - 28, 0.1]);
+    } else {
+      const [w, h] = spec.tier === "entry" ? [40, 40] : [58, 62];
+      kit.plate(sink, polygon([[chipX - w / 2, chipY - h / 2 + 4], [chipX - w / 2 + 4, chipY - h / 2], [chipX + w / 2, chipY - h / 2], [chipX + w / 2, chipY + h / 2 - 4], [chipX + w / 2 - 4, chipY + h / 2], [chipX - w / 2, chipY + h / 2]]), 11, [0, 0, 0.5], [0, 0, 0], 1);
+      look.chip(new Plate(kit, chipX - w / 2 + 2, chipX + w / 2 - 2, chipY - h / 2 + 2, chipY + h / 2 - 2, 11.5));
+    }
   }
-  kit.cyl(M.metal("#c3c9cc", 0.3), 10, 3.4, spec.socket === "SOLDERED" && small ? [right - 34, top - 16, 3.4] : [left + (small ? 60 : 78), bottom + (small ? 22 : 60), 3.4], "z", 32);
+  if (!armored) kit.cyl(M.metal("#c3c9cc", 0.3), 10, 3.4, spec.socket === "SOLDERED" && small ? [right - 34, top - 16, 3.4] : [left + (small ? 60 : 78), bottom + (small ? 22 : 60), 3.4], "z", 32);
   const next = random(`${spec.name}parts`);
   for (let index = 0; index < 6; index++) kit.cyl(M.metal("#c2a25a", 0.4), 3, 6.5, [left + 16 + (index % 3) * 8, bottom + 18 + Math.floor(index / 3) * 12, 3.2], "z", 14);
   kit.box(M.plastic("#1a1d20"), [9, 9, 1.4], [left + 44, bottom + 22, 0.7]);

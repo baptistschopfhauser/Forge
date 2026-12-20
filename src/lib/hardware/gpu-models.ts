@@ -2,6 +2,8 @@
  * Nachgeschlagene Grafikkarten, Stand 19. Dezember 2026. Ersetzt die geschätzten Werte der Baureihe aus library.ts.
  * Preise: günstigstes Angebot im heise-Preisvergleich. Ohne `size` blieb nur der Preis belegt, ohne `price` nur die Größe.
  */
+import { MORE_GPU_MODELS } from "./more-gpus";
+
 export type GpuModel = {
   name?: string;
   /** Länge × Höhe × Dicke in mm. */
@@ -35,6 +37,28 @@ const xfx = (card: string) => `https://www.xfxforce.com/shop/${card}`;
 const asrock = (card: string) => `https://www.asrock.com/Graphics-Card/AMD/${encodeURIComponent(`Radeon RX ${card}`)}/`;
 
 export const GPU_MODELS: Record<string, GpuModel> = {
+  ...MORE_GPU_MODELS,
+  "gpu-asus-geforce-rtx-5070-prime": { size: [304, 126, 50], slots: 2.5, source: asus("prime/prime-rtx5070-12g") },
+  "gpu-asus-geforce-rtx-5070-ti-prime": { size: [304, 126, 50], slots: 2.5, source: asus("prime/prime-rtx5070ti-16g") },
+  "gpu-asus-geforce-rtx-5090-rog-astral": { name: "GeForce RTX 5090 ROG Astral OC", size: [357.6, 149.3, 76], slots: 3.8, source: "https://rog.asus.com/graphics-cards/graphics-cards/rog-astral/rog-astral-rtx5090-o32g-gaming/spec/" },
+  "gpu-msi-geforce-rtx-5070-ti-gaming-trio": { name: "GeForce RTX 5070 Ti Gaming Trio OC", size: [338, 140, 50], slots: 2.5, source: msi("GeForce-RTX-5070-Ti-16G-GAMING-TRIO-OC") },
+  "gpu-msi-geforce-rtx-5080-gaming-trio": { name: "GeForce RTX 5080 Gaming Trio OC", size: [338, 140, 50], slots: 2.5, source: msi("geforce-rtx-5080-16g-gaming-trio-oc") },
+  "gpu-msi-geforce-rtx-5080-vanguard": { name: "GeForce RTX 5080 Vanguard SOC", size: [357, 151, 66], slots: 3.3, source: msi("GeForce-RTX-5080-16G-VANGUARD-SOC") },
+  "gpu-msi-geforce-rtx-5090-vanguard": { name: "GeForce RTX 5090 Vanguard OC", size: [357, 151, 76], slots: 3.8, source: msi("GeForce-RTX-5090-32G-VANGUARD-OC") },
+  "gpu-gigabyte-geforce-rtx-5070-eagle": { name: "GeForce RTX 5070 Eagle OC SFF", size: [290, 120, 50], slots: 2.5, source: SFF },
+  "gpu-gigabyte-geforce-rtx-5070-ti-eagle": { name: "GeForce RTX 5070 Ti Eagle OC SFF", size: [304, 126, 50], slots: 2.5, source: gigabyte("GV-N507TEAGLE-OC-16GD") },
+  "gpu-gigabyte-geforce-rtx-5070-ti-aero": { name: "GeForce RTX 5070 Ti Aero OC", size: [342, 140, 70], slots: 3.5, source: gigabyte("GV-N507TAERO-OC-16GD") },
+  "gpu-gigabyte-geforce-rtx-5080-aero": { name: "GeForce RTX 5080 Aero OC SFF", size: [304, 126, 50], slots: 2.5, source: gigabyte("GV-N5080AERO-OC-16GD") },
+  "gpu-zotac-geforce-rtx-5070-ti-solid-sff": { size: [304.4, 115.8, 41.6], slots: 2, source: "https://www.zotac.com/af/product/graphics_card/zotac-gaming-geforce-rtx-5070-ti-solid-sff" },
+  "gpu-gainward-geforce-rtx-5070-ti-phoenix": { name: "GeForce RTX 5070 Ti Phoenix GS", size: [331.9, 133.1, 60], slots: 3, source: "https://arvutitark.ee/en/pc-components/graphics-cards-vga/vga-gainward-rtx5070ti-16gb-phoenix-gs-v1-1441294", retail: true },
+  "gpu-asus-radeon-rx-9070-xt-prime": { name: "Radeon RX 9070 XT Prime OC", size: [312, 130, 50], slots: 2.5, source: asus("prime/prime-rx9070xt-o16g") },
+  "gpu-gigabyte-radeon-rx-9070-xt-gaming": { name: "Radeon RX 9070 XT Gaming OC", size: [288, 132, 56], slots: 2.8, source: "https://www.gigabyte.com/us/Graphics-Card/GV-R9070XTGAMING-OC-16GD/sp" },
+  "gpu-asrock-radeon-rx-9070-steel-legend": { size: [298, 131, 58], slots: 2.9, source: "https://www.pbtech.co.nz/product/VGAASR190701/ASRock-AMD-Radeon-RX-9070-Steel-Legend-16GB-GDDR6", retail: true },
+  "gpu-asrock-radeon-rx-9070-xt-steel-legend": { size: [298, 131, 58], slots: 2.9, source: "https://arvutitark.ee/en/pc-components/graphics-cards-vga/asrock-radeon-rx-9070-xt-steel-legend-16gb-graafikakaart-1435830", retail: true },
+  "gpu-powercolor-radeon-rx-9070-reaper": { size: [289, 111, 41], slots: 2, source: "https://www.skroutz.gr/s/59112642/PowerColor-Radeon-RX-9070-16GB-GDDR6-eliten-videokarta-1A1-G00426800G.html", retail: true },
+  "gpu-powercolor-radeon-rx-9070-xt-reaper": { size: [292, 111, 41], slots: 2, source: "https://www.tomshardware.com/pc-components/gpus/amd-radeon-rx-9070-xt-review/2", retail: true },
+  "gpu-xfx-radeon-rx-9070-xt-quicksilver": { size: [350, 140, 67], slots: 3.3, source: "https://www.ebuyer.com/xfx-amd-radeon-rx-9070-xt-quicksilver-white-graphics-card-for-gaming---16gb-732143", retail: true },
+  "gpu-intel-arc-pro-b70": { size: [267, 99, 40], slots: 2, pin8: 1, source: "https://www.intel.com/content/www/us/en/products/sku/245797/intel-arc-pro-b70-graphics/specifications.html" },
   "gpu-asus-geforce-rtx-5060-dual": { name: "GeForce RTX 5060 Dual OC", size: [228, 123, 50], slots: 2.5, price: 520, ...heise("asus-dual-geforce-rtx-5060-oc-a3474748") },
   "gpu-msi-geforce-rtx-5060-ventus": { name: "GeForce RTX 5060 Ventus 2X OC", size: [197, 120, 41], slots: 2, price: 500, source: "https://www.msi.com/Graphics-Card/GeForce-RTX-5060-8G-VENTUS-2X-OC/Specification" },
   "gpu-gigabyte-geforce-rtx-5060-windforce": { size: [199, 116, 40], slots: 2, price: 569, source: "https://www.gigabyte.com/se/Graphics-Card/GV-N5060WF2-8GD/sp" },

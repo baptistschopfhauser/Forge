@@ -7,16 +7,17 @@ import { PRICE_DATE } from "@/lib/hardware/market";
 import { PROFILES, SLOT_LABEL } from "@/lib/hardware/profiles";
 import { resolve } from "@/lib/hardware/resolve";
 import { copyLink, encodeBuild } from "@/lib/hardware/share";
-import { eur } from "@/lib/hardware/specs";
+import { eur, geizhals } from "@/lib/hardware/specs";
 import { useForge } from "@/lib/hardware/store";
 import type { Build, Category, Check as Finding, Part } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
+import { printPage } from "@/lib/print";
 import { PriceField } from "./price-field";
 import { useCopy } from "./ui";
 
 const CATEGORY_SLOT: Record<Category, keyof typeof SLOT_LABEL> = {
   cpu: "cpu", motherboard: "motherboard", memory: "memory", gpu: "gpu", storage: "storage",
-  cooler: "cooler", case: "case", psu: "psu", fan: "fans", expansion: "expansion",
+  cooler: "cooler", case: "case", psu: "psu", fan: "fans", loop: "loop", expansion: "expansion", monitor: "monitor",
 };
 
 type Line = { part: Part; count: number; owned: boolean };
@@ -77,7 +78,7 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
                 <input type="checkbox" className="size-5 accent-accent" checked={has} onChange={() => toggleOwned(part.id)} />
                 Vorhanden
               </label>
-              <a className="no-print btn w-11 px-0" href={`https://geizhals.eu/?fs=${encodeURIComponent(`${part.brand} ${part.name}`)}`} target="_blank" rel="noreferrer" aria-label={`Preise für ${part.name} bei Geizhals suchen`} title="Preise bei Geizhals suchen">
+              <a className="no-print btn w-11 px-0" href={geizhals(part)} target="_blank" rel="noreferrer" aria-label={`Preise für ${part.name} bei Geizhals suchen`} title="Preise bei Geizhals suchen">
                 <ExternalLink className="size-4" />
               </a>
               <span className="ml-auto"><PriceField id={part.id} name={part.name} price={part.price} count={count} muted={has} /></span>
@@ -105,7 +106,7 @@ export function ShoppingPanel({ build, checks }: { build: Build; checks: Finding
       <div className="no-print flex flex-wrap gap-2">
         <button type="button" className="btn btn-primary" onClick={() => void copy(() => copyLink("/bauen", `?b=${encodeBuild(build)}`), "Link kopiert. Er enthält Teile, Budget und Einbauort.")}><Link2 className="size-4" />Link kopieren</button>
         <button type="button" className="btn" onClick={() => void copy(() => navigator.clipboard.writeText(asText(build, lines, verdict(checks), checks)), "Stückliste kopiert.")}><Copy className="size-4" />Stückliste kopieren</button>
-        <button type="button" className="btn" onClick={() => window.print()}><Printer className="size-4" />Drucken</button>
+        <button type="button" className="btn" onClick={() => printPage(build.name || "Forge")}><Printer className="size-4" />Drucken</button>
         {message}
       </div>
 

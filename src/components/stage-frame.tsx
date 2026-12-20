@@ -173,10 +173,10 @@ export function StageFrame({ label, height, box, pose, view, far = 9, below = Ma
             onStart={() => { moving.current = false; onTouch(); }} />
           <CameraRig ref={rig} box={box} pose={pose} view={view} still={still} sway={!!turn && !touched && !still} moving={moving} />
         </Canvas>
-        <div className="no-print absolute top-2 right-2 flex flex-col gap-1.5">
+        <div className="no-print pointer-events-none absolute inset-y-2 right-2 flex flex-col flex-wrap-reverse content-start gap-1.5">
           {all.map(({ label: name, icon: Icon, on, pressed, mouse }) => (
             <button key={name} type="button" title={name} aria-label={name} aria-pressed={pressed} onClick={on}
-              className={cn("grid size-11 place-items-center rounded-md border backdrop-blur", mouse && "pointer-coarse:hidden", pressed ? "border-accent bg-accent text-ink" : "border-line bg-surface/80 text-muted hover:text-fg")}>
+              className={cn("pointer-events-auto grid size-11 place-items-center rounded-md border backdrop-blur", mouse && "pointer-coarse:hidden", pressed ? "border-accent bg-accent text-ink" : "border-line bg-surface/80 text-muted hover:text-fg")}>
               <Icon className="size-4" />
             </button>
           ))}

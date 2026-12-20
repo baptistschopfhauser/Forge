@@ -63,10 +63,3 @@ const BRAND_PAINT: Record<string, string> = {
 export function brandPaint(brand: string, fallback = "#2c343c") {
   return BRAND_PAINT[brand] ?? fallback;
 }
-
-export function chipAccent(name: string) {
-  if (/radeon|\brx\b/i.test(name)) return "#ed1c24";
-  if (/\barc\b/i.test(name)) return "#00aeef";
-  if (/geforce|\brtx\b/i.test(name)) return "#76b900";
-  return "#c6f54e";
-}

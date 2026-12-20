@@ -61,7 +61,7 @@ export const memory = (part: Omit<Memory, "category" | "watt">): Memory => ({
   ...part,
 });
 const gpu = (part: Omit<Gpu, "category" | "watt">): Gpu => ({ category: "gpu", watt: part.tdp, paint: part.paint ?? brandPaint(part.brand), ...part });
-const drive = (part: Omit<Storage, "category" | "watt">): Storage => ({
+export const drive = (part: Omit<Storage, "category" | "watt">): Storage => ({
   category: "storage",
   watt: part.kind === "HDD" ? 8 : part.iface === "NVMe" ? 7 : 4,
   paint: part.paint ?? brandPaint(part.brand),
@@ -81,7 +81,7 @@ export const box = (part: Omit<CasePart, "category" | "watt">): CasePart => ({
 });
 export const psu = (part: Omit<Psu, "category" | "watt">): Psu => ({ category: "psu", watt: 0, paint: part.paint ?? brandPaint(part.brand), ...part });
 const fan = (part: Omit<Fan, "category" | "watt">): Fan => ({ category: "fan", watt: part.pack * (part.rgb ? 3 : 2), paint: part.paint ?? (part.rgb ? "#1a1a1a" : brandPaint(part.brand)), ...part });
-const card = (part: Omit<Expansion, "category">): Expansion => ({ category: "expansion", paint: part.paint ?? brandPaint(part.brand), ...part });
+export const card = (part: Omit<Expansion, "category">): Expansion => ({ category: "expansion", paint: part.paint ?? brandPaint(part.brand), ...part });
 
 function buildCpus() {
   const rows: [string, string, Socket, number, number, number, boolean, number, MemType[], boolean, CpuFamily, number, number][] = [
@@ -126,6 +126,23 @@ function buildCpus() {
     ["Core Ultra 9 285", "Intel", "LGA1851", 65, 24, 24, true, 18, ["DDR5"], false, "arl", 88, 499],
     ["Core Ultra 5 250K Plus", "Intel", "LGA1851", 125, 18, 18, true, 15, ["DDR5"], false, "arl", 85, 219],
     ["Core Ultra 7 270K Plus", "Intel", "LGA1851", 125, 24, 24, true, 18, ["DDR5"], false, "arl", 94, 310],
+    ["Ryzen 5 5500GT", "AMD", "AM4", 65, 6, 12, true, 15, ["DDR4"], false, "zen3", 52, 105],
+    ["Ryzen 5 5600T", "AMD", "AM4", 65, 6, 12, false, 0, ["DDR4"], true, "zen3", 61, 119],
+    ["Ryzen 7 5700", "AMD", "AM4", 65, 8, 16, false, 0, ["DDR4"], false, "zen3", 64, 139],
+    ["Ryzen 7 5700X3D", "AMD", "AM4", 105, 8, 16, false, 0, ["DDR4"], true, "zen3", 83, 229],
+    ["Ryzen 7 5800XT", "AMD", "AM4", 105, 8, 16, false, 0, ["DDR4"], true, "zen3", 75, 185],
+    ["Ryzen 9 5900XT", "AMD", "AM4", 105, 16, 32, false, 0, ["DDR4"], true, "zen3", 83, 309],
+    ["Ryzen 5 7500X3D", "AMD", "AM5", 65, 6, 12, true, 11, ["DDR5"], true, "zen4", 86, 249],
+    ["Ryzen 5 8500G", "AMD", "AM5", 65, 6, 12, true, 15, ["DDR5"], false, "zen4", 66, 139],
+    ["Ryzen 5 8600G", "AMD", "AM5", 65, 6, 12, true, 20, ["DDR5"], false, "zen4", 72, 179],
+    ["Ryzen 7 8700G", "AMD", "AM5", 65, 8, 16, true, 24, ["DDR5"], false, "zen4", 79, 249],
+    ["Ryzen 5 9500F", "AMD", "AM5", 65, 6, 12, false, 0, ["DDR5"], true, "zen5", 78, 149],
+    ["Core i3-13100F", "Intel", "LGA1700", 89, 4, 8, false, 0, ["DDR4", "DDR5"], false, "intel14", 45, 95],
+    ["Core i5-12600KF", "Intel", "LGA1700", 150, 10, 16, false, 0, ["DDR4", "DDR5"], false, "intel14", 74, 169],
+    ["Core i5-13500", "Intel", "LGA1700", 154, 14, 20, true, 9, ["DDR4", "DDR5"], false, "intel14", 74, 219],
+    ["Core i5-14500", "Intel", "LGA1700", 154, 14, 20, true, 9, ["DDR4", "DDR5"], false, "intel14", 75, 229],
+    ["Core i7-12700F", "Intel", "LGA1700", 180, 12, 20, false, 0, ["DDR4", "DDR5"], false, "intel14", 79, 229],
+    ["Core Ultra 5 235", "Intel", "LGA1851", 121, 14, 14, true, 15, ["DDR5"], false, "arl", 75, 239],
     ["Xeon E-2414", "Intel", "LGA1700", 55, 4, 4, false, 0, ["DDR5"], true, "intel14", 40, 219],
     ["Xeon E-2488", "Intel", "LGA1700", 95, 8, 16, false, 0, ["DDR5"], true, "intel14", 72, 589],
   ];
@@ -232,6 +249,20 @@ ASRock|B860 Steel Legend WIFI|LGA1851|ATX|B860|DDR5|199|high|3|4|16,4,1|1|none|a
 ASRock|Z890 Taichi|LGA1851|EATX|Z890|DDR5|499|extreme|5|4|16,16,4|1|none|arl|8800|4|256|0
 ASRock|Z890I Nova WIFI|LGA1851|ITX|Z890|DDR5|329|high|2|2|16|1|none|arl|8600|2|96|0
 ASRock|Z890 Pro RS|LGA1851|ATX|Z890|DDR5|249|high|4|4|16,4,1|0|none|arl|8600|4|256|0
+ASUS|PRIME B850M-A WIFI|AM5|mATX|B850|DDR5|169|mid|3|4|16,1|1|none|zen4,zen5|8000|4|256|0
+ASUS|TUF GAMING B850M-PLUS WIFI|AM5|mATX|B850|DDR5|199|high|3|4|16,1|1|none|zen4,zen5|8000|4|256|0
+ASUS|ROG STRIX B850-I GAMING WIFI|AM5|ITX|B850|DDR5|289|high|2|2|16|1|none|zen4,zen5|8200|2|128|0
+ASUS|PRIME X870-P WIFI|AM5|ATX|X870|DDR5|249|high|4|2|16,1,1,1|1|none|zen4,zen5|8000|4|256|0
+ASUS|TUF GAMING X870-PLUS WIFI|AM5|ATX|X870|DDR5|299|high|4|2|16,4|1|optional|zen4,zen5|8000|4|256|0
+ASUS|ROG STRIX X870E-E GAMING WIFI|AM5|ATX|X870E|DDR5|479|extreme|5|4|16,4|1|none|zen4,zen5|8000|4|256|0
+MSI|PRO B850-P WIFI|AM5|ATX|B850|DDR5|189|mid|3|4|16,4,1,1|1|none|zen4,zen5|8200|4|256|0
+MSI|MPG X870E CARBON WIFI|AM5|ATX|X870E|DDR5|479|extreme|4|4|16,4,4|1|none|zen4,zen5|8400|4|256|0
+Gigabyte|B850I AORUS PRO|AM5|ITX|B850|DDR5|259|high|2|2|16|1|none|zen4,zen5|8400|2|128|0
+Gigabyte|X870 EAGLE WIFI7|AM5|ATX|X870|DDR5|219|high|3|4|16,1,1|1|none|zen4,zen5|8200|4|256|0
+ASRock|X870 Steel Legend WiFi|AM5|ATX|X870|DDR5|259|high|3|4|16,4|1|none|zen4,zen5|8000|4|256|0
+ASRock|X870E Nova WiFi|AM5|ATX|X870E|DDR5|349|high|5|4|16,1|1|none|zen4,zen5|8000|4|256|0
+ASUS|PRIME H810M-A WIFI|LGA1851|mATX|H810|DDR5|119|entry|2|4|16,1|1|none|arl|6400|2|128|0
+ASUS|PRIME B860M-A WIFI|LGA1851|mATX|B860|DDR5|169|mid|2|4|16,4,1|1|none|arl|8666|4|256|0
 `.trim();
   for (const line of text.split("\n")) {
     const [brand, name, socket, form, chipset, mem, price, vrm, m2, sata, pcie, wifi, ecc, bios, mhz, slots, maxGb, ipmi] = line.split("|");
@@ -268,8 +299,8 @@ type Vendor = "nvidia" | "amd" | "intel";
 function buildGpus() {
   const chips: { name: string; chip: string; tdp: number; vram: number; tier: number; price: number; atx3: boolean; pcie: number; vendor: Vendor; cls: GpuClass }[] = [
     { name: "GeForce RTX 3070", chip: "GA104", tdp: 220, vram: 8, tier: 52, price: 349, atx3: false, pcie: 16, vendor: "nvidia", cls: "long" },
-    { name: "GeForce RTX 3080", chip: "GA102", tdp: 320, vram: 10, tier: 68, price: 489, atx3: false, pcie: 16, vendor: "nvidia", cls: "halo" },
-    { name: "GeForce RTX 3090", chip: "GA102", tdp: 350, vram: 24, tier: 78, price: 749, atx3: false, pcie: 16, vendor: "nvidia", cls: "halo" },
+    { name: "GeForce RTX 3080", chip: "GA102", tdp: 320, vram: 10, tier: 60, price: 489, atx3: false, pcie: 16, vendor: "nvidia", cls: "halo" },
+    { name: "GeForce RTX 3090", chip: "GA102", tdp: 350, vram: 24, tier: 66, price: 749, atx3: false, pcie: 16, vendor: "nvidia", cls: "halo" },
     { name: "GeForce RTX 5050", chip: "GB207", tdp: 130, vram: 8, tier: 32, price: 249, atx3: false, pcie: 8, vendor: "nvidia", cls: "mid" },
     { name: "GeForce RTX 5060", chip: "GB206", tdp: 145, vram: 8, tier: 46, price: 319, atx3: false, pcie: 16, vendor: "nvidia", cls: "mid" },
     { name: "GeForce RTX 3050", chip: "GA107", tdp: 130, vram: 8, tier: 22, price: 189, atx3: false, pcie: 8, vendor: "nvidia", cls: "mid" },
@@ -389,16 +420,51 @@ function buildGpus() {
       );
     }
   }
+  // Weitere Karten der aktuellen Chips: Chip, Baureihe, Marke, Länge, Slots, Preis im Verhältnis zum Chip, Farbe.
+  const cards: [chip: string, line: string, brand: string, lengthMm: number, slots: number, mul: number, paint: string][] = [
+    ["RTX 5070", "Prime", "ASUS", 304, 2.5, 0.96, "#1f2224"],
+    ["RTX 5070 Ti", "Prime", "ASUS", 304, 2.5, 0.96, "#1f2224"],
+    ["RTX 5080", "Prime", "ASUS", 304, 2.5, 0.96, "#1f2224"],
+    ["RTX 5080", "ROG Astral", "ASUS", 357, 3.8, 1.3, "#2a2c30"],
+    ["RTX 5090", "ROG Astral", "ASUS", 357, 3.8, 1.2, "#2a2c30"],
+    ["RTX 5070", "Gaming Trio", "MSI", 338, 2.5, 1.08, "#23262a"],
+    ["RTX 5070 Ti", "Gaming Trio", "MSI", 338, 2.5, 1.06, "#23262a"],
+    ["RTX 5080", "Gaming Trio", "MSI", 338, 2.5, 1.06, "#23262a"],
+    ["RTX 5080", "Vanguard", "MSI", 357, 3.3, 1.14, "#2b2e32"],
+    ["RTX 5090", "Vanguard", "MSI", 357, 3.8, 1.1, "#2b2e32"],
+    ["RTX 5070", "Eagle", "Gigabyte", 290, 2.5, 0.95, "#3a3f45"],
+    ["RTX 5070 Ti", "Eagle", "Gigabyte", 304, 2.5, 0.95, "#3a3f45"],
+    ["RTX 5070 Ti", "Aero", "Gigabyte", 342, 3.5, 1.06, "#e8eaec"],
+    ["RTX 5080", "Aero", "Gigabyte", 304, 2.5, 1.04, "#e8eaec"],
+    ["RTX 5070 Ti", "Solid SFF", "Zotac", 304, 2, 0.98, "#33373b"],
+    ["RTX 5070 Ti", "Phoenix", "Gainward", 332, 3, 0.96, "#202327"],
+    ["RTX 5080", "Phoenix", "Gainward", 330, 3, 0.97, "#202327"],
+    ["RX 9070", "Prime", "ASUS", 312, 2.5, 1, "#1f2224"],
+    ["RX 9070 XT", "Prime", "ASUS", 312, 2.5, 1, "#1f2224"],
+    ["RX 9070 XT", "TUF", "ASUS", 330, 3.1, 1.1, "#33373b"],
+    ["RX 9070", "Gaming", "Gigabyte", 288, 2.8, 1, "#26292c"],
+    ["RX 9070 XT", "Gaming", "Gigabyte", 288, 2.8, 1, "#26292c"],
+    ["RX 9070", "Steel Legend", "ASRock", 298, 2.9, 0.98, "#e4e6e7"],
+    ["RX 9070 XT", "Steel Legend", "ASRock", 298, 2.9, 0.98, "#e4e6e7"],
+    ["RX 9070", "Reaper", "PowerColor", 289, 2, 0.94, "#1b1d20"],
+    ["RX 9070 XT", "Reaper", "PowerColor", 289, 2, 0.94, "#1b1d20"],
+    ["RX 9070 XT", "Quicksilver", "XFX", 350, 3.3, 1.02, "#2a2d31"],
+  ];
+  for (const [model, line, brand, lengthMm, slots, mul, paint] of cards) {
+    const chip = chips.find(({ name }) => name.endsWith(` ${model}`))!;
+    const name = `${chip.name} ${line}`;
+    add(gpu({ guessed: true, id: `gpu-${slug(brand)}-${slug(name)}`, name, brand, price: Math.round(chip.price * mul), chip: chip.chip, lengthMm, slots, tdp: chip.tdp, vram: chip.vram, needsAtx3: chip.atx3, pcie: chip.pcie, tier: chip.tier, paint }));
+  }
 }
 
 function buildMemory() {
   const brands = [
-    { brand: "G.Skill", series: "Ripjaws", rgbSeries: "Trident Z5", paint: "#111111", rgb: "#111111", white: "#f4f1ea" },
-    { brand: "Corsair", series: "Vengeance", rgbSeries: "Vengeance RGB", paint: "#1c1f24", rgb: "#1c1f24", white: "#f7f7f5" },
-    { brand: "Kingston", series: "Fury Beast", rgbSeries: "Fury Beast RGB", paint: "#1a1a1a", rgb: "#1a1a1a", white: "#eceae4" },
-    { brand: "Crucial", series: "Pro", rgbSeries: "Pro OC RGB", paint: "#2a2a2a", rgb: "#2a2a2a", white: "#f2f2f2" },
-    { brand: "TeamGroup", series: "T-Create", rgbSeries: "T-Force Delta", paint: "#202020", rgb: "#202020", white: "#f3efe6" },
-    { brand: "Patriot", series: "Viper Venom", rgbSeries: "Viper Xtreme", paint: "#2a1212", rgb: "#2a1212", white: "#eeeae4" },
+    { brand: "G.Skill", series: "Ripjaws S5", rgbSeries: "Trident Z5 RGB", d4: "Ripjaws V", d4rgb: "Trident Z RGB", paint: "#111111", rgb: "#111111", white: "#f4f1ea" },
+    { brand: "Corsair", series: "Vengeance", rgbSeries: "Vengeance RGB", d4: "Vengeance LPX", d4rgb: "Vengeance RGB Pro", paint: "#1c1f24", rgb: "#1c1f24", white: "#f7f7f5" },
+    { brand: "Kingston", series: "Fury Beast", rgbSeries: "Fury Beast RGB", d4: "Fury Beast", d4rgb: "Fury Beast RGB", paint: "#1a1a1a", rgb: "#1a1a1a", white: "#eceae4" },
+    { brand: "Crucial", series: "Pro", rgbSeries: "Pro OC RGB", d4: "Pro", d4rgb: "Ballistix RGB", paint: "#2a2a2a", rgb: "#2a2a2a", white: "#f2f2f2" },
+    { brand: "TeamGroup", series: "T-Create", rgbSeries: "T-Force Delta RGB", d4: "T-Create", d4rgb: "T-Force Delta RGB", paint: "#202020", rgb: "#202020", white: "#f3efe6" },
+    { brand: "Patriot", series: "Viper Venom", rgbSeries: "Viper Xtreme 5 RGB", d4: "Viper Steel", d4rgb: "Viper Steel RGB", paint: "#2a1212", rgb: "#2a1212", white: "#eeeae4" },
   ];
   const ddr5: { speed: number; cas: number; sizes: number[] }[] = [
     { speed: 5200, cas: 40, sizes: [32, 64] },
@@ -420,8 +486,23 @@ function buildMemory() {
       }
     }
     for (const size of [16, 32, 64]) {
-      add(memory({ id: `ram-${slug(maker.brand)}-d4-${size}`, name: `${maker.series} ${size} GB DDR4-3200`, brand: maker.brand, price: Math.round(size * 1.7), type: "DDR4", dimm: "UDIMM", sizeGb: size, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 34, rgb: false, paint: maker.paint }));
-      add(memory({ id: `ram-${slug(maker.brand)}-d4-${size}-rgb`, name: `${maker.rgbSeries} ${size} GB DDR4-3600`, brand: maker.brand, price: Math.round(size * 2.1), type: "DDR4", dimm: "UDIMM", sizeGb: size, sticks: 2, speed: 3600, cas: 18, ecc: false, heightMm: 44, rgb: true, paint: maker.rgb }));
+      add(memory({ id: `ram-${slug(maker.brand)}-d4-${size}`, name: `${maker.d4} ${size} GB DDR4-3200`, brand: maker.brand, price: Math.round(size * 1.7), type: "DDR4", dimm: "UDIMM", sizeGb: size, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 34, rgb: false, paint: maker.paint }));
+      add(memory({ id: `ram-${slug(maker.brand)}-d4-${size}-rgb`, name: `${maker.d4rgb} ${size} GB DDR4-3600`, brand: maker.brand, price: Math.round(size * 2.1), type: "DDR4", dimm: "UDIMM", sizeGb: size, sticks: 2, speed: 3600, cas: 18, ecc: false, heightMm: 44, rgb: true, paint: maker.rgb }));
+    }
+  }
+  // Reihen der Oberklasse: Marke, Reihe, Höhe, Licht, Aufpreis und je Kit Größe, Takt, CL.
+  const top: [brand: string, series: string, heightMm: number, rgb: boolean, mul: number, kits: [number, number, number][]][] = [
+    ["Corsair", "Dominator Titanium RGB", 57, true, 1.5, [[32, 6000, 30], [64, 6000, 30], [32, 7200, 34], [96, 6600, 32]]],
+    ["G.Skill", "Trident Z5 Neo RGB", 44, true, 1.2, [[32, 6000, 28], [64, 6000, 28], [96, 6000, 30]]],
+    ["G.Skill", "Trident Z5 Royal Neo", 44, true, 1.4, [[32, 6000, 28], [64, 6000, 28]]],
+    ["Kingston", "Fury Renegade RGB", 44, true, 1.25, [[32, 6400, 32], [64, 6400, 32], [32, 7200, 38]]],
+    ["Kingston", "Fury Renegade", 39, false, 1.15, [[32, 6400, 32], [64, 6400, 32]]],
+    ["ADATA", "XPG Lancer Blade RGB", 40, true, 1.1, [[32, 6000, 30], [64, 6000, 30], [32, 6400, 32]]],
+    ["ADATA", "XPG Lancer Blade", 34, false, 0.98, [[32, 6000, 30], [64, 6000, 30]]],
+  ];
+  for (const [brand, series, heightMm, rgb, mul, kits] of top) {
+    for (const [sizeGb, speed, cas] of kits) {
+      add(memory({ id: `ram-${slug(brand)}-${slug(series)}-${sizeGb}-${speed}`, name: `${series} ${sizeGb} GB DDR5-${speed}`, brand, price: Math.round(sizeGb * (speed / 6000) * 3.1 * mul), type: "DDR5", dimm: "UDIMM", sizeGb, sticks: 2, speed, cas, ecc: false, heightMm, rgb }));
     }
   }
   const eccBrands = ["Kingston", "Crucial", "Samsung"];
@@ -438,6 +519,9 @@ function buildMemory() {
     }
   }
 }
+
+/** Die Baureihe hinter „Exos X“ hängt an der Größe. */
+const EXOS: Record<number, string> = { 8: "Exos 7E10", 12: "Exos X16", 16: "Exos X16", 18: "Exos X18", 20: "Exos X20", 22: "Exos X22" };
 
 function buildStorage() {
   const nvme: { brand: string; name: string; read: number; prices: Record<number, number> }[] = [
@@ -457,6 +541,14 @@ function buildStorage() {
     { brand: "Solidigm", name: "P44 Pro", read: 7000, prices: { 1000: 85, 2000: 139, 4000: 279 } },
     { brand: "Lexar", name: "NM790", read: 7400, prices: { 1000: 69, 2000: 109, 4000: 219 } },
     { brand: "Corsair", name: "MP600 Elite", read: 7000, prices: { 1000: 89, 2000: 139, 4000: 269 } },
+    { brand: "WD", name: "Black SN8100", read: 14900, prices: { 1000: 155, 2000: 239, 4000: 449 } },
+    { brand: "WD", name: "Red SN700", read: 3430, prices: { 500: 55, 1000: 79, 2000: 139, 4000: 299 } },
+    { brand: "Crucial", name: "T710", read: 14900, prices: { 1000: 145 } },
+    { brand: "Crucial", name: "T710", read: 14500, prices: { 2000: 225, 4000: 429 } },
+    { brand: "Crucial", name: "P510", read: 11000, prices: { 1000: 99, 2000: 165 } },
+    { brand: "Kingston", name: "Fury Renegade G5", read: 14800, prices: { 1000: 149, 2000: 235, 4000: 439, 8000: 990 } },
+    { brand: "Seagate", name: "IronWolf 525", read: 5000, prices: { 500: 69, 1000: 105, 2000: 195 } },
+    { brand: "Corsair", name: "MP700 PRO XT", read: 14900, prices: { 1000: 155, 2000: 239, 4000: 445 } },
   ];
   for (const model of nvme) {
     for (const [cap, price] of Object.entries(model.prices)) {
@@ -492,7 +584,7 @@ function buildStorage() {
   ];
   for (const model of hdd) {
     for (const tb of model.caps) {
-      add(drive({ id: `hdd-${slug(model.brand)}-${slug(model.name)}-${tb}`, name: `${model.name} ${tb} TB`, brand: model.brand, price: Math.max(49, Math.round(tb * model.perTb)), iface: "SATA", form: "3.5", capacityGb: tb * 1000, kind: "HDD", seqRead: model.read }));
+      add(drive({ id: `hdd-${slug(model.brand)}-${slug(model.name)}-${tb}`, name: `${model.name === "Exos X" ? EXOS[tb] : model.name} ${tb} TB`, brand: model.brand, price: Math.max(49, Math.round(tb * model.perTb)), iface: "SATA", form: "3.5", capacityGb: tb * 1000, kind: "HDD", seqRead: model.read }));
     }
   }
 }
@@ -535,6 +627,19 @@ function buildCoolers() {
     ["Hyper 212 Black", "Cooler Master", 35, 154, 36, 180, [...ALL]],
     ["MA824 Stealth", "Cooler Master", 79, 165, 36, 270, [...ALL]],
     ["Hyper 212 Halo", "Cooler Master", 45, 154, 36, 180, [...ALL], "#1a1a1a"],
+    ["NH-D15 G2", "Noctua", 149, 168, 32, 280, [...ALL]],
+    ["Assassin X 120 SE", "Thermalright", 19, 148, 42, 160, [...ALL]],
+    ["Burst Assassin 120 SE", "Thermalright", 29, 148, 42, 220, [...ALL]],
+    ["Assassin Spirit 120 EVO", "Thermalright", 27, 156, 42, 190, [...ALL]],
+    ["Royal Pretor 130", "Thermalright", 49, 158, 44, 270, [...ALL]],
+    ["Dark Rock Elite", "be quiet!", 105, 168, 32, 280, [...ALL]],
+    ["Pure Rock Pro 3", "be quiet!", 59, 155, 40, 250, [...ALL]],
+    ["Fortis 5", "Endorfy", 42, 159, 40, 220, [...ALL]],
+    ["Fera 5 Dual Fan", "Endorfy", 32, 155, 40, 220, [...ALL]],
+    ["AG400", "Deepcool", 22, 150, 40, 180, [...ALL]],
+    ["AG400 Digital", "Deepcool", 35, 153, 40, 180, [...ALL]],
+    ["AK700 Digital NYX", "Deepcool", 89, 157, 40, 280, [...ALL]],
+    ["FROZN A620 PRO SE", "ID-Cooling", 33, 157, 42, 260, [...ALL]],
   ];
   for (const [name, brand, price, heightMm, ramClearanceMm, tdpRating, sockets, paint] of air) {
     add(cooler({ id: `air-${slug(brand)}-${slug(name)}`, name, brand, price, kind: "air", sockets, heightMm, ramClearanceMm, tdpRating, paint }));
@@ -575,6 +680,15 @@ function buildCoolers() {
     ["MasterLiquid 360", "Cooler Master", 89, 360, 280],
     ["FX360 INF", "ID-Cooling", 79, 360, 300],
     ["FX240", "ID-Cooling", 49, 240, 220],
+    ["Liquid Freezer III Pro 240", "Arctic", 84, 240, 260],
+    ["Liquid Freezer III Pro 280", "Arctic", 94, 280, 290],
+    ["Liquid Freezer III Pro 360", "Arctic", 104, 360, 330],
+    ["Liquid Freezer III Pro 420", "Arctic", 124, 420, 350],
+    ["Light Loop 360", "be quiet!", 149, 360, 330],
+    ["HydroShift II LCD-S 360", "Lian Li", 209, 360, 330],
+    ["Aqua Elite 360 V3", "Thermalright", 49, 360, 280],
+    ["MAG CORELIQUID A13 360", "MSI", 89, 360, 290],
+    ["Kraken Elite 280 RGB", "NZXT", 249, 280, 300],
   ];
   for (const [name, brand, price, radiatorMm, tdpRating] of aios) {
     add(cooler({ id: `aio-${slug(brand)}-${slug(name)}`, name, brand, price, kind: "aio", sockets: [...ALL], radiatorMm, tdpRating }));
@@ -643,6 +757,7 @@ function buildCases() {
   const matx: FormFactor[] = ["mATX", "ITX"];
   const itx: FormFactor[] = ["ITX"];
   const mesh = [{ size: 120 as const, spots: 3 }, { size: 140 as const, spots: 2 }];
+  const R360 = [120, 140, 240, 280, 360];
   const specs: CaseSpec[] = [
     { id: "jonsbo-n1", name: "N1", brand: "Jonsbo", price: 139, forms: itx, gpu: 195, slots: 2, cool: 65, rad: [], psu: ["SFX"], psuMm: 130, d35: 5, d25: 1, mounts: [{ size: 120, spots: 1 }], style: "nas", vol: 10, shell: "nas", face: "bays", outer: [210, 222, 222], paint: "#c5c9ce" },
     { id: "jonsbo-n3", name: "N3", brand: "Jonsbo", price: 189, forms: itx, gpu: 250, slots: 2, cool: 130, rad: [], psu: ["SFX"], psuMm: 105, d35: 8, d25: 1, mounts: [{ size: 100, spots: 2 }, { size: 80, spots: 2 }], style: "nas", vol: 18, shell: "nas", face: "bays", outer: [233, 262, 298], paint: "#1c1e22" },
@@ -658,7 +773,7 @@ function buildCases() {
     { id: "jonsbo-d41", name: "D41 MESH", brand: "Jonsbo", price: 139, forms: atx, gpu: 400, slots: 4, cool: 170, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 3, mounts: [{ size: 120, spots: 8 }, { size: 140, spots: 2 }], style: "gaming", vol: 52, shell: "dual", face: "glass", paint: "#111214" },
     { id: "jonsbo-d41-white", name: "D41 MESH Weiß", brand: "Jonsbo", price: 139, forms: atx, gpu: 400, slots: 4, cool: 170, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 3, mounts: [{ size: 120, spots: 8 }, { size: 140, spots: 2 }], style: "gaming", vol: 52, shell: "dual", face: "glass", paint: "#f4f4f2" },
     { id: "jonsbo-tk1", name: "TK-1", brand: "Jonsbo", price: 119, forms: itx, gpu: 330, slots: 3, cool: 70, rad: [120, 240], psu: ["SFX"], psuMm: 130, d35: 0, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "gaming", vol: 32, shell: "dual", face: "glass", outer: [299, 310, 345], paint: "#2a2d31" },
-    { id: "jonsbo-c6", name: "C6", brand: "Jonsbo", price: 69, forms: itx, gpu: 330, slots: 3, cool: 150, rad: [120, 240], psu: ["SFX", "SFX-L"], psuMm: 130, d35: 1, d25: 2, mounts: mesh, style: "sff", vol: 16, shell: "tower", face: "mesh", outer: [202, 266, 295], paint: "#1c1e22" },
+    { id: "jonsbo-c6", name: "C6", brand: "Jonsbo", price: 69, forms: itx, gpu: 330, slots: 3, cool: 150, rad: [], psu: ["SFX", "SFX-L"], psuMm: 130, d35: 1, d25: 2, mounts: mesh, style: "sff", vol: 16, shell: "tower", face: "mesh", outer: [202, 266, 295], paint: "#1c1e22" },
     { id: "fractal-north-xl", name: "North XL", brand: "Fractal", price: 179, forms: eatx, gpu: 410, slots: 4, cool: 185, rad: [120, 140, 240, 280, 360, 420], psu: ["ATX"], psuMm: 250, d35: 2, d25: 2, mounts: mesh, style: "silent", vol: 62, shell: "tower", face: "wood", paint: "#343a40" },
     { id: "fractal-north-white", name: "North Weiß", brand: "Fractal", price: 159, forms: atx, gpu: 355, slots: 3.5, cool: 170, rad: [120, 140, 240, 280, 360], psu: ["ATX"], psuMm: 250, d35: 2, d25: 2, mounts: mesh, style: "silent", vol: 45, shell: "tower", face: "wood", paint: "#f3f1ec" },
     { id: "fractal-north-mesh", name: "North Mesh", brand: "Fractal", price: 149, forms: atx, gpu: 355, slots: 3.5, cool: 170, rad: [120, 140, 240, 280, 360], psu: ["ATX"], psuMm: 250, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 45, shell: "tower", face: "mesh", paint: "#343a40" },
@@ -684,13 +799,13 @@ function buildCases() {
     { id: "nzxt-h7-flow", name: "H7 Flow", brand: "NZXT", price: 139, forms: eatx, gpu: 400, slots: 4, cool: 185, rad: [120, 140, 240, 280, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 4, mounts: mesh, style: "gaming", vol: 56, shell: "tower", face: "mesh", paint: "#1a1c1e" },
     { id: "nzxt-h9-flow", name: "H9 Flow", brand: "NZXT", price: 169, forms: eatx, gpu: 435, slots: 4, cool: 165, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 4, mounts: [{ size: 120, spots: 10 }], style: "gaming", vol: 62, shell: "dual", face: "glass", paint: "#f7f7f5" },
     { id: "nzxt-h9-elite", name: "H9 Elite", brand: "NZXT", price: 229, forms: eatx, gpu: 435, slots: 4, cool: 165, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 4, mounts: [{ size: 120, spots: 10 }], style: "gaming", vol: 62, shell: "dual", face: "glass", paint: "#111111" },
-    { id: "corsair-3500x", name: "3500X", brand: "Corsair", price: 109, forms: atx, gpu: 410, slots: 4, cool: 170, rad: [120, 240, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 48, shell: "tower", face: "mesh", paint: "#1c1e22" },
+    { id: "corsair-3500x", name: "3500X", brand: "Corsair", price: 109, forms: atx, gpu: 410, slots: 4, cool: 170, rad: [120, 240, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 48, shell: "tower", face: "glass", paint: "#1c1e22" },
     { id: "corsair-4000d-white", name: "4000D Airflow Weiß", brand: "Corsair", price: 104, forms: atx, gpu: 360, slots: 3.5, cool: 170, rad: [120, 140, 240, 280, 360], psu: ["ATX"], psuMm: 220, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 48, shell: "tower", face: "mesh", paint: "#f4f4f2" },
     { id: "corsair-5000d", name: "5000D Airflow", brand: "Corsair", price: 159, forms: eatx, gpu: 420, slots: 4, cool: 170, rad: [120, 140, 240, 280, 360], psu: ["ATX"], psuMm: 250, d35: 2, d25: 4, mounts: [{ size: 120, spots: 6 }, { size: 140, spots: 2 }], style: "gaming", vol: 64, shell: "tower", face: "mesh", paint: "#1c1e22" },
     { id: "corsair-7000d", name: "7000D Airflow", brand: "Corsair", price: 229, forms: eatx, gpu: 450, slots: 4, cool: 190, rad: [120, 140, 240, 280, 360, 420], psu: ["ATX"], psuMm: 250, d35: 6, d25: 4, mounts: [{ size: 120, spots: 6 }, { size: 140, spots: 4 }], style: "workstation", vol: 84, shell: "tower", face: "mesh", paint: "#1c1e22" },
     { id: "corsair-2500x", name: "2500X", brand: "Corsair", price: 139, forms: matx, gpu: 400, slots: 4, cool: 160, rad: [120, 240, 360], psu: ["ATX", "SFX"], psuMm: 180, d35: 1, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 54, shell: "dual", face: "glass", outer: [304, 469, 376], paint: "#1c1e22" },
     { id: "corsair-frame-4000d", name: "Frame 4000D", brand: "Corsair", price: 119, forms: atx, gpu: 360, slots: 3.5, cool: 170, rad: [120, 140, 240, 280, 360], psu: ["ATX"], psuMm: 220, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 48, shell: "tower", face: "mesh", paint: "#2a2e32" },
-    { id: "phanteks-nv5", name: "NV5", brand: "Phanteks", price: 129, forms: atx, gpu: 400, slots: 4, cool: 180, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 50, shell: "tower", face: "mesh", paint: "#1c1e22" },
+    { id: "phanteks-nv5", name: "NV5", brand: "Phanteks", price: 129, forms: atx, gpu: 400, slots: 4, cool: 180, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 50, shell: "tower", face: "glass", paint: "#1c1e22" },
     { id: "phanteks-nv7", name: "NV7", brand: "Phanteks", price: 179, forms: eatx, gpu: 450, slots: 4, cool: 185, rad: [120, 140, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: [{ size: 120, spots: 8 }, { size: 140, spots: 2 }], style: "gaming", vol: 68, shell: "dual", face: "glass", paint: "#111214" },
     { id: "phanteks-xt-pro", name: "XT Pro", brand: "Phanteks", price: 89, forms: atx, gpu: 395, slots: 3.5, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 46, shell: "tower", face: "mesh", paint: "#1c1e22" },
     { id: "phanteks-xt-pro-ultra", name: "XT Pro Ultra", brand: "Phanteks", price: 119, forms: atx, gpu: 415, slots: 4, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 220, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 48, shell: "tower", face: "mesh", paint: "#f4f4f2" },
@@ -708,8 +823,8 @@ function buildCases() {
     { id: "ss-gd09", name: "Grandia GD09", brand: "Silverstone", price: 119, forms: atx, gpu: 337, slots: 2.5, cool: 138, rad: [120], psu: ["ATX"], psuMm: 150, d35: 2, d25: 4, mounts: [{ size: 120, spots: 2 }], style: "htpc", vol: 22, shell: "console", face: "solid", outer: [440, 353, 140], paint: "#2a2e32" },
     { id: "ss-ml09", name: "Milo ML09", brand: "Silverstone", price: 79, forms: itx, gpu: 330, slots: 2.5, cool: 58, rad: [], psu: ["SFX"], psuMm: 130, d35: 0, d25: 2, mounts: [{ size: 120, spots: 2 }], style: "htpc", vol: 7, shell: "console", face: "solid", outer: [350, 205, 99], paint: "#1c1e22" },
     { id: "ss-rm44", name: "RM44", brand: "Silverstone", price: 189, forms: eatx, gpu: 438, slots: 4, cool: 160, rad: [120, 240], psu: ["ATX"], psuMm: 220, d35: 8, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "nas", vol: 48, shell: "tower", face: "bays", paint: "#1a1c1e" },
-    { id: "tt-tower-300", name: "Tower 300", brand: "Thermaltake", price: 149, forms: matx, gpu: 400, slots: 4, cool: 210, rad: [120, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }, { size: 140, spots: 2 }], style: "gaming", vol: 55, shell: "column", face: "mesh", paint: "#f2f2f0" },
-    { id: "tt-tower-600", name: "Tower 600", brand: "Thermaltake", price: 199, forms: eatx, gpu: 420, slots: 4, cool: 210, rad: [120, 140, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: [{ size: 140, spots: 4 }, { size: 120, spots: 4 }], style: "gaming", vol: 70, shell: "column", face: "mesh", paint: "#1a1a1a" },
+    { id: "tt-tower-300", name: "Tower 300", brand: "Thermaltake", price: 149, forms: matx, gpu: 400, slots: 4, cool: 210, rad: [120, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }, { size: 140, spots: 2 }], style: "gaming", vol: 55, shell: "column", face: "glass", outer: [342, 281, 551], paint: "#f2f2f0" },
+    { id: "tt-tower-600", name: "Tower 600", brand: "Thermaltake", price: 199, forms: eatx, gpu: 420, slots: 4, cool: 210, rad: [120, 140, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: [{ size: 140, spots: 4 }, { size: 120, spots: 4 }], style: "gaming", vol: 70, shell: "column", face: "glass", outer: [420, 286.4, 550], paint: "#1a1a1a" },
     { id: "tt-core-p6", name: "Core P6", brand: "Thermaltake", price: 169, forms: eatx, gpu: 450, slots: 4, cool: 180, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "open", vol: 48, shell: "open", face: "mesh", paint: "#1a1a1a" },
     { id: "hyte-y40", name: "Y40", brand: "Hyte", price: 159, forms: atx, gpu: 375, slots: 4, cool: 160, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 50, shell: "tower", face: "glass", outer: [240, 439, 472], paint: "#111111" },
     { id: "hyte-y60", name: "Y60", brand: "Hyte", price: 199, forms: atx, gpu: 375, slots: 4, cool: 160, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 7 }], style: "gaming", vol: 58, shell: "dual", face: "glass", paint: "#eceae6" },
@@ -722,20 +837,41 @@ function buildCases() {
     { id: "dan-a4-sfx", name: "A4-SFX", brand: "Dan Cases", price: 219, forms: itx, gpu: 305, slots: 2.5, cool: 48, rad: [], psu: ["SFX"], psuMm: 100, d35: 0, d25: 1, mounts: [], style: "sff", vol: 7, shell: "sandwich", face: "solid", paint: "#c5c8cc" },
     { id: "louqe-ghost-s1", name: "Ghost S1", brand: "Louqe", price: 269, forms: itx, gpu: 305, slots: 2.2, cool: 66, rad: [], psu: ["SFX"], psuMm: 100, d35: 0, d25: 1, mounts: [], style: "sff", vol: 8, shell: "sandwich", face: "solid", paint: "#d5d8dc" },
     { id: "streacom-da2", name: "DA2", brand: "Streacom", price: 199, forms: itx, gpu: 330, slots: 2.7, cool: 145, rad: [120, 240], psu: ["SFX", "SFX-L"], psuMm: 140, d35: 0, d25: 3, mounts: [{ size: 120, spots: 2 }], style: "sff", vol: 17, shell: "tower", face: "mesh", paint: "#b7bcc2" },
-    { id: "montech-xr", name: "XR", brand: "Montech", price: 79, forms: atx, gpu: 370, slots: 3.5, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 46, shell: "tower", face: "mesh", paint: "#1c1e22" },
-    { id: "montech-king-95", name: "King 95", brand: "Montech", price: 109, forms: atx, gpu: 400, slots: 4, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 7 }], style: "gaming", vol: 52, shell: "dual", face: "glass", paint: "#f4f4f2" },
-    { id: "antec-c8", name: "C8", brand: "Antec", price: 149, forms: eatx, gpu: 450, slots: 4, cool: 185, rad: [120, 140, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: [{ size: 120, spots: 8 }, { size: 140, spots: 3 }], style: "gaming", vol: 66, shell: "dual", face: "glass", paint: "#1a1a1a" },
+    { id: "montech-xr", name: "XR", brand: "Montech", price: 79, forms: atx, gpu: 370, slots: 3.5, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 46, shell: "tower", face: "glass", outer: [230, 435, 450], paint: "#1c1e22" },
+    { id: "montech-king-95", name: "King 95", brand: "Montech", price: 109, forms: atx, gpu: 400, slots: 4, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 7 }], style: "gaming", vol: 52, shell: "dual", face: "glass", outer: [300, 475, 442], paint: "#f4f4f2" },
+    { id: "antec-c8", name: "C8", brand: "Antec", price: 149, forms: eatx, gpu: 450, slots: 4, cool: 185, rad: [120, 140, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: [{ size: 120, spots: 8 }, { size: 140, spots: 3 }], style: "gaming", vol: 66, shell: "dual", face: "glass", outer: [303, 464, 476], paint: "#1a1a1a" },
     { id: "antec-flux", name: "Flux", brand: "Antec", price: 89, forms: atx, gpu: 415, slots: 4, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 205, d35: 2, d25: 3, mounts: mesh, style: "gaming", vol: 48, shell: "tower", face: "mesh", paint: "#1c1e22" },
     { id: "antec-flux-pro", name: "Flux Pro", brand: "Antec", price: 129, forms: eatx, gpu: 465, slots: 4, cool: 185, rad: [120, 140, 240, 360, 420], psu: ["ATX"], psuMm: 245, d35: 3, d25: 3, mounts: mesh, style: "gaming", vol: 58, shell: "tower", face: "mesh", paint: "#1c1e22" },
     { id: "deepcool-ch160", name: "CH160", brand: "Deepcool", price: 69, forms: itx, gpu: 330, slots: 3, cool: 172, rad: [120, 240], psu: ["SFX", "SFX-L"], psuMm: 140, d35: 1, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "sff", vol: 20, shell: "tower", face: "mesh", paint: "#1c1e22" },
     { id: "deepcool-ch260", name: "CH260", brand: "Deepcool", price: 69, forms: matx, gpu: 340, slots: 3.5, cool: 172, rad: [120, 240], psu: ["ATX"], psuMm: 160, d35: 1, d25: 2, mounts: [{ size: 120, spots: 4 }], style: "gaming", vol: 28, shell: "tower", face: "mesh", paint: "#f2f2f0" },
     { id: "deepcool-ch360", name: "CH360", brand: "Deepcool", price: 59, forms: matx, gpu: 320, slots: 3, cool: 165, rad: [120, 240], psu: ["ATX"], psuMm: 160, d35: 2, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "gaming", vol: 30, shell: "tower", face: "mesh", paint: "#1c1e22" },
-    { id: "deepcool-cg530", name: "CG530", brand: "Deepcool", price: 69, forms: atx, gpu: 380, slots: 3.5, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: [{ size: 120, spots: 5 }], style: "gaming", vol: 46, shell: "tower", face: "mesh", paint: "#1c1e22" },
+    { id: "deepcool-cg530", name: "CG530", brand: "Deepcool", price: 69, forms: atx, gpu: 380, slots: 3.5, cool: 175, rad: [120, 240, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: [{ size: 120, spots: 5 }], style: "gaming", vol: 46, shell: "dual", face: "glass", outer: [285, 440, 399], paint: "#1c1e22" },
     { id: "deepcool-morpheus", name: "Morpheus", brand: "Deepcool", price: 129, forms: eatx, gpu: 440, slots: 4, cool: 190, rad: [120, 140, 240, 360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: mesh, style: "workstation", vol: 64, shell: "tower", face: "mesh", paint: "#1a1c1e" },
     { id: "inwin-a3", name: "A3", brand: "InWin", price: 79, forms: matx, gpu: 350, slots: 3.5, cool: 160, rad: [120, 240], psu: ["ATX"], psuMm: 160, d35: 2, d25: 2, mounts: [{ size: 120, spots: 3 }], style: "gaming", vol: 32, shell: "tower", face: "mesh", paint: "#f7f7f5" },
     { id: "sama-im01", name: "IM01", brand: "SAMA", price: 69, forms: matx, gpu: 335, slots: 3.5, cool: 155, rad: [120, 240], psu: ["SFX", "ATX"], psuMm: 140, d35: 1, d25: 2, mounts: [{ size: 120, spots: 4 }], style: "sff", vol: 22, shell: "tower", face: "mesh", paint: "#1c1e22" },
     { id: "fractal-node-304", name: "Node 304", brand: "Fractal", price: 99, forms: itx, gpu: 310, slots: 2, cool: 165, rad: [], psu: ["ATX"], psuMm: 160, d35: 6, d25: 0, mounts: [{ size: 92, spots: 2 }, { size: 140, spots: 1 }, { size: 120, spots: 1 }], style: "nas", vol: 20, shell: "nas", face: "solid", outer: [250, 374, 210], paint: "#2c3238" },
     { id: "silverstone-cs382", name: "CS382", brand: "Silverstone", price: 249, forms: matx, gpu: 355, slots: 3.5, cool: 165, rad: [120, 240], psu: ["ATX"], psuMm: 180, d35: 8, d25: 2, mounts: [{ size: 120, spots: 4 }], style: "nas", vol: 42, shell: "tower", face: "bays", paint: "#1c1e22" },
+    { id: "lianli-lancool-217", name: "Lancool 217", brand: "Lian Li", price: 119, forms: eatx, gpu: 380, slots: 4, cool: 180, rad: R360, psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: [{ size: 140, spots: 4 }, { size: 120, spots: 6 }], style: "gaming", vol: 57, shell: "tower", face: "wood", paint: "#1c1e22" },
+    { id: "lianli-o11-vision-compact", name: "O11 Vision Compact", brand: "Lian Li", price: 129, forms: atx, gpu: 408, slots: 4, cool: 167, rad: R360, psu: ["ATX"], psuMm: 220, d35: 2, d25: 2, mounts: [{ size: 120, spots: 10 }], style: "gaming", vol: 57, shell: "dual", face: "glass", paint: "#1a1c1f" },
+    { id: "lianli-o11d-mini-v2", name: "O11 Dynamic Mini V2", brand: "Lian Li", price: 109, forms: atx, gpu: 400, slots: 4, cool: 160, rad: R360, psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 9 }], style: "gaming", vol: 45, shell: "dual", face: "glass", paint: "#1a1c1f" },
+    { id: "fractal-meshify-3", name: "Meshify 3", brand: "Fractal", price: 139, forms: atx, gpu: 349, slots: 4, cool: 173, rad: R360, psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 50, shell: "tower", face: "mesh", paint: "#17191c" },
+    { id: "fractal-meshify-3-xl", name: "Meshify 3 XL", brand: "Fractal", price: 199, forms: eatx, gpu: 512, slots: 4, cool: 182, rad: [...R360, 420], psu: ["ATX"], psuMm: 230, d35: 4, d25: 1, mounts: mesh, style: "gaming", vol: 72, shell: "tower", face: "mesh", paint: "#17191c", kg: 10.5 },
+    { id: "fractal-epoch", name: "Epoch", brand: "Fractal", price: 99, forms: atx, gpu: 372, slots: 4, cool: 170, rad: [120, 240, 280, 360], psu: ["ATX"], psuMm: 255, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 45, shell: "tower", face: "mesh", paint: "#17191c", kg: 7.7 },
+    { id: "fractal-epoch-xl", name: "Epoch XL", brand: "Fractal", price: 139, forms: eatx, gpu: 425, slots: 4, cool: 176, rad: [120, 240, 280, 360], psu: ["ATX"], psuMm: 255, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 61, shell: "tower", face: "mesh", paint: "#f2f3f2" },
+    { id: "nzxt-h3-flow", name: "H3 Flow", brand: "NZXT", price: 79, forms: matx, gpu: 377, slots: 3.5, cool: 170, rad: [120, 240, 280], psu: ["ATX"], psuMm: 185, d35: 1, d25: 2, mounts: [{ size: 120, spots: 7 }, { size: 140, spots: 2 }], style: "gaming", vol: 35, shell: "tower", face: "mesh", paint: "#17191c", kg: 5 },
+    { id: "hyte-x50", name: "X50", brand: "Hyte", price: 149, forms: eatx, gpu: 430, slots: 4, cool: 170, rad: [120, 240, 280, 360], psu: ["ATX"], psuMm: 223, d35: 1, d25: 2, mounts: [{ size: 120, spots: 10 }], style: "gaming", vol: 63, shell: "tower", face: "mesh", paint: "#f1f1ee" },
+    { id: "bequiet-pure-base-501", name: "Pure Base 501 Airflow", brand: "be quiet!", price: 89, forms: atx, gpu: 368, slots: 4, cool: 178, rad: [120, 240, 280, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: mesh, style: "silent", vol: 48, shell: "tower", face: "mesh", paint: "#17191c", kg: 6.8 },
+    { id: "bequiet-light-base-500", name: "Light Base 500", brand: "be quiet!", price: 139, forms: atx, gpu: 400, slots: 4, cool: 170, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 9 }], style: "gaming", vol: 54, shell: "dual", face: "glass", paint: "#17191c" },
+    { id: "bequiet-dark-base-pro-901", name: "Dark Base Pro 901", brand: "be quiet!", price: 289, forms: eatx, gpu: 495, slots: 4, cool: 190, rad: [...R360, 420], psu: ["ATX"], psuMm: 250, d35: 2, d25: 4, mounts: mesh, style: "silent", vol: 87, shell: "tower", face: "mesh", paint: "#15171a", kg: 16.3 },
+    { id: "corsair-air-5400", name: "AIR 5400", brand: "Corsair", price: 229, forms: atx, gpu: 360, slots: 4, cool: 180, rad: [120, 240, 360], psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: [{ size: 120, spots: 10 }], style: "gaming", vol: 75, shell: "dual", face: "glass", paint: "#17191c" },
+    { id: "asus-prime-ap201", name: "Prime AP201", brand: "ASUS", price: 79, forms: matx, gpu: 338, slots: 3.5, cool: 170, rad: [120, 240, 280, 360], psu: ["ATX"], psuMm: 180, d35: 2, d25: 2, mounts: [{ size: 120, spots: 6 }], style: "gaming", vol: 33, shell: "tower", face: "mesh", paint: "#17191c" },
+    { id: "asus-proart-pa602", name: "ProArt PA602", brand: "ASUS", price: 249, forms: eatx, gpu: 440, slots: 4, cool: 185, rad: [...R360, 420], psu: ["ATX"], psuMm: 190, d35: 4, d25: 2, mounts: mesh, style: "workstation", vol: 81, shell: "tower", face: "mesh", paint: "#17191c", kg: 15.9 },
+    { id: "havn-hs-420", name: "HS 420", brand: "HAVN", price: 219, forms: eatx, gpu: 470, slots: 4, cool: 185, rad: [...R360, 420], psu: ["ATX"], psuMm: 220, d35: 2, d25: 4, mounts: [{ size: 120, spots: 10 }, { size: 140, spots: 9 }], style: "gaming", vol: 77, shell: "dual", face: "glass", paint: "#17191c" },
+    { id: "havn-bf-360", name: "BF 360", brand: "HAVN", price: 189, forms: eatx, gpu: 410, slots: 4, cool: 195, rad: R360, psu: ["ATX"], psuMm: 200, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 68, shell: "tower", face: "mesh", paint: "#17191c", kg: 14 },
+    { id: "phanteks-evolv-x2", name: "Evolv X2", brand: "Phanteks", price: 179, forms: eatx, gpu: 380, slots: 4, cool: 170, rad: [120, 240, 360], psu: ["ATX"], psuMm: 250, d35: 2, d25: 2, mounts: [{ size: 120, spots: 7 }], style: "gaming", vol: 61, shell: "tower", face: "glass", paint: "#17191c" },
+    { id: "montech-air-903-max", name: "AIR 903 MAX", brand: "Montech", price: 75, forms: eatx, gpu: 400, slots: 4, cool: 180, rad: [120, 240, 280, 360], psu: ["ATX"], psuMm: 240, d35: 2, d25: 2, mounts: mesh, style: "gaming", vol: 54, shell: "tower", face: "mesh", paint: "#17191c" },
+    { id: "cm-qube-500", name: "Qube 500 Flatpack", brand: "Cooler Master", price: 79, forms: atx, gpu: 365, slots: 4, cool: 164, rad: [120, 240, 280], psu: ["ATX", "SFX", "SFX-L"], psuMm: 173, d35: 1, d25: 2, mounts: [{ size: 120, spots: 5 }], style: "gaming", vol: 34, shell: "tower", face: "mesh", paint: "#f1f1ee" },
+    { id: "jonsbo-z20", name: "Z20", brand: "Jonsbo", price: 79, forms: matx, gpu: 363, slots: 3.5, cool: 160, rad: [120, 240], psu: ["SFX", "SFX-L", "ATX"], psuMm: 140, d35: 1, d25: 1, mounts: [{ size: 120, spots: 5 }], style: "sff", vol: 20, shell: "tower", face: "mesh", paint: "#17191c" },
   ];
   for (const spec of specs) addCase(spec);
 }
@@ -764,6 +900,19 @@ function buildPsus() {
     { brand: "FSP", name: "Hydro G Pro", form: "ATX", length: 150, eff: "Gold", mod: "full", atx3: true, watts: [[650, 79], [750, 99], [850, 119], [1000, 149]] },
     { brand: "Thermaltake", name: "Toughpower GF3", form: "ATX", length: 160, eff: "Gold", mod: "full", atx3: true, watts: [[750, 119], [850, 139], [1000, 169], [1200, 209], [1650, 329]] },
     { brand: "be quiet!", name: "SFX-L Power", form: "SFX-L", length: 125, eff: "Gold", mod: "full", atx3: false, watts: [[500, 89], [600, 109]] },
+    { brand: "Corsair", name: "RMx SHIFT", form: "ATX", length: 180, eff: "Gold", mod: "full", atx3: true, watts: [[850, 169], [1000, 199]] },
+    { brand: "Corsair", name: "CX", form: "ATX", length: 125, eff: "Bronze", mod: "non", atx3: true, watts: [[650, 69], [750, 79]] },
+    { brand: "Corsair", name: "SF Platinum", form: "SFX", length: 100, eff: "Platinum", mod: "full", atx3: true, watts: [[1000, 239]] },
+    { brand: "Seasonic", name: "Core GX", form: "ATX", length: 140, eff: "Gold", mod: "full", atx3: true, watts: [[650, 89], [750, 99], [850, 115]] },
+    { brand: "Seasonic", name: "Vertex GX", form: "ATX", length: 160, eff: "Gold", mod: "full", atx3: true, watts: [[750, 149], [850, 169], [1000, 199], [1200, 249]] },
+    { brand: "be quiet!", name: "Pure Power 13 M", form: "ATX", length: 160, eff: "Gold", mod: "full", atx3: true, watts: [[750, 109], [850, 125], [1000, 155]] },
+    { brand: "be quiet!", name: "System Power 10", form: "ATX", length: 150, eff: "Bronze", mod: "non", atx3: false, watts: [[550, 55], [650, 65], [750, 75]] },
+    { brand: "ASUS", name: "ROG Strix Gold", form: "ATX", length: 160, eff: "Gold", mod: "full", atx3: true, watts: [[850, 169]] },
+    { brand: "ASUS", name: "ROG Strix Platinum", form: "ATX", length: 160, eff: "Platinum", mod: "full", atx3: true, watts: [[1200, 279]] },
+    { brand: "ASUS", name: "ROG Thor Platinum III", form: "ATX", length: 190, eff: "Platinum", mod: "full", atx3: true, watts: [[1200, 369]] },
+    { brand: "Montech", name: "Century II", form: "ATX", length: 140, eff: "Gold", mod: "full", atx3: true, watts: [[850, 99], [1050, 129], [1200, 159]] },
+    { brand: "Lian Li", name: "EDGE Gold", form: "ATX", length: 182, eff: "Gold", mod: "full", atx3: true, watts: [[750, 129], [850, 145], [1000, 175], [1200, 215]] },
+    { brand: "MSI", name: "MPG A-GS", form: "ATX", length: 150, eff: "Gold", mod: "full", atx3: true, watts: [[850, 139], [1000, 169]] },
   ];
   for (const line of series) {
     for (const [watts, price] of line.watts) {
@@ -813,10 +962,18 @@ function buildFans() {
     { brand: "Scythe", name: "Kaze Flex 120", size: 120, rpm: 1800, rgb: false, price: 14 },
     { brand: "Deepcool", name: "FK120", size: 120, rpm: 1850, rgb: false, price: 10 },
     { brand: "Jonsbo", name: "FR-505", size: 120, rpm: 1600, rgb: true, price: 14 },
+    { brand: "Arctic", name: "P12 Pro", size: 120, rpm: 3000, rgb: false, price: 9 },
+    { brand: "Arctic", name: "P14 Pro", size: 140, rpm: 2500, rgb: false, price: 11 },
+    { brand: "be quiet!", name: "Silent Wings Pro 4", size: 140, rpm: 2400, rgb: false, price: 34 },
+    { brand: "be quiet!", name: "Pure Wings 3", size: 140, rpm: 1200, rgb: false, price: 13 },
+    { brand: "be quiet!", name: "Light Wings LX", size: 120, rpm: 1600, rgb: true, price: 18 },
+    { brand: "Corsair", name: "iCUE LINK LX120 RGB", size: 120, rpm: 2400, rgb: true, price: 35 },
+    { brand: "Lian Li", name: "UNI TL120", size: 120, rpm: 2600, rgb: true, price: 38 },
+    { brand: "Lian Li", name: "UNI P28 120", size: 120, rpm: 2600, rgb: false, price: 24 },
   ];
   for (const model of models) {
     for (const pack of [1, 3] as const) {
-      add(fan({ id: `fan-${slug(model.brand)}-${slug(model.name)}-${model.size}-${pack}`, name: `${model.name} ${model.size} ${pack}er`, brand: model.brand, price: Math.round(model.price * (pack === 3 ? 2.6 : 1)), size: model.size, pack, rpm: model.rpm, rgb: model.rgb }));
+      add(fan({ id: `fan-${slug(model.brand)}-${slug(model.name)}-${model.size}-${pack}`, name: `${model.name}${/1[24]0$/.test(model.name) ? "" : ` ${model.size}`}${pack > 1 ? ` (${pack}×)` : ""}`, brand: model.brand, price: Math.round(model.price * (pack === 3 ? 2.6 : 1)), size: model.size, pack, rpm: model.rpm, rgb: model.rgb }));
     }
   }
 }
@@ -878,7 +1035,7 @@ function buildMore() {
   const oldGpus: [string, string, string, number, number, number, number, number, number, number, boolean][] = [
     ["GeForce GTX 1660 Super", "NVIDIA", "TU116", 125, 6, 23, 229, 2, 8, 140, false],
     ["GeForce RTX 2060", "NVIDIA", "TU106", 160, 6, 28, 242, 2, 8, 150, false],
-    ["GeForce RTX 3060 Ti", "NVIDIA", "GA104", 200, 8, 38, 242, 2, 16, 280, false],
+    ["GeForce RTX 3060 Ti", "NVIDIA", "GA104", 200, 8, 46, 242, 2, 16, 280, false],
     ["Radeon RX 580", "AMD", "Polaris 20", 185, 8, 17, 241, 2, 8, 80, false],
     ["Radeon RX 6600", "AMD", "Navi 23", 132, 8, 32, 190, 2, 8, 190, false],
     ["Radeon RX 5700 XT", "AMD", "Navi 10", 225, 8, 36, 272, 2.5, 16, 170, false],
@@ -940,6 +1097,10 @@ function buildMore() {
     ["RTX 4000 Ada", "NVIDIA", "AD104", 130, 20, 55, 242, 1, 16, 1180],
     ["RTX 5000 Ada", "NVIDIA", "AD102", 250, 32, 72, 267, 2, 16, 3600],
     ["RTX 6000 Ada", "NVIDIA", "AD102", 300, 48, 90, 267, 2, 16, 6800],
+    ["RTX PRO 2000 Blackwell", "NVIDIA", "GB206", 70, 16, 44, 168, 2, 8, 440],
+    ["RTX PRO 4000 Blackwell SFF", "NVIDIA", "GB203", 70, 24, 58, 168, 2, 8, 940],
+    ["Arc Pro B50", "Intel", "BMG-G21", 70, 16, 34, 168, 2, 8, 220],
+    ["Arc Pro B70", "Intel", "BMG-G31", 230, 32, 56, 267, 2, 16, 590],
   ];
   for (const [name, brand, chip, tdp, vram, tier, lengthMm, slots, pcie, price] of proGpus) {
     add(gpu({ id: `gpu-${slug(brand)}-${slug(name)}`, name, brand, price, chip, lengthMm, slots, tdp, vram, needsAtx3: false, pcie, tier }));

@@ -19,6 +19,8 @@ export function partPose(part: Part): V3 {
     case "cooler": return part.kind === "aio" ? [0.15, 0.55, 1] : [0.9, 0.55, 0.75];
     case "case": return [0.95, 0.4, 0.75];
     case "psu": return !/^(ATX|SFX)/.test(part.form) ? [-0.75, 0.7, 0.8] : [0.55, -0.42, 0.9];
+    case "loop": return ({ cpublock: [0.3, 1, 0.8], gpublock: [0.4, 0.25, 1], pump: [0.5, 0.3, 1], radiator: [0.15, 0.55, 1], tube: [0.35, 0.8, 0.9], fitting: [0.35, 0.6, 1], fluid: [0.3, 0.2, 1] } as Record<string, V3>)[part.kind];
     case "fan": return [0.45, 0.25, 1];
+    case "monitor": return [0.42, 0.16, 1];
   }
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { useNavigate } from "@tanstack/react-router";
-import { FolderOpen, Plus, Undo2 } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { FolderOpen, Plus, Undo2, Wrench } from "lucide-react";
 import { auditBuild, verdict } from "@/lib/hardware/compatibility";
 import { totalPrice } from "@/lib/hardware/estimate";
 import { isHeadlessProfile, PROFILES, profileOf, SLOT_LABEL } from "@/lib/hardware/profiles";
@@ -28,9 +28,9 @@ import { UpgradePanel } from "./upgrade-panel";
 const TABS = [["teile", "Teile"], ["pruefung", "Prüfung"], ["strom", "Betrieb"], ["leistung", "Leistung"], ["upgrade", "Aufrüsten"], ["einkauf", "Einkauf"]] as const;
 export type Tab = (typeof TABS)[number][0];
 
-const FOCUS: Record<SlotKey, RigFocus> = {
+export const FOCUS: Record<SlotKey, RigFocus> = {
   cpu: "motherboard", memory: "motherboard", motherboard: "motherboard", gpu: "gpu", cooler: "cooler",
-  psu: "psu", storage: "storage", case: "all", fans: "all", expansion: "motherboard",
+  psu: "psu", storage: "storage", case: "all", fans: "all", loop: "cooler", expansion: "motherboard", monitor: "all",
 };
 
 export function BuilderView({ start = "teile" }: { start?: Tab }) {
@@ -121,6 +121,7 @@ export function BuilderView({ start = "teile" }: { start?: Tab }) {
             <div className="no-print mt-3 flex flex-wrap gap-2 empty:hidden">
               {problems > 0 && tab !== "pruefung" && <button type="button" className={cn("btn", result.counts.block > 0 && "btn-primary")} onClick={() => setTab("pruefung")}>{result.counts.block ? "Konflikt lösen" : "Hinweise ansehen"}</button>}
               {next && <button type="button" className={cn("btn", !result.counts.block && "btn-primary")} onClick={() => setChoice({ slot: next })}><Plus className="size-4" />{`${SLOT_LABEL[next]} wählen`}</button>}
+              {!next && !result.counts.block && <Link to="/aufbau" className={cn("btn", !problems && "btn-primary")}><Wrench className="size-4" />Bauanleitung</Link>}
             </div>
           </section>
 
@@ -129,7 +130,7 @@ export function BuilderView({ start = "teile" }: { start?: Tab }) {
             <Tabs.Content value="teile" className="pt-4 outline-none"><SlotList key={build.id} build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
             <Tabs.Content value="pruefung" className="pt-4 outline-none"><CheckPanel build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
             <Tabs.Content value="strom" className="space-y-6 pt-4 outline-none"><PowerPanel build={build} /><NoisePanel build={build} /></Tabs.Content>
-            <Tabs.Content value="leistung" className="pt-4 outline-none"><PerformancePanel build={build} /></Tabs.Content>
+            <Tabs.Content value="leistung" className="pt-4 outline-none"><PerformancePanel build={build} onPick={pick} /></Tabs.Content>
             <Tabs.Content value="upgrade" className="pt-4 outline-none"><UpgradePanel build={build} onPick={pick} /></Tabs.Content>
             <Tabs.Content value="einkauf" className="pt-4 outline-none"><ShoppingPanel build={build} checks={checks} /></Tabs.Content>
           </Tabs.Root>

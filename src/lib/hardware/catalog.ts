@@ -4,6 +4,11 @@ import { withSeries } from "./series";
 import { ENTERPRISE_STORAGE } from "./enterprise-storage";
 import { LIBRARY } from "./library";
 import { marketPrice } from "./market";
+import { MORE_BRANDS } from "./more-brands";
+import { MORE_EXTRAS } from "./more-extras";
+import { MORE_GPUS } from "./more-gpus";
+import { MORE_LOOP } from "./more-loop";
+import { MORE_PLATFORMS } from "./more-platforms";
 import { OLD_PARTS } from "./old-parts";
 import { SERVER_PARTS } from "./server-parts";
 import type {
@@ -207,25 +212,25 @@ const CORE: Part[] = [
   solderedItx({ id: "cwwk-m8-n355", name: "M8 N355 10GbE", brand: "CWWK", sourceUrl: "https://nascompares.com/review/cwwk-m8-n150-n355-10gbe-nas-board-combo-review-worth-200/", price: 269, chipset: "Twin Lake", maxMemoryGb: 48, m2: 2, sata: 8, pcie: [1], integrated: N355 }),
   solderedItx({ id: "asus-n100i-d-d4", name: "Prime N100I-D D4", brand: "ASUS", sourceUrl: "https://www.asus.com/motherboards-components/motherboards/prime/prime-n100i-d-d4/techspec/", price: 119, chipset: "Alder Lake-N", memoryType: "DDR4", maxMemoryMHz: 3200, maxMemoryGb: 16, m2: 1, sata: 1, pcie: [1], integrated: { ...N150, name: "Intel N100", score: 18 } }),
 
-  memory({ id: "ddr5-32-6000-lp", name: "Flare X5 32 GB 6000", brand: "G.Skill", price: 109, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 33, rgb: false }),
-  memory({ id: "ddr5-32-6000", name: "Fury Beast 32 GB 6000", brand: "Kingston", price: 99, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 40, rgb: false }),
-  memory({ id: "ddr5-32-6000-rgb", name: "Trident Z5 RGB 32 GB", brand: "G.Skill", price: 129, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 44, rgb: true }),
-  memory({ id: "ddr5-32-ultra-lp", name: "ValueRAM 32 GB flach", brand: "Kingston", price: 95, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 5200, cas: 40, ecc: false, heightMm: 31, rgb: false }),
-  memory({ id: "ddr5-64-6400", name: "Ripjaws 64 GB 6400", brand: "G.Skill", price: 219, type: "DDR5", dimm: "UDIMM", sizeGb: 64, sticks: 2, speed: 6400, cas: 32, ecc: false, heightMm: 40, rgb: false }),
-  memory({ id: "ddr5-96-6400", name: "Trident Z5 96 GB", brand: "G.Skill", price: 369, type: "DDR5", dimm: "UDIMM", sizeGb: 96, sticks: 2, speed: 6400, cas: 32, ecc: false, heightMm: 44, rgb: true }),
-  memory({ id: "ddr5-128-5600", name: "Fury Beast 128 GB", brand: "Kingston", price: 429, type: "DDR5", dimm: "UDIMM", sizeGb: 128, sticks: 4, speed: 5600, cas: 40, ecc: false, heightMm: 40, rgb: false }),
-  memory({ id: "ddr5-32-ecc", name: "ECC UDIMM 32 GB", brand: "Kingston", price: 149, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 4800, cas: 40, ecc: true, heightMm: 32, rgb: false }),
-  memory({ id: "ddr5-64-ecc", name: "ECC UDIMM 64 GB", brand: "Kingston", price: 279, type: "DDR5", dimm: "UDIMM", sizeGb: 64, sticks: 2, speed: 5600, cas: 46, ecc: true, heightMm: 32, rgb: false }),
-  memory({ id: "ddr5-so-16", name: "SO-DIMM 16 GB DDR5", brand: "Crucial", price: 45, type: "DDR5", dimm: "SO-DIMM", sizeGb: 16, sticks: 1, speed: 4800, cas: 40, ecc: false, heightMm: 30, rgb: false }),
+  memory({ id: "ddr5-32-6000-lp", name: "Flare X5 32 GB DDR5-6000", brand: "G.Skill", price: 109, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 33, rgb: false }),
+  memory({ id: "ddr5-32-6000", name: "Fury Beast 32 GB DDR5-6000", brand: "Kingston", price: 99, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 40, rgb: false }),
+  memory({ id: "ddr5-32-6000-rgb", name: "Trident Z5 RGB 32 GB DDR5-6000", brand: "G.Skill", price: 129, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 6000, cas: 30, ecc: false, heightMm: 44, rgb: true }),
+  memory({ id: "ddr5-32-ultra-lp", name: "ValueRAM 32 GB DDR5-5200 flach", brand: "Kingston", price: 95, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 5200, cas: 40, ecc: false, heightMm: 31, rgb: false }),
+  memory({ id: "ddr5-64-6400", name: "Ripjaws S5 64 GB DDR5-6400", brand: "G.Skill", price: 219, type: "DDR5", dimm: "UDIMM", sizeGb: 64, sticks: 2, speed: 6400, cas: 32, ecc: false, heightMm: 40, rgb: false }),
+  memory({ id: "ddr5-96-6400", name: "Trident Z5 RGB 96 GB DDR5-6400", brand: "G.Skill", price: 369, type: "DDR5", dimm: "UDIMM", sizeGb: 96, sticks: 2, speed: 6400, cas: 32, ecc: false, heightMm: 44, rgb: true }),
+  memory({ id: "ddr5-128-5600", name: "Fury Beast 128 GB DDR5-5600", brand: "Kingston", price: 429, type: "DDR5", dimm: "UDIMM", sizeGb: 128, sticks: 4, speed: 5600, cas: 40, ecc: false, heightMm: 40, rgb: false }),
+  memory({ id: "ddr5-32-ecc", name: "ECC UDIMM 32 GB DDR5-4800", brand: "Kingston", price: 149, type: "DDR5", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 4800, cas: 40, ecc: true, heightMm: 32, rgb: false }),
+  memory({ id: "ddr5-64-ecc", name: "ECC UDIMM 64 GB DDR5-5600", brand: "Kingston", price: 279, type: "DDR5", dimm: "UDIMM", sizeGb: 64, sticks: 2, speed: 5600, cas: 46, ecc: true, heightMm: 32, rgb: false }),
+  memory({ id: "ddr5-so-16", name: "SO-DIMM 16 GB DDR5-4800", brand: "Crucial", price: 45, type: "DDR5", dimm: "SO-DIMM", sizeGb: 16, sticks: 1, speed: 4800, cas: 40, ecc: false, heightMm: 30, rgb: false }),
   memory({ id: "kingston-kvr48s40bd8", name: "ValueRAM DDR5-4800 SO-DIMM 32 GB", brand: "Kingston", modelNumber: "KVR48S40BD8-32", sourceUrl: "https://www.kingston.com/datasheets/KVR48S40BD8-32.pdf", price: 89, type: "DDR5", dimm: "SO-DIMM", sizeGb: 32, sticks: 1, speed: 4800, cas: 40, ecc: false, heightMm: 30, rgb: false }),
-  memory({ id: "ddr5-so-32", name: "SO-DIMM 32 GB DDR5", brand: "Crucial", price: 89, type: "DDR5", dimm: "SO-DIMM", sizeGb: 32, sticks: 1, speed: 4800, cas: 40, ecc: false, heightMm: 30, rgb: false }),
-  memory({ id: "ddr4-16-3200", name: "Fury 16 GB 3200", brand: "Kingston", price: 35, type: "DDR4", dimm: "UDIMM", sizeGb: 16, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 34, rgb: false }),
-  memory({ id: "ddr4-32-3600", name: "Ripjaws 32 GB 3600", brand: "G.Skill", price: 64, type: "DDR4", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 3600, cas: 18, ecc: false, heightMm: 40, rgb: false }),
-  memory({ id: "ddr4-32-lp", name: "LPX 32 GB 3200", brand: "Corsair", price: 62, type: "DDR4", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 31, rgb: false }),
-  memory({ id: "ddr4-64-3200", name: "Fury 64 GB 3200", brand: "Kingston", price: 119, type: "DDR4", dimm: "UDIMM", sizeGb: 64, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 40, rgb: false }),
-  memory({ id: "ddr4-32-ecc", name: "ECC UDIMM 32 GB DDR4", brand: "Kingston", price: 99, type: "DDR4", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 3200, cas: 22, ecc: true, heightMm: 32, rgb: false }),
-  memory({ id: "ddr4-so-16", name: "SO-DIMM 16 GB DDR4", brand: "Crucial", price: 29, type: "DDR4", dimm: "SO-DIMM", sizeGb: 16, sticks: 1, speed: 3200, cas: 22, ecc: false, heightMm: 30, rgb: false }),
-  memory({ id: "ddr4-so-32", name: "SO-DIMM 32 GB DDR4", brand: "Crucial", price: 69, type: "DDR4", dimm: "SO-DIMM", sizeGb: 32, sticks: 1, speed: 3200, cas: 22, ecc: false, heightMm: 30, rgb: false }),
+  memory({ id: "ddr5-so-32", name: "SO-DIMM 32 GB DDR5-4800", brand: "Crucial", price: 89, type: "DDR5", dimm: "SO-DIMM", sizeGb: 32, sticks: 1, speed: 4800, cas: 40, ecc: false, heightMm: 30, rgb: false }),
+  memory({ id: "ddr4-16-3200", name: "Fury Beast 16 GB DDR4-3200", brand: "Kingston", price: 35, type: "DDR4", dimm: "UDIMM", sizeGb: 16, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 34, rgb: false }),
+  memory({ id: "ddr4-32-3600", name: "Ripjaws V 32 GB DDR4-3600", brand: "G.Skill", price: 64, type: "DDR4", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 3600, cas: 18, ecc: false, heightMm: 40, rgb: false }),
+  memory({ id: "ddr4-32-lp", name: "Vengeance LPX 32 GB DDR4-3200", brand: "Corsair", price: 62, type: "DDR4", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 31, rgb: false }),
+  memory({ id: "ddr4-64-3200", name: "Fury Beast 64 GB DDR4-3200", brand: "Kingston", price: 119, type: "DDR4", dimm: "UDIMM", sizeGb: 64, sticks: 2, speed: 3200, cas: 16, ecc: false, heightMm: 40, rgb: false }),
+  memory({ id: "ddr4-32-ecc", name: "ECC UDIMM 32 GB DDR4-3200", brand: "Kingston", price: 99, type: "DDR4", dimm: "UDIMM", sizeGb: 32, sticks: 2, speed: 3200, cas: 22, ecc: true, heightMm: 32, rgb: false }),
+  memory({ id: "ddr4-so-16", name: "SO-DIMM 16 GB DDR4-3200", brand: "Crucial", price: 29, type: "DDR4", dimm: "SO-DIMM", sizeGb: 16, sticks: 1, speed: 3200, cas: 22, ecc: false, heightMm: 30, rgb: false }),
+  memory({ id: "ddr4-so-32", name: "SO-DIMM 32 GB DDR4-3200", brand: "Crucial", price: 69, type: "DDR4", dimm: "SO-DIMM", sizeGb: 32, sticks: 1, speed: 3200, cas: 22, ecc: false, heightMm: 30, rgb: false }),
 
   gpu({ id: "rx-6600", name: "Radeon RX 6600", brand: "Sapphire", price: 209, chip: "Navi 23", lengthMm: 200, slots: 2, tdp: 132, vram: 8, needsAtx3: false, pcie: 16, tier: 30 }),
   gpu({ id: "arc-b580", name: "Arc B580", brand: "Intel", price: 269, chip: "BMG-G21", lengthMm: 272, slots: 2, tdp: 190, vram: 12, needsAtx3: false, pcie: 16, tier: 42 }),
@@ -284,7 +289,7 @@ const CORE: Part[] = [
   box({ id: "nr200p", name: "NR200P", brand: "Cooler Master", price: 99, forms: ["ITX"], maxGpuMm: 330, maxGpuSlots: 3, maxCoolerMm: 155, radiators: [120, 240, 280], psuForm: ["SFX", "SFX-L"], maxPsuMm: 130, drive35: 0, drive25: 3, mounts: [{ size: 120, spots: 4 }], style: "sff", volumeL: 18, silhouette: "tower", face: "mesh", paint: "#1c1e22" }),
   box({ id: "fractal-terra", name: "Terra Graphite", brand: "Fractal", sourceUrl: "https://www.fractal-design.com/products/cases/terra-series/terra/terra-graphite/", outerMm: [153,343,218], trim: "wood", price: 179, forms: ["ITX"], maxGpuMm: 322, maxGpuSlots: 3, maxCoolerMm: 77, radiators: [], psuForm: ["SFX", "SFX-L"], maxPsuMm: 130, drive35: 0, drive25: 2, mounts: [{ size: 120, spots: 1 }], style: "sff", volumeL: 10.4, silhouette: "sandwich", face: "solid", paint: "#343637" }),
   box({ id: "a4-h2o", name: "A4-H2O", brand: "Lian Li", price: 149, forms: ["ITX"], maxGpuMm: 322, maxGpuSlots: 3, maxCoolerMm: 55, radiators: [240], psuForm: ["SFX"], maxPsuMm: 100, drive35: 0, drive25: 1, mounts: [{ size: 120, spots: 2 }], style: "sff", volumeL: 11, silhouette: "sandwich", face: "mesh", paint: "#d5dae0" }),
-  box({ id: "corsair-2000d", name: "2000D Airflow", brand: "Corsair", price: 149, forms: ["ITX"], maxGpuMm: 365, maxGpuSlots: 3.5, maxCoolerMm: 90, radiators: [240, 280, 360], psuForm: ["SFX", "SFX-L"], maxPsuMm: 130, drive35: 0, drive25: 2, mounts: [{ size: 120, spots: 8 }], style: "sff", volumeL: 25, silhouette: "column", face: "mesh", paint: "#1c1e22" }),
+  box({ id: "corsair-2000d", name: "2000D Airflow", brand: "Corsair", price: 149, forms: ["ITX"], maxGpuMm: 365, maxGpuSlots: 3.5, maxCoolerMm: 90, radiators: [240, 280, 360], psuForm: ["SFX", "SFX-L"], maxPsuMm: 130, drive35: 0, drive25: 2, mounts: [{ size: 120, spots: 8 }], style: "sff", volumeL: 25, silhouette: "column", face: "mesh", outerMm: [200, 271, 458], paint: "#1c1e22" }),
   box({ id: "fractal-ridge", name: "Ridge", brand: "Fractal", price: 139, forms: ["ITX"], maxGpuMm: 335, maxGpuSlots: 2.7, maxCoolerMm: 70, radiators: [120, 240], psuForm: ["SFX"], maxPsuMm: 130, drive35: 0, drive25: 2, mounts: [{ size: 120, spots: 3 }, { size: 140, spots: 2 }], style: "htpc", volumeL: 13, silhouette: "console", face: "solid", outerMm: [375, 355, 110], paint: "#2c3238" }),
   box({ id: "node202", name: "Node 202", brand: "Fractal", price: 89, forms: ["ITX"], maxGpuMm: 310, maxGpuSlots: 2, maxCoolerMm: 56, radiators: [], psuForm: ["SFX"], maxPsuMm: 130, drive35: 0, drive25: 2, mounts: [{ size: 120, spots: 2 }], style: "htpc", volumeL: 10, silhouette: "console", face: "solid", paint: "#2c3238" }),
   box({ id: "jonsbo-n2", name: "N2 White", brand: "Jonsbo", price: 159, forms: ["ITX"], maxGpuMm: 197, maxGpuSlots: 1, maxCoolerMm: 65, radiators: [], psuForm: ["SFX"], maxPsuMm: 150, drive35: 5, drive25: 1, mounts: [{ size: 120, spots: 1 }], style: "nas", volumeL: 12, silhouette: "nas", face: "bays", outerMm: [222.5, 222.5, 224], paint: "#c5c9ce" }),
@@ -305,13 +310,13 @@ const CORE: Part[] = [
   psu({ id: "px1200", name: "Prime PX-1200", brand: "Seasonic", price: 259, watts: 1200, form: "ATX", lengthMm: 180, efficiency: "Platinum", modular: "full", atx3: true }),
   psu({ id: "pp1600", name: "Dark Power 13 1600W", brand: "be quiet!", price: 399, watts: 1600, form: "ATX", lengthMm: 200, efficiency: "Titanium", modular: "full", atx3: true }),
 
-  fan({ id: "p12-3", name: "P12 PWM 3er", brand: "Arctic", price: 16, size: 120, pack: 3, rpm: 1800, rgb: false }),
-  fan({ id: "p12-1", name: "P12 PWM", brand: "Arctic", price: 8, size: 120, pack: 1, rpm: 1800, rgb: false }),
-  fan({ id: "p14-2", name: "P14 PWM 2er", brand: "Arctic", price: 18, size: 140, pack: 2, rpm: 1700, rgb: false }),
+  fan({ id: "p12-3", name: "P12 PWM 120 (3×)", brand: "Arctic", price: 16, size: 120, pack: 3, rpm: 1800, rgb: false }),
+  fan({ id: "p12-1", name: "P12 PWM 120", brand: "Arctic", price: 8, size: 120, pack: 1, rpm: 1800, rgb: false }),
+  fan({ id: "p14-2", name: "P14 PWM 140 (2×)", brand: "Arctic", price: 18, size: 140, pack: 2, rpm: 1700, rgb: false }),
   fan({ id: "a12", name: "NF-A12x25", brand: "Noctua", price: 32, size: 120, pack: 1, rpm: 2000, rgb: false }),
   fan({ id: "a14", name: "NF-A14", brand: "Noctua", price: 28, size: 140, pack: 1, rpm: 1500, rgb: false }),
-  fan({ id: "ql120-3", name: "iCUE QL120 3er", brand: "Corsair", price: 89, size: 120, pack: 3, rpm: 1500, rgb: true }),
-  fan({ id: "sw4-140", name: "Silent Wings 4 140 2er", brand: "be quiet!", price: 42, size: 140, pack: 2, rpm: 1600, rgb: false }),
+  fan({ id: "ql120-3", name: "iCUE QL120 (3×)", brand: "Corsair", price: 89, size: 120, pack: 3, rpm: 1500, rgb: true }),
+  fan({ id: "sw4-140", name: "Silent Wings 4 140 (2×)", brand: "be quiet!", price: 42, size: 140, pack: 2, rpm: 1600, rgb: false }),
 
   card({ id: "hba-9300", name: "9300-8i", brand: "Broadcom", price: 85, watt: 12, kind: "hba", pcie: 8, extraSata: 8, ports: "8× SATA über SAS" }),
   card({ id: "nic-x550", name: "X550-T2", brand: "Intel", price: 99, watt: 8, kind: "nic", pcie: 4, extraSata: 0, ports: "2× 10GbE" }),
@@ -323,25 +328,44 @@ const CORE: Part[] = [
   card({ id: "capture-4k", name: "Capture 4K Pro", brand: "Elgato", price: 189, watt: 8, kind: "capture", pcie: 4, extraSata: 0, ports: "HDMI 2.0 In/Out" }),
 ];
 
-const taken = new Set(CORE.map((part) => `${part.brand}|${part.name}`.toLowerCase()));
-const extra = LIBRARY.filter((part) => !taken.has(`${part.brand}|${part.name}`.toLowerCase()));
-
 function enrich(part: Part): Part {
   if (part.category === "cpu") return enrichCpu(part);
   if (part.category === "gpu") return enrichGpu(part);
   if (part.category === "case") return enrichCase(part);
-  // Gleiche Lochung wie beim Nachfolger.
-  if (part.category === "cooler" && part.sockets.includes("LGA1200")) return { ...part, sockets: [...part.sockets, "LGA1151"] };
+  if (part.category === "cooler") {
+    const sockets = [...part.sockets];
+    // Gleiche Lochung: LGA1151 wie LGA1200, Threadripper wie der jeweilige EPYC.
+    if (sockets.includes("LGA1200")) sockets.push("LGA1151");
+    if (sockets.includes("SP6")) sockets.push("sTR5");
+    if (sockets.includes("SP3")) sockets.push("sTRX4");
+    // Diese beiden legen den Rahmen für LGA2066 allen Kühlern für LGA1200 bei.
+    if (sockets.includes("LGA1200") && /Noctua|be quiet!/.test(part.brand)) sockets.push("LGA2066");
+    return { ...part, sockets };
+  }
   // Diese Boards starten auch die Vorgängergeneration.
   if (part.category === "motherboard" && part.bios.includes("zen3") && !part.bios.includes("zen2")) return { ...part, bios: ["zen2", ...part.bios] };
   return part;
 }
 
+/** Dieselben Teile unter einem Namen, den `sameName` nicht erkennt. */
+const DOUBLE = new Set([
+  "asus-b760-d4", "mb-msi-mpg-b760i-edge-wifi-ddr5", "mb-asrock-b550-phantom-gaming-itx", "arc-b580", "gpu-intel-arc-a750",
+  "mem-kingston-32-gb-ddr5-5600-ecc-udimm", "mem-kingston-32-gb-ddr4-3200-ecc-udimm", "fan-noctua-nf-a12x25-120-1",
+  "drive-wd-sn850x-1-tb", "drive-wd-sn850x-2-tb", "drive-wd-sn850x-4-tb",
+]);
+/** Gleich trotz anderer Schreibweise: „SF 750W“ und „SF750“, „N300 8 TB“ und „N300 8 TB · MN10ADA800S“. */
+export const sameName = ({ category, brand, name }: Part) => `${category}${brand}${name.split(" · ")[0]}`.toLowerCase().replace(/(\d) ?w\b/g, "$1").replace(/[^a-z0-9äöüß+]/g, "");
+
 const map = new Map<string, Part>();
-for (const part of [...CORE, ...extra, ...ENTERPRISE_STORAGE, ...SERVER_PARTS, ...OLD_PARTS]) {
+const names = new Set<string>();
+// Einträge mit belegter Modellnummer stehen vor den erzeugten und bleiben.
+for (const part of [...CORE, ...ENTERPRISE_STORAGE, ...LIBRARY, ...SERVER_PARTS, ...OLD_PARTS, ...MORE_GPUS, ...MORE_PLATFORMS, ...MORE_BRANDS, ...MORE_EXTRAS, ...MORE_LOOP]) {
   if (map.has(part.id)) throw new Error(`Doppelte Teilenummer ${part.id}`);
   const full = enrich(withSeries(part));
-  map.set(part.id, { ...full, ...marketPrice(full) });
+  // Doppeltes verschwindet aus der Auswahl, gespeicherte Builds finden es weiter.
+  const double = DOUBLE.has(part.id) || (!part.retired && names.has(sameName(part)));
+  if (!part.retired && !double) names.add(sameName(part));
+  map.set(part.id, { ...full, ...marketPrice(full), ...(double && { retired: true }) });
 }
 
 export const PARTS: Part[] = [...map.values()].filter((part) => !part.retired);
@@ -356,7 +380,9 @@ export const PARTS_BY: Record<Part["category"], Part[]> = {
   case: [],
   psu: [],
   fan: [],
+  loop: [],
   expansion: [],
+  monitor: [],
 };
 for (const part of PARTS) PARTS_BY[part.category].push(part);
 
@@ -378,7 +404,9 @@ export const CATEGORY_ORDER: Part["category"][] = [
   "case",
   "psu",
   "fan",
+  "loop",
   "expansion",
+  "monitor",
 ];
 
 export const CATEGORY_LABEL: Record<Part["category"], string> = {
@@ -391,5 +419,7 @@ export const CATEGORY_LABEL: Record<Part["category"], string> = {
   case: "Gehäuse",
   psu: "Netzteile",
   fan: "Lüfter",
+  loop: "Wasserkühlung",
   expansion: "Erweiterungen",
+  monitor: "Monitore",
 };

@@ -13,28 +13,31 @@ import type { Finding, SlotKey } from "@/lib/hardware/types";
 import { modelOf } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
 import { RIG_POSES } from "@/lib/models/pose";
-import { Airflow, airSpots } from "./airflow";
+import { airBalance, Airflow, airSpots } from "./airflow";
 import { KitModel, Spin } from "./kit-model";
 import { CARD_BUTTON, StageCard, StageFrame, useStill, type Tool } from "./stage-frame";
 
 const FOCUS: [RigFocus, string][] = [["all", "Gesamt"], ["motherboard", "Mainboard"], ["gpu", "Grafikkarte"], ["cooler", "Kühlung"], ["psu", "Netzteil"], ["storage", "Laufwerke"]];
+const BALANCE = { over: "Überdruck, hält Staub draußen", under: "Unterdruck, zieht Staub durch Ritzen", even: "ausgeglichen" };
 /** Auf dem Mainboard zeigt die Nahaufnahme auch, was darin steckt. */
 const inFocus = (item: RigItem, focus: RigFocus) => focus === "all" || item.slot === focus || (focus === "motherboard" && (item.slot === "cpu" || item.slot === "memory")) || (focus === "storage" && item.spec.kind === "cage");
 
-function boundsOf(items: RigItem[]) {
+export function boundsOf(items: RigItem[]) {
   const box = new THREE.Box3();
   for (const item of items) box.union(modelOf(item.spec).bounds.clone().applyMatrix4(item.matrix));
   return box;
 }
 
-function Item({ item, explode, picked, onHover, onPick }: { item: RigItem; explode: boolean; picked: boolean; onHover: (name?: string) => void; onPick: (part: string) => void }) {
+/** `from`: so weit entfernt erscheint das Teil und gleitet dann an seinen Platz. */
+export function Item({ item, explode = false, from, picked, onHover, onPick }: { item: RigItem; explode?: boolean; from?: V3; picked: boolean; onHover: (name?: string) => void; onPick?: (part: string) => void }) {
   const ref = useRef<THREE.Group>(null);
-  const amount = useRef(0);
+  const amount = useRef(from ? 1 : 0);
+  const way = from ?? item.lift;
   useFrame((_, delta) => {
     const goal = explode ? 1 : 0;
     if (!ref.current || Math.abs(goal - amount.current) < 0.0005) return;
-    amount.current += (goal - amount.current) * Math.min(1, delta * 6);
-    ref.current.position.set(item.lift[0] * amount.current, item.lift[1] * amount.current, item.lift[2] * amount.current);
+    amount.current += (goal - amount.current) * Math.min(1, delta * (from ? 3 : 6));
+    ref.current.position.set(way[0] * amount.current, way[1] * amount.current, way[2] * amount.current);
   });
   const { name, part } = item;
   return (
@@ -45,7 +48,7 @@ function Item({ item, explode, picked, onHover, onPick }: { item: RigItem; explo
         {...(name ? {
           onPointerOver: (event: { stopPropagation: () => void }) => { event.stopPropagation(); onHover(name); },
           onPointerOut: () => onHover(),
-          onClick: (event: { stopPropagation: () => void; delta: number }) => { event.stopPropagation(); if (part && event.delta < 6) onPick(part); },
+          onClick: (event: { stopPropagation: () => void; delta: number }) => { event.stopPropagation(); if (part && event.delta < 6) onPick?.(part); },
         } : {})}
       >
         <KitModel spec={item.spec} tone={picked && item.slot !== "case" && item.spec.kind !== "hose" ? "pick" : item.tone} ghost={item.ghost} />
@@ -96,7 +99,7 @@ export default function ChassisStage({ resolved, findings, focus, onFocus, onSwa
     <StageFrame label="3D-Ansicht des Rechners" height="h-80 sm:h-[30rem]" box={box} pose={pose} view={`${active}${layout.shape}${nonce}`} below={whole ? Math.PI / 1.98 : Math.PI} turn={whole && !paused} touched={touched} onTouch={() => setTouched(true)}
       tools={tools} size={[W, H, D]} onMiss={() => setPicked(undefined)}
       bar={{ label: "Bauteil im Fokus", options, active, onPick: (id) => focusOn(id as RigFocus) }}
-      hint={hover ? <span className="rounded bg-surface/90 px-2 py-1 text-fg">{hover}</span> : air && whole ? `${out < fans.length ? `${fans.length - out} Lüfter ${fans.length - out === 1 ? "saugt" : "saugen"} an (blau)` : ""}${out && out < fans.length ? ", " : ""}${out ? `${out} ${out === 1 ? "bläst" : "blasen"} aus (orange)` : ""}` : touched ? undefined : onSwap ? "Ziehen zum Drehen, Teil antippen zum Tauschen" : "Ziehen zum Drehen"}
+      hint={hover ? <span className="rounded bg-surface/90 px-2 py-1 text-fg">{hover}</span> : air && whole ? `Lüfter hinein: ${fans.length - out}, hinaus: ${out}. ${BALANCE[airBalance(fans)]}` : touched ? undefined : onSwap ? "Ziehen zum Drehen, Teil antippen zum Tauschen" : "Ziehen zum Drehen"}
       card={part && onSwap && (
         <StageCard title={`${part.brand} ${part.name}`} detail={`${SLOT_LABEL[slot]}, ${eur(part.price)}`}>
           <button type="button" className={CARD_BUTTON} onClick={() => onSwap(slot, isMulti(slot) ? part.id : undefined)}><Replace className="size-4" />Tauschen</button>
@@ -108,7 +111,7 @@ export default function ChassisStage({ resolved, findings, focus, onFocus, onSwa
         {/* Innenlicht, damit das Mainboard nicht im Gehäuseschatten verschwindet. */}
         {whole && <pointLight position={layout.shape === "rack" ? [0, H / 2 + 260, W * 0.2] : [D * 0.12, H * 0.28, W * 0.42]} intensity={1.7e5} color="#eef4ff" />}
         {visible.map((entry) => <Item key={entry.key} item={entry} explode={whole && explode} picked={!!picked && entry.part === picked} onHover={setHover} onPick={(id) => { if (onSwap) setPicked(id); setTouched(true); }} />)}
-        {whole && air && !explode && <Airflow items={layout.items} still={still} />}
+        {whole && air && !explode && <Airflow items={layout.items} outer={layout.outer} still={still} />}
         {whole && <ContactShadows key={layout.shape + D + W} position={[0, -H / 2 - (explode ? 60 : 1), 0]} scale={Math.max(D, W) * 2.4} far={H * 0.5} blur={2.4} opacity={0.75} resolution={512} frames={explode ? Infinity : 1} />}
       </Spin.Provider>
     </StageFrame>

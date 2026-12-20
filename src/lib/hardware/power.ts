@@ -56,6 +56,7 @@ export function powerDraw(resolved: Resolved) {
   // Lüfter im Rackgehäuse drehen weit schneller als im Tower, unter Last rund 8 W je Stück.
   const blowers = box?.style === "rack" ? (box.included ?? []).reduce((sum, item) => sum + item.count, 0) : 0;
   if (blowers) add("fans", "Gehäuselüfter", blowers * 2, blowers * 3, blowers * 8);
+  for (const part of resolved.loop) if (part.watt) add("loop", part.name, part.watt * 0.5, part.watt * 0.8, part.watt);
   for (const card of resolved.expansion) add("expansion", card.name, card.watt * 0.7, card.watt, card.watt);
 
   const sum = (load: Load) => Math.round(rows.reduce((total, row) => total + row[load], 0));

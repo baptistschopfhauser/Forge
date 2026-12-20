@@ -21,7 +21,7 @@ export function Backup({ className }: { className?: string }) {
     link.download = `forge-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    setMessage({ text: "Datei gespeichert. Sie enthält alle Builds, Racks und eigenen Preise." });
+    setMessage({ text: "Datei gespeichert. Sie enthält alle Builds, Racks, Favoriten und eigenen Preise." });
   };
   const load = async (file?: File) => {
     if (!file) return;

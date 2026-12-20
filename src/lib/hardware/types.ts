@@ -1,8 +1,9 @@
-export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710";
-/** "zen1" = Ryzen 1000 und 2000, "cfl" = Core 8000 und 9000, "epyc7" = 7003, "epyc9" = 9004, "xeon" = Scalable der 4. Generation, "xeon-e" = E-2400 und 6300. */
+export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "LGA2066" | "sTRX4" | "sTR5";
+/** "zen1" = Ryzen 1000 und 2000, "cfl" = Core 8000 und 9000, "epyc7" = 7003, "epyc9" = 9004, "xeon" = Scalable der 4. Generation, "xeon-e" = E-2400 und 6300, "tr…" = Threadripper, "trp…" = Threadripper PRO, "skx" = Core X. */
 export type CpuFamily =
   | "zen3" | "zen4" | "zen5" | "intel14" | "arl" | "cml" | "rkl" | "cfl" | "zen1" | "zen2"
-  | "epyc7" | "epyc8004" | "epyc8005" | "epyc9" | "epyc9005" | "xeon" | "xeon5" | "xeon6" | "xeon-w" | "xeon-e";
+  | "epyc7" | "epyc8004" | "epyc8005" | "epyc9" | "epyc9005" | "xeon" | "xeon5" | "xeon6" | "xeon-w" | "xeon-e"
+  | "tr3" | "tr7" | "tr9" | "trp7" | "trp9" | "skx";
 export type PcieGen = 3 | 4 | 5;
 export type Side = "front" | "top" | "side" | "bottom" | "rear";
 export type MemType = "DDR4" | "DDR5";
@@ -28,9 +29,11 @@ export type SlotKey =
   | "psu"
   | "storage"
   | "fans"
-  | "expansion";
+  | "loop"
+  | "expansion"
+  | "monitor";
 
-export type MultiSlot = Extract<SlotKey, "memory" | "storage" | "fans" | "expansion">;
+export type MultiSlot = Extract<SlotKey, "memory" | "storage" | "fans" | "loop" | "expansion">;
 export type SingleSlot = Exclude<SlotKey, MultiSlot>;
 
 type Base = {
@@ -152,6 +155,8 @@ export type Gpu = Base & {
   adapter8?: number;
   /** 8-Pin-Stecker an der Karte, wo die Faustregel nach Watt nicht stimmt. */
   pin8?: number;
+  /** Nur im fertigen Build: Statt des Lüfterkühlers sitzt dieser Wasserblock darauf. */
+  block?: LoopPart;
 };
 
 export type Storage = Base & {
@@ -234,15 +239,53 @@ export type Fan = Base & {
   rgb: boolean;
 };
 
+/** Teile einer eigenen Wasserkühlung. Welche Felder gefüllt sind, hängt an `kind`. */
+export type LoopPart = Base & {
+  category: "loop";
+  kind: "cpublock" | "gpublock" | "pump" | "radiator" | "tube" | "fitting" | "fluid";
+  sockets?: Socket[];
+  /** Grafikkarten, für die ein Block gebaut ist. Auf andere passt er nicht. */
+  cards?: string[];
+  lengthMm?: number;
+  radiatorMm?: number;
+  thickMm?: number;
+  heightMm?: number;
+  ml?: number;
+  /** Außenmaß: "16/10" ist Schlauch, "16" festes Rohr. Anschlüsse passen nur zu einem davon. */
+  bore?: "16/10" | "16";
+  /** Anschlüsse in der Packung. */
+  count?: number;
+  clear?: boolean;
+  rgb?: boolean;
+  /** Farbe des Kühlmittels, ohne Angabe klar. */
+  tint?: string;
+};
+
 export type Expansion = Base & {
   category: "expansion";
-  kind: "hba" | "nic" | "capture";
+  kind: "hba" | "nic" | "capture" | "sound" | "wifi" | "usb" | "m2";
   pcie: number;
   extraSata: number;
+  /** M.2-Plätze auf der Karte. Ab zwei muss das Board den Steckplatz aufteilen. */
+  extraM2?: number;
+  /** Läuft laut Handel nur mit Prozessoren dieser Marke. */
+  only?: "Intel";
   ports: string;
 };
 
-export type Part = Cpu | Motherboard | Memory | Gpu | Storage | Cooler | CasePart | Psu | Fan | Expansion;
+export type Panel = "IPS" | "VA" | "TN" | "Mini-LED" | "OLED";
+
+export type Monitor = Base & {
+  category: "monitor";
+  inch: number;
+  px: [width: number, height: number];
+  hz: number;
+  panel: Panel;
+  /** Biegung als Radius in mm. */
+  curve?: number;
+};
+
+export type Part = Cpu | Motherboard | Memory | Gpu | Storage | Cooler | CasePart | Psu | Fan | LoopPart | Expansion | Monitor;
 export type Category = Part["category"];
 
 export type BuildParts = {
@@ -256,7 +299,9 @@ export type BuildParts = {
   psu?: string;
   storage: string[];
   fans: string[];
+  loop: string[];
   expansion: string[];
+  monitor?: string;
 };
 
 export type Build = {

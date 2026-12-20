@@ -1,0 +1,176 @@
+import type { GpuModel } from "./gpu-models";
+import type { Gpu, Part } from "./types";
+
+/*
+ * Karten nach Modell, recherchiert im Dezember 2026. Was es nur noch gebraucht gibt, steht hier, damit sich ein
+ * vorhandener PC eintragen und aufrüsten lässt. Takt, Leistung und Speicher je Chip stehen in chips.ts.
+ */
+type Chip = { name: string; chip: string; vram: number; tier: number; v12?: true; gone?: true };
+
+const CHIPS: Record<string, Chip> = {
+  "4080": { name: "GeForce RTX 4080", chip: "AD103", vram: 16, tier: 83, v12: true, gone: true },
+  "4070 Ti": { name: "GeForce RTX 4070 Ti", chip: "AD104", vram: 12, tier: 70, v12: true, gone: true },
+  "3090 Ti": { name: "GeForce RTX 3090 Ti", chip: "GA102", vram: 24, tier: 70, v12: true, gone: true },
+  "3080 Ti": { name: "GeForce RTX 3080 Ti", chip: "GA102", vram: 12, tier: 64, gone: true },
+  "3070 Ti": { name: "GeForce RTX 3070 Ti", chip: "GA104", vram: 8, tier: 54, gone: true },
+  "3050 6": { name: "GeForce RTX 3050 6 GB", chip: "GA107", vram: 6, tier: 18 },
+  "2080": { name: "GeForce RTX 2080", chip: "TU104", vram: 8, tier: 40, gone: true },
+  "2070": { name: "GeForce RTX 2070", chip: "TU106", vram: 8, tier: 34, gone: true },
+  "2060 Super": { name: "GeForce RTX 2060 Super", chip: "TU106", vram: 8, tier: 33, gone: true },
+  "1660 Ti": { name: "GeForce GTX 1660 Ti", chip: "TU116", vram: 6, tier: 24, gone: true },
+  "1660": { name: "GeForce GTX 1660", chip: "TU116", vram: 6, tier: 21, gone: true },
+  "1650 Super": { name: "GeForce GTX 1650 Super", chip: "TU116", vram: 4, tier: 20, gone: true },
+  "1070 Ti": { name: "GeForce GTX 1070 Ti", chip: "GP104", vram: 8, tier: 27, gone: true },
+  "1050": { name: "GeForce GTX 1050", chip: "GP107", vram: 2, tier: 9, gone: true },
+  "1030": { name: "GeForce GT 1030", chip: "GP108", vram: 2, tier: 5 },
+  "980 Ti": { name: "GeForce GTX 980 Ti", chip: "GM200", vram: 6, tier: 24, gone: true },
+  "970": { name: "GeForce GTX 970", chip: "GM204", vram: 4, tier: 16, gone: true },
+  "6950 XT": { name: "Radeon RX 6950 XT", chip: "Navi 21", vram: 16, tier: 71, gone: true },
+  "6750 XT": { name: "Radeon RX 6750 XT", chip: "Navi 22", vram: 12, tier: 50, gone: true },
+  "6600 XT": { name: "Radeon RX 6600 XT", chip: "Navi 23", vram: 8, tier: 35, gone: true },
+  "6500 XT": { name: "Radeon RX 6500 XT", chip: "Navi 24", vram: 4, tier: 16, gone: true },
+  "6400": { name: "Radeon RX 6400", chip: "Navi 24", vram: 4, tier: 13 },
+  "7600 XT": { name: "Radeon RX 7600 XT", chip: "Navi 33", vram: 16, tier: 43 },
+  "5700": { name: "Radeon RX 5700", chip: "Navi 10", vram: 8, tier: 33, gone: true },
+  "5500 XT": { name: "Radeon RX 5500 XT", chip: "Navi 14", vram: 8, tier: 20, gone: true },
+  "590": { name: "Radeon RX 590", chip: "Polaris 30", vram: 8, tier: 19, gone: true },
+  "Vega 56": { name: "Radeon RX Vega 56", chip: "Vega 10", vram: 8, tier: 26, gone: true },
+  "Vega 64": { name: "Radeon RX Vega 64", chip: "Vega 10", vram: 8, tier: 29, gone: true },
+  B570: { name: "Arc B570", chip: "BMG-G21", vram: 10, tier: 37 },
+  A580: { name: "Arc A580", chip: "ACM-G10", vram: 8, tier: 31 },
+  "PRO 6000": { name: "RTX PRO 6000 Blackwell", chip: "GB202", vram: 96, tier: 100, v12: true },
+  "PRO 6000 Max-Q": { name: "RTX PRO 6000 Blackwell Max-Q", chip: "GB202", vram: 96, tier: 88, v12: true },
+  "PRO 5000": { name: "RTX PRO 5000 Blackwell", chip: "GB202", vram: 48, tier: 80, v12: true },
+  "PRO 4500": { name: "RTX PRO 4500 Blackwell", chip: "GB203", vram: 32, tier: 70, v12: true },
+  "PRO 4000": { name: "RTX PRO 4000 Blackwell", chip: "GB203", vram: 24, tier: 62, v12: true },
+  R9700: { name: "Radeon AI PRO R9700", chip: "Navi 48", vram: 32, tier: 72, v12: true },
+  W7900: { name: "Radeon PRO W7900", chip: "Navi 31", vram: 48, tier: 80 },
+  W7800: { name: "Radeon PRO W7800", chip: "Navi 31", vram: 32, tier: 68 },
+  W7700: { name: "Radeon PRO W7700", chip: "Navi 32", vram: 16, tier: 58 },
+  W7600: { name: "Radeon PRO W7600", chip: "Navi 33", vram: 8, tier: 38 },
+  W7500: { name: "Radeon PRO W7500", chip: "Navi 33", vram: 8, tier: 28 },
+};
+
+/** Länge × Höhe × Dicke mit Quelle. `retail` steht für Tests und Händler. */
+type Found = { size: [number, number, number]; source: string; retail?: boolean };
+const asus = (length: number, height: number, thick: number, page: string): Found => ({ size: [length, height, thick], source: `https://www.asus.com/motherboards-components/graphics-cards/tuf-gaming/${page}/techspec/` });
+const tested = (length: number, height: number, thick: number, page: string): Found => ({ size: [length, height, thick], source: `https://www.techpowerup.com/review/${page}/`, retail: true });
+const sold = (length: number, height: number, thick: number, source: string): Found => ({ size: [length, height, thick], source, retail: true });
+const PRO_6000 = "https://www.nvidia.com/en-us/products/workstations/professional-desktop-gpus/rtx-pro-6000-family/";
+
+/** Ohne `Found` sind Länge und Dicke aus der Baureihe geschätzt. */
+const CARDS: [chip: string, line: string, brand: string, price: number, lengthMm: number, slots: number, paint?: string, found?: Found][] = [
+  ["4080", "FE", "NVIDIA", 760, 304, 3],
+  ["4080", "TUF", "ASUS", 750, 348, 3.6, "#2a2a28", asus(348.2, 150, 72.6, "tuf-rtx4080-o16g-gaming")],
+  ["4080", "ROG Strix", "ASUS", 800, 358, 3.5, "#101010"],
+  ["4080", "Gaming X Trio", "MSI", 750, 340, 3.2, "#161616"],
+  ["4080", "Suprim X", "MSI", 790, 336, 3.8, "#c8ccd0"],
+  ["4080", "Ventus 3X", "MSI", 730, 322, 2.9, "#1a1a1a"],
+  ["4080", "Gaming OC", "Gigabyte", 740, 342, 3.7, "#2a2a2a"],
+  ["4080", "Aorus Master", "Gigabyte", 790, 358, 3.8, "#121212"],
+  ["4080", "Trinity", "Zotac", 730, 356, 3.5, "#1c1c1c"],
+  ["4080", "GameRock", "Palit", 740, 329, 3.5, "#241e16"],
+  ["4070 Ti", "TUF", "ASUS", 520, 305, 3.2, "#2a2a28", asus(305, 138, 65, "tuf-rtx4070ti-o12g-gaming")],
+  ["4070 Ti", "ROG Strix", "ASUS", 560, 336, 3.2, "#101010"],
+  ["4070 Ti", "Ventus 3X", "MSI", 500, 308, 2.2, "#1a1a1a"],
+  ["4070 Ti", "Gaming X Trio", "MSI", 530, 337, 3, "#161616"],
+  ["4070 Ti", "Suprim X", "MSI", 550, 338, 3.2, "#c8ccd0"],
+  ["4070 Ti", "Gaming OC", "Gigabyte", 510, 335, 3, "#2a2a2a"],
+  ["4070 Ti", "Eagle", "Gigabyte", 500, 261, 2.5, "#3a3f45"],
+  ["4070 Ti", "Trinity", "Zotac", 500, 307, 2.9, "#1c1c1c"],
+  ["4070 Ti", "X3", "Inno3D", 490, 300, 2.2, "#22262c"],
+  ["4070 Ti", "Verto", "PNY", 490, 310, 3, "#2a2a2a"],
+  ["3090 Ti", "FE", "NVIDIA", 800, 313, 3],
+  ["3090 Ti", "TUF", "ASUS", 790, 326, 3.1, "#2a2a28", asus(325.9, 140.2, 62.8, "tuf-rtx3090ti-o24g-gaming")],
+  ["3090 Ti", "Suprim X", "MSI", 820, 340, 3.5, "#c8ccd0"],
+  ["3090 Ti", "Gaming OC", "Gigabyte", 780, 331, 3.5, "#2a2a2a"],
+  ["3080 Ti", "FE", "NVIDIA", 390, 285, 2],
+  ["3080 Ti", "TUF", "ASUS", 390, 300, 2.7, "#2a2a28", asus(299.9, 126.9, 51.7, "tuf-rtx3080ti-12g-gaming")],
+  ["3080 Ti", "ROG Strix", "ASUS", 420, 318, 2.9, "#101010"],
+  ["3080 Ti", "Gaming X Trio", "MSI", 390, 324, 2.8, "#161616"],
+  ["3080 Ti", "Suprim X", "MSI", 410, 336, 3.1, "#c8ccd0"],
+  ["3080 Ti", "Gaming OC", "Gigabyte", 380, 320, 2.7, "#2a2a2a"],
+  ["3080 Ti", "FTW3 Ultra", "EVGA", 400, 300, 2.8, "#17181a"],
+  ["3080 Ti", "Trinity", "Zotac", 370, 318, 2.8, "#1c1c1c"],
+  ["3070 Ti", "FE", "NVIDIA", 240, 267, 2],
+  ["3070 Ti", "TUF", "ASUS", 240, 300, 2.7, "#2a2a28", asus(299.9, 126.9, 51.7, "tuf-rtx3070ti-8g-gaming")],
+  ["3070 Ti", "Ventus 3X", "MSI", 230, 305, 2.8, "#1a1a1a"],
+  ["3070 Ti", "Suprim X", "MSI", 250, 335, 3, "#c8ccd0"],
+  ["3070 Ti", "Gaming OC", "Gigabyte", 235, 320, 2.7, "#2a2a2a"],
+  ["3070 Ti", "GameRock", "Palit", 230, 300, 3, "#241e16"],
+  ["3070 Ti", "FTW3 Ultra", "EVGA", 245, 300, 2.8, "#17181a"],
+  ["3050 6", "Dual", "ASUS", 165, 201, 2, "#1c1c1c"],
+  ["3050 6", "LP BRK", "ASUS", 169, 182, 2, "#1c1c1c", sold(182, 69, 40, "https://www.tomshardware.com/pc-components/gpus/asus-geforce-rtx-3050-lp-brk-6gb-graphics-cards-launched-low-profile-dimensions-and-dvi-d-connectors-set-them-apart")],
+  ["3050 6", "LP OC", "MSI", 165, 174, 2, "#1a1a1a", { size: [174, 69, 42], source: "https://www.msi.com/Graphics-Card/GeForce-RTX-3050-LP-6G-OC/Specification" }],
+  ["3050 6", "Ventus 2X", "MSI", 159, 189, 2, "#1a1a1a"],
+  ["3050 6", "Windforce", "Gigabyte", 162, 191, 2, "#2a2a2a"],
+  ["3050 6", "Low Profile", "Gigabyte", 165, 182, 2, "#2a2a2a"],
+  ["2080", "", "NVIDIA", 180, 267, 2],
+  ["2070", "", "NVIDIA", 150, 229, 2],
+  ["2060 Super", "", "NVIDIA", 145, 229, 2],
+  ["1660 Ti", "", "NVIDIA", 95, 229, 2],
+  ["1660", "", "NVIDIA", 85, 229, 2],
+  ["1650 Super", "", "NVIDIA", 75, 229, 2],
+  ["1070 Ti", "", "NVIDIA", 95, 267, 2],
+  ["1050", "", "NVIDIA", 35, 200, 2],
+  ["1030", "LP", "MSI", 55, 155, 1, "#1a1a1a"],
+  ["1030", "Low Profile", "Gigabyte", 57, 168, 1, "#2a2a2a"],
+  ["980 Ti", "", "NVIDIA", 85, 267, 2],
+  ["970", "", "NVIDIA", 50, 267, 2],
+  ["6950 XT", "", "AMD", 420, 267, 2.5],
+  ["6950 XT", "Nitro+", "Sapphire", 440, 320, 2.7, "#101820"],
+  ["6950 XT", "Red Devil", "PowerColor", 430, 320, 3, "#2a0c10"],
+  ["6950 XT", "Gaming X Trio", "MSI", 430, 320, 3, "#161616"],
+  ["6950 XT", "Merc", "XFX", 420, 340, 2.8, "#1c1a16", sold(340.1, 138.9, 50, "https://www.bhphotovideo.com/c/product/1745588-REG/")],
+  ["6950 XT", "Gaming OC", "Gigabyte", 420, 331, 2.9, "#2a2a2a"],
+  ["6750 XT", "", "AMD", 240, 267, 2],
+  ["6750 XT", "Nitro+", "Sapphire", 250, 320, 2.6, "#101820"],
+  ["6750 XT", "Hellhound", "PowerColor", 245, 300, 2.5, "#1a1a1a"],
+  ["6750 XT", "Merc", "XFX", 245, 323, 2.7, "#1c1a16"],
+  ["6600 XT", "Pulse", "Sapphire", 145, 240, 2.2, "#1a2740"],
+  ["6600 XT", "Fighter", "PowerColor", 140, 200, 2, "#3a1214"],
+  ["6600 XT", "Challenger", "ASRock", 140, 269, 2.1, "#3d342c"],
+  ["6600 XT", "Merc", "XFX", 145, 277, 2.5, "#1c1a16"],
+  ["6500 XT", "Pulse ITX", "Sapphire", 75, 175, 2, "#1a2740"],
+  ["6400", "Pulse Low Profile", "Sapphire", 85, 170, 1, "#1a2740"],
+  ["6400", "Challenger ITX", "ASRock", 80, 181, 2, "#3d342c"],
+  ["7600 XT", "Pulse", "Sapphire", 309, 250, 2.2, "#1a2740", sold(250, 129.3, 44.6, "https://nikktech.com/main/articles/pc-hardware/graphics-cards/14612-sapphire-pulse-amd-radeon-rx-7600-xt-16gb-oc-graphics-card-review?start=3")],
+  ["7600 XT", "Steel Legend", "ASRock", 319, 304, 2.6, "#e4e6e7"],
+  ["7600 XT", "Gaming OC", "Gigabyte", 319, 281, 2.6, "#2a2a2a"],
+  ["7600 XT", "QICK 309", "XFX", 315, 302, 2.7, "#1c1a16"],
+  ["7600 XT", "Hellhound", "PowerColor", 315, 233, 2.1, "#1a1a1a"],
+  ["5700", "", "AMD", 125, 267, 2],
+  ["5500 XT", "", "AMD", 80, 233, 2],
+  ["590", "", "AMD", 65, 240, 2],
+  ["Vega 56", "", "AMD", 85, 267, 2],
+  ["Vega 64", "", "AMD", 100, 267, 2],
+  ["B570", "Challenger", "ASRock", 225, 249, 2, "#3d342c", sold(249, 132, 41, "https://arvutitark.ee/en/pc-components/graphics-cards-vga/asrock-intel-arc-b570-cl-10go-10gb-gddr6-hdmi3xdp-1427644")],
+  ["B570", "Guardian", "Sparkle", 229, 240, 2.2, "#243044", tested(240, 140, 45, "sparkle-b570-guardian")],
+  ["A580", "Challenger", "ASRock", 175, 271, 2, "#3d342c"],
+  ["A580", "Orc", "Sparkle", 179, 222, 2.2, "#243044"],
+  ["PRO 6000", "", "NVIDIA", 5600, 305, 2, undefined, { size: [304.8, 137.2, 40], source: PRO_6000 }],
+  ["PRO 6000 Max-Q", "", "NVIDIA", 5500, 267, 2, undefined, { size: [266.7, 111.8, 40], source: PRO_6000 }],
+  ["PRO 5000", "", "NVIDIA", 2900, 267, 2],
+  ["PRO 4500", "", "NVIDIA", 1700, 267, 2],
+  ["PRO 4000", "", "NVIDIA", 1000, 241, 1],
+  ["R9700", "", "AMD", 850, 267, 2],
+  ["W7900", "", "AMD", 2200, 280, 2.5],
+  ["W7800", "", "AMD", 1500, 280, 2.5],
+  ["W7700", "", "AMD", 650, 241, 2],
+  ["W7600", "", "AMD", 400, 241, 1],
+  ["W7500", "", "AMD", 280, 216, 1],
+];
+
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const rows = CARDS.map(([key, line, brand, price, lengthMm, slots, paint, found]) => {
+  const chip = CHIPS[key];
+  const name = `${chip.name} ${line}`.trim();
+  const part: Gpu = {
+    id: `gpu-${slug(brand)}-${slug(name)}`, category: "gpu", name, brand, price, chip: chip.chip, vram: chip.vram, tier: chip.tier, lengthMm, slots, paint: paint ?? "#141414",
+    tdp: 0, watt: 0, pcie: 16, needsAtx3: !!chip.v12, guessed: true, gone: chip.gone && "nur gebraucht",
+  };
+  return { part, model: found && { ...found, slots } };
+});
+
+export const MORE_GPUS: Part[] = rows.map(({ part }) => part);
+export const MORE_GPU_MODELS: Record<string, GpuModel> = Object.fromEntries(rows.flatMap(({ part, model }) => (model ? [[part.id, model]] : [])));

@@ -102,7 +102,7 @@ function Bays({ title, total, drives, columns }: { title: string; total: number;
   );
 }
 
-class StageBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
+export class StageBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { bad: boolean }> {
   state = { bad: false };
   static getDerivedStateFromError() { return { bad: true }; }
   render() { return this.state.bad ? this.props.fallback : this.props.children; }

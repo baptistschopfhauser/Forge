@@ -1,4 +1,6 @@
-import type { Part, SlotKey } from "./types";
+import { isWhite } from "./facts";
+import { CARD_KIND, eur, LOOP_KIND } from "./specs";
+import type { Monitor, Part, SlotKey } from "./types";
 
 export type FacetOption = { id: string; label: string; test: (part: Part) => boolean };
 export type FacetGroup = { key: string; label: string; options: FacetOption[] };
@@ -7,10 +9,30 @@ function opt(id: string, label: string, test: (part: Part) => boolean): FacetOpt
   return { id, label, test };
 }
 
-export function facetGroups(slot: SlotKey): FacetGroup[] {
+/** Grenzen nach der Preisverteilung im Katalog. */
+const PRICES: Record<SlotKey | "alle", [number, number, number]> = {
+  cpu: [150, 300, 500], motherboard: [150, 250, 400], memory: [300, 600, 1000], gpu: [350, 700, 1200], storage: [150, 300, 600], cooler: [40, 80, 150],
+  case: [80, 130, 200], psu: [90, 130, 200], fans: [15, 30, 60], loop: [40, 100, 200], expansion: [50, 100, 250], monitor: [200, 400, 800], alle: [50, 150, 500],
+};
+const COLORED: (SlotKey | undefined)[] = [undefined, "motherboard", "memory", "gpu", "cooler", "case", "psu", "fans", "monitor"];
+
+/** Filter zur Teileart, dazu Preis und Farbe. Ohne Teileart bleibt, was für alle gilt. */
+export function facetGroups(slot?: SlotKey): FacetGroup[] {
+  const [low, mid, high] = PRICES[slot ?? "alle"];
+  return [
+    ...(slot ? ownGroups(slot) : []),
+    { key: "price", label: "Preis", options: [
+      opt("1", `bis ${eur(low)}`, (part) => part.price <= low), opt("2", `${eur(low)} bis ${eur(mid)}`, (part) => part.price >= low && part.price <= mid),
+      opt("3", `${eur(mid)} bis ${eur(high)}`, (part) => part.price >= mid && part.price <= high), opt("4", `über ${eur(high)}`, (part) => part.price > high),
+    ] },
+    ...(COLORED.includes(slot) ? [{ key: "color", label: "Farbe", options: [opt("white", "Weiß", isWhite), opt("dark", "Schwarz und andere", (part) => !isWhite(part))] }] : []),
+  ];
+}
+
+function ownGroups(slot: SlotKey): FacetGroup[] {
   if (slot === "cpu") {
     return [
-      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1151", "LGA1200", "LGA1700", "LGA1851", "SP3", "SP5", "SP6", "LGA4677", "LGA4710"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
+      { key: "socket", label: "Sockel", options: ["AM4", "AM5", "LGA1151", "LGA1200", "LGA1700", "LGA1851", "LGA2066", "sTRX4", "sTR5", "SP3", "SP5", "SP6", "LGA4677", "LGA4710"].map((id) => opt(id, id, (part) => part.category === "cpu" && part.socket === id)) },
       { key: "cores", label: "Kerne", options: [opt("6", "bis 6", (part) => part.category === "cpu" && part.cores <= 6), opt("8", "8", (part) => part.category === "cpu" && part.cores === 8), opt("16", "12–16", (part) => part.category === "cpu" && part.cores >= 12 && part.cores <= 16), opt("32", "24+", (part) => part.category === "cpu" && part.cores >= 24)] },
       { key: "igpu", label: "iGPU", options: [opt("ja", "mit iGPU", (part) => part.category === "cpu" && part.igpu), opt("nein", "ohne iGPU", (part) => part.category === "cpu" && !part.igpu)] },
       { key: "ecc", label: "ECC", options: [opt("ja", "ECC", (part) => part.category === "cpu" && part.ecc)] },
@@ -68,17 +90,29 @@ export function facetGroups(slot: SlotKey): FacetGroup[] {
       { key: "rgb", label: "Licht", options: [opt("rgb", "RGB", (part) => part.category === "fan" && part.rgb), opt("plain", "ohne RGB", (part) => part.category === "fan" && !part.rgb)] },
     ];
   }
-  return [{ key: "kind", label: "Art", options: [opt("hba", "HBA", (part) => part.category === "expansion" && part.kind === "hba"), opt("nic", "Netzwerk", (part) => part.category === "expansion" && part.kind === "nic"), opt("capture", "Capture", (part) => part.category === "expansion" && part.kind === "capture")] }];
+  if (slot === "loop") {
+    return [
+      { key: "kind", label: "Art", options: Object.entries(LOOP_KIND).map(([id, label]) => opt(id, label, (part) => part.category === "loop" && part.kind === id)) },
+      { key: "rad", label: "Radiator", options: [240, 280, 360, 420].map((mm) => opt(`${mm}`, `${mm} mm`, (part) => part.category === "loop" && part.radiatorMm === mm)) },
+      { key: "bore", label: "Schlauch oder Rohr", options: [opt("soft", "Schlauch", (part) => part.category === "loop" && part.bore === "16/10"), opt("hard", "Festes Rohr", (part) => part.category === "loop" && part.bore === "16")] },
+    ];
+  }
+  if (slot === "monitor") {
+    const screen = (id: string, label: string, test: (part: Monitor) => boolean) => opt(id, label, (part) => part.category === "monitor" && test(part));
+    return [
+      { key: "inch", label: "Größe", options: [screen("24", "bis 25″", (part) => part.inch <= 25), screen("27", "27–28″", (part) => part.inch > 25 && part.inch <= 28), screen("32", "32″", (part) => part.inch === 32), screen("wide", "Ultrawide", (part) => part.px[0] / part.px[1] > 2)] },
+      { key: "px", label: "Auflösung", options: [screen("1080", "1080p", (part) => part.px[1] === 1080), screen("1440", "1440p", (part) => part.px[1] === 1440), screen("4k", "4K", (part) => part.px[1] === 2160)] },
+      { key: "hz", label: "Bildrate", options: [screen("120", "bis 144 Hz", (part) => part.hz <= 144), screen("180", "160–200 Hz", (part) => part.hz > 144 && part.hz <= 200), screen("240", "240 Hz und mehr", (part) => part.hz >= 240)] },
+      { key: "panel", label: "Panel", options: ["IPS", "VA", "Mini-LED", "OLED"].map((id) => screen(id, id, (part) => part.panel === id)) },
+    ];
+  }
+  return [{ key: "kind", label: "Art", options: Object.entries(CARD_KIND).map(([id, label]) => opt(id, label, (part) => part.category === "expansion" && part.kind === id)) }];
 }
 
-export function passesFacets(part: Part, slot: SlotKey, facets: Record<string, string>) {
-  for (const group of facetGroups(slot)) {
-    const picked = facets[group.key];
-    if (!picked || picked === "alle") continue;
-    const option = group.options.find((item) => item.id === picked);
-    if (option && !option.test(part)) return false;
-  }
-  return true;
+/** Prüft ein Teil gegen alle gesetzten Filter. */
+export function facetTest(slot: SlotKey | undefined, facets: Record<string, string>) {
+  const tests = facetGroups(slot).flatMap(({ key, options }) => options.find((option) => option.id === facets[key])?.test ?? []);
+  return (part: Part) => tests.every((test) => test(part));
 }
 
 export function partWatts(part: Part) {

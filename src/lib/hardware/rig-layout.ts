@@ -2,12 +2,18 @@ import * as THREE from "three";
 import type { Spec } from "@/lib/models";
 import { type BoardSpec, boardMap, hasM2Covers, m2Places, pcieSlots } from "@/lib/models/board";
 import { type CasePiece, type CaseSpec, FOOT, FRONT_DEPTH } from "@/lib/models/case";
+import { gpuPorts, plugPlace } from "@/lib/models/gpu";
+import type { FanSpec } from "@/lib/models/fans";
 import type { V3 } from "@/lib/models/kit";
-import { CAGE, CPU_SEAT, PUMP_PORTS } from "@/lib/models/parts";
-import { aioSpec, airSpec, boardSize, boardSpec, cardSpec, caseOuter, cpuSpec, driveSpec, fanSpec, gpuSpec, psuSize, psuSpec, ramSpec } from "@/lib/models/spec";
-import { radiatorSide, radiatorSides } from "./cases";
-import { radiatorFans } from "./compatibility";
+import { BLOCK_PORTS, reservoirPorts } from "@/lib/models/loop";
+import { CAGE, CPU_SEAT } from "@/lib/models/parts";
+import { caseLook } from "@/lib/models/case-looks";
+import { aioSpec, airSpec, blockSpec, boardSize, boardSpec, cardSpec, caseOuter, cpuSpec, driveSpec, fanSpec, gpuSpec, loopRadSpec, loopSpec, monitorSpec, psuSize, psuSpec, ramSpec, reservoirSpec } from "@/lib/models/spec";
+import { PUMP_PORTS, radiatorFan, radiatorPorts } from "@/lib/models/water";
+import { radiatorFans, radiatorSide, radiatorSides } from "./cases";
+import { getPart } from "./catalog";
 import { slotCovers } from "./facts";
+import { loopState } from "./loop";
 import { brandPaint } from "./paint";
 import { rackGrid } from "./rack";
 import type { Resolved } from "./resolve";
@@ -34,6 +40,8 @@ export type RigItem = {
   tone: Tone;
   ghost?: boolean;
   piece?: CasePiece;
+  /** Nur bei Kabeln: was sie verbinden. */
+  wire?: "atx" | "eps" | "gpu" | "panel" | "usb" | "audio" | "sata";
   /** Richtung, in die das Teil beim Auseinanderziehen wandert. */
   lift: V3;
 };
@@ -60,12 +68,22 @@ function turned(pos: V3, second: V3, first: V3): Frame {
   return frame(pos, second).multiply(frame([0, 0, 0], first));
 }
 
+/** Ein Gehäuselüfter, der noch einen Platz sucht. Ohne `fan` liegt er dem Gehäuse bei. */
+type Loose = { fan?: Fan; size: number; note: string };
+
 class Rig {
   readonly items: RigItem[] = [];
   private marks: Marks;
+  readonly loose: Loose[];
+  /** Seiten, an denen ein Radiator des eigenen Kreislaufs sitzt. */
+  readonly busy = new Set<Side>();
 
-  constructor(readonly resolved: Resolved, findings: Finding[]) {
+  constructor(readonly resolved: Resolved, findings: Finding[], readonly small = false) {
     this.marks = new Map();
+    this.loose = [
+      ...(resolved.box?.included ?? []).flatMap((entry) => Array.from({ length: entry.count }, () => ({ size: entry.size, note: `Gehäuselüfter ${entry.size} mm · mitgeliefert` }))),
+      ...resolved.fans.flatMap((fan) => Array.from({ length: fan.pack }, () => ({ fan, size: fan.size, note: title(fan) }))),
+    ];
     for (const { id, severity } of findings) if (severity === "block" || severity === "warn") this.marks.set(id, severity);
   }
 
@@ -78,8 +96,8 @@ class Rig {
     this.items.push({ tone: "ok", lift: [0, 0, 0], ...item, key: `${item.slot}-${this.items.length}` });
   }
 
-  cable(points: V3[], wires: [number, number], across: V3, over: V3, radius = 1.5) {
-    this.add({ slot: "cable", spec: { kind: "loom", points, wires, across, over, radius }, matrix: new THREE.Matrix4() });
+  cable(wire: RigItem["wire"], points: V3[], wires: [number, number], across: V3, over: V3, radius = 1.5) {
+    this.add({ slot: "cable", wire, spec: { kind: "loom", points, wires, across, over, radius }, matrix: new THREE.Matrix4() });
   }
 }
 
@@ -96,7 +114,9 @@ function boardForm({ box, board }: Resolved): FormFactor {
 
 /* ---------- Mainboard und alles, was darauf steckt ---------- */
 
-type Mounted = { spec: BoardSpec; frame: Frame; pump?: Frame; gpu?: Frame };
+type Mounted = { spec: BoardSpec; frame: Frame; pump?: Frame; gpu?: Frame; block?: Frame };
+
+const waterTint = ({ loop }: Resolved) => loop.find((part) => part.kind === "fluid")?.tint;
 
 /** `origin` ist die Mitte der Platine auf ihrer Oberfläche. */
 function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame; riser?: (size: V3) => Frame } = {}): Mounted {
@@ -145,6 +165,12 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame;
     rig.add({ slot: "cooler", spec: aioSpec(cooler, fans).pump, matrix: result.pump, lift: up.map((value) => value * 80) as V3, part: cooler.id, name: `${title(cooler)} · Pumpe`, tone: rig.tone("cooler-socket", "cooler-tdp") });
   }
 
+  const block = resolved.loop.find((part) => part.kind === "cpublock");
+  if (block && !cooler) {
+    result.block = frame(seat, [0, 0, 0], base);
+    rig.add({ slot: "loop", spec: blockSpec(block, waterTint(resolved)), matrix: result.block, lift: up.map((value) => value * 80) as V3, part: block.id, name: title(block), tone: rig.tone("loop-socket", "loop-soldered") });
+  }
+
   const drives = resolved.storage.filter((drive) => drive.form === "M.2");
   const places = m2Places(spec);
   drives.forEach((drive, index) => {
@@ -164,12 +190,12 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame;
   const slotFrame = (y: number, size: V3) => frame([map.left - 3 + size[0] / 2, y - size[1] / 2 + 4.2, 3 + size[2] / 2], [0, 0, 0], base);
   let free = map.slots.map((_, index) => index).filter((index) => index >= 0);
   if (gpu) {
-    const card = gpuSpec(gpu);
+    const card = gpuSpec(gpu, waterTint(resolved));
     const main = connectors[0]?.index ?? 0;
     result.gpu = options.cardFrame ?? options.riser?.(card.size) ?? slotFrame(map.slots[main], card.size);
     rig.add({
       slot: "gpu", spec: card, matrix: result.gpu, lift: direction(result.gpu, [0, -0.35, 1]).map((value) => value * 120) as V3,
-      part: gpu.id, name: `${title(gpu)} · ${gpu.lengthMm} mm · ${gpu.slots.toLocaleString("de")} Slots`,
+      part: gpu.id, name: `${title(gpu)} · ${gpu.block ? `mit ${gpu.block.name}` : `${gpu.lengthMm} mm · ${gpu.slots.toLocaleString("de")} Slots`}`,
       tone: rig.tone("gpu-length", "gpu-height", "gpu-slots", "gpu-terra-spine", "gpu-cooler-split", "gpu-tight", "gpu-rad", "pcie-cover"),
     });
     if (!options.cardFrame) free = free.filter((index) => index < main || index >= main + Math.ceil(gpu.slots));
@@ -195,12 +221,24 @@ function wireBoard(rig: Rig, mounted: Mounted, options: { trayDrop?: number } = 
   const at = (x: number, y: number, z: number) => point(base, [x, y, z]);
   const right = map.right;
   const atx = small ? map.top - 108 : map.top - 128;
-  rig.cable([at(right - 6, atx, 9), at(right - 4, atx, 22), at(right + 8, atx, 27), at(right + 20, atx, 18), at(right + 24, atx, drop)], [12, 2], direction(base, [0, 1, 0]), direction(base, [1, 0, 0]), 1.9);
+  rig.cable("atx", [at(right - 6, atx, 9), at(right - 4, atx, 22), at(right + 8, atx, 27), at(right + 20, atx, 18), at(right + 24, atx, drop)], [12, 2], direction(base, [0, 1, 0]), direction(base, [1, 0, 0]), 1.9);
   const eps = map.left + (small ? 36 : 34);
   for (let index = 0; index < (spec.tier === "high" || spec.tier === "extreme" ? 2 : 1); index++) {
     const x = eps + index * 22;
-    rig.cable([at(x, map.top - 6, 9), at(x, map.top - 4, 19), at(x, map.top + 6, 20), at(x, map.top + 11, 10), at(x, map.top + 12, drop)], [4, 2], direction(base, [1, 0, 0]), direction(base, [0, 1, 0]), 1.9);
+    rig.cable("eps", [at(x, map.top - 6, 9), at(x, map.top - 4, 19), at(x, map.top + 6, 20), at(x, map.top + 11, 10), at(x, map.top + 12, drop)], [4, 2], direction(base, [1, 0, 0]), direction(base, [0, 1, 0]), 1.9);
   }
+  if (!rig.small) return;
+  // Die dünnen Kabel zeigt nur die Bauanleitung, sonst würden sie das Bild füllen.
+  const { left, bottom, top } = map;
+  const below = (wire: RigItem["wire"], x: number, wires: [number, number], radius: number) =>
+    rig.cable(wire, [at(x, bottom + 5, 8), at(x, bottom + 3, 20), at(x, bottom - 5, 20), at(x, bottom - 9, 10), at(x, bottom - 10, drop)], wires, direction(base, [1, 0, 0]), direction(base, [0, 1, 0]), radius);
+  const aside = (wire: RigItem["wire"], y: number, z: number, wires: [number, number], radius: number) =>
+    rig.cable(wire, [at(right - 4, y, z), at(right + 8, y, z + 5), at(right + 17, y, z + 4), at(right + 22, y, drop)], wires, direction(base, [0, 1, 0]), direction(base, [1, 0, 0]), radius);
+  below("audio", left + 40, [5, 2], 0.9);
+  below("panel", left + 40 + (Math.floor((spec.depth - 60) / 22) - 1) * 22, [5, 2], 0.9);
+  aside("usb", small ? bottom + 16 : top - 176, 9, [1, 1], 3.6);
+  const wired = rig.resolved.storage.filter((drive) => drive.iface === "SATA" && drive.form !== "M.2").length;
+  for (let index = 0; index < Math.min(wired, spec.sata, small ? 6 : 10); index++) aside("sata", bottom + 34 + Math.floor(index / 2) * 17, 2.6 + (index % 2) * 4.6, [4, 1], 1);
 }
 
 /** Kabel von der Grafikkarte zu einem Zielpunkt, meist dem Durchlass in der Netzteilabdeckung. */
@@ -209,11 +247,10 @@ function wireGpu(rig: Rig, mounted: Mounted, target: V3) {
   if (!gpu || !psu || !mounted.gpu) return;
   const card = gpuSpec(gpu);
   if (card.plug === "none") return;
-  const [L, T, H] = card.size;
-  const open = L > 255 && card.look !== "blower";
+  const [, T, H] = card.size;
   const wide = card.plug === "12v";
   const w = wide ? 21 : 18.5;
-  const start = card.look === "lp" ? L / 2 - 20 : L * (open ? 0.1 : 0.24);
+  const start = plugPlace(card);
   const outward = direction(mounted.gpu, [0, 0, 1]);
   for (let index = 0; index < card.plugs; index++) {
     const x = start + ((card.plugs - 1) / 2 - index) * (w + 3);
@@ -221,7 +258,7 @@ function wireGpu(rig: Rig, mounted: Mounted, target: V3) {
     const bend = at(4, -2, 17);
     const end: V3 = [target[0] + index * 24, target[1], target[2]];
     const middle: V3 = [(bend[0] * 2 + end[0]) / 3 + outward[0] * 4, (bend[1] + end[1]) / 2, (bend[2] * 2 + end[2]) / 3 + outward[2] * 3];
-    rig.cable([at(0, 0, -4), at(0, 0, 9), bend, middle, end], wide ? [6, 2] : [4, 2], direction(mounted.gpu, [1, 0, 0]), direction(mounted.gpu, [0, 1, 0]), wide ? 1.55 : 1.9);
+    rig.cable("gpu", [at(0, 0, -4), at(0, 0, 9), bend, middle, end], wide ? [6, 2] : [4, 2], direction(mounted.gpu, [1, 0, 0]), direction(mounted.gpu, [0, 1, 0]), wide ? 1.55 : 1.9);
   }
 }
 
@@ -234,6 +271,8 @@ type Room = {
   /** Lage der Seitenlüfter, zum Beispiel neben dem Board im O11. */
   side?: { x: number; y: number; z: number };
   rear?: V3;
+  /** Säulen und liegende Gehäuse: An dieser Wand sitzt der Radiator, wenn er an die Seite gehört. */
+  stand?: "front" | "rear" | "top";
 };
 
 /** Dreht ein liegendes Teil (Lüfter unten) so, dass die Lüfter in den Innenraum zeigen. */
@@ -241,23 +280,162 @@ function radiatorFrame(side: Side, room: Room, length: number, width: number, th
   const gap = thick / 2 + 3;
   const midX = (room.x0 + room.x1) / 2;
   const midY = (room.y0 + room.y1) / 2;
-  if (side === "top") return frame([midX, room.y1 - gap, room.zMid]);
-  if (side === "bottom") return frame([midX, room.y0 + gap + 26, room.zMid]);
+  // Vorn brauchen die Schlauchanschlüsse Platz.
+  const alongX = Math.max(room.x0 + length / 2, Math.min(midX, room.x1 - length / 2 - 34));
+  if (side === "top") return frame([alongX, room.y1 - gap, room.zMid]);
+  if (side === "bottom") return frame([alongX, room.y0 + gap + 26, room.zMid]);
   if (side === "front") return frame([room.x1 - gap, Math.max(room.y1 - length / 2 - 16, midY - 40), room.zMid], [0, 0, -Math.PI / 2]);
-  if (side === "rear") return frame([room.x0 + gap, room.y1 - length / 2 - 14, room.zMid], [0, 0, Math.PI / 2]);
-  const spot = room.side ?? { x: room.x1 - width / 2 - 8, y: midY, z: room.z0 };
+  if (side === "rear" && length > room.y1 - room.y0) return turned([room.x0 + gap, midY, room.z1 - length / 2 - 6], [Math.PI / 2, 0, 0], [0, 0, Math.PI / 2]);
+  if (side === "rear") return frame([room.x0 + gap, room.y1 - length / 2 - (room.stand ? 48 : 14), room.zMid], [0, 0, Math.PI / 2]);
+  const spot = room.side ?? { x: room.x1 - width / 2 - 8, y: Math.min(midY, room.y1 - length / 2 - 4), z: room.z0 };
+  // Im niedrigen Gehäuse liegt der Radiator quer am Halter hinter dem Fenster.
+  if (length > room.y1 * 2) return frame([alongX, room.y1 - width / 2 - 6, room.z1 - gap], [Math.PI / 2, 0, 0]);
   return turned([spot.x, spot.y, spot.z + gap], [0, Math.PI / 2, 0], [0, 0, -Math.PI / 2]);
 }
 
+/** Fertige Wasserkühlung und eigener Kreislauf. Gibt die Seite zurück, an der die fertige sitzt. */
 function mountRadiator(rig: Rig, mounted: Mounted, room: Room): Side | undefined {
+  const side = mountAio(rig, mounted, room);
+  mountLoop(rig, mounted, room);
+  return side;
+}
+
+const RAD_LIFT: Record<Side, V3> = { top: [0, 90, 0], bottom: [0, -60, 0], front: [110, 0, 0], rear: [-90, 0, 0], side: [0, 0, -60] };
+
+type Port = { at: V3; out: V3 };
+/** Pumpe, Radiatoren und die Schläuche dazwischen. Was noch fehlt, wird übersprungen. */
+function mountLoop(rig: Rig, mounted: Mounted, room: Room) {
+  const { resolved } = rig;
+  const { loop, gpu, box } = resolved;
+  if (!loop.length) return;
+  const { pumps, radiators, tubes, fittings, sides } = loopState(resolved);
+  const tint = waterTint(resolved);
+  const world = (matrix: Frame, { at, out }: Port): Port => ({ at: point(matrix, at), out: direction(matrix, out) });
+  const stops: [Port, Port][] = [];
+  // Platz, den die Grafikkarte belegt. Pumpe und Schläuche weichen ihr aus.
+  const size = gpu && gpuSpec(gpu).size;
+  const card = size && mounted.gpu ? new THREE.Box3(new THREE.Vector3(...size).multiplyScalar(-0.5), new THREE.Vector3(...size).multiplyScalar(0.5)).applyMatrix4(mounted.gpu) : undefined;
+
+  const deep: Partial<Record<Side, number>> = {};
+  const rads = radiators.flatMap((part, index) => {
+    const chosen = sides[index] ?? (box ? undefined : (["top", "front"] as const)[index]);
+    const fans = radiatorFans(part.radiatorMm ?? 0);
+    if (!chosen || !fans) return [];
+    const side = (chosen === "side" && room.stand) || chosen;
+    const spec = loopRadSpec(part, fans);
+    const matrix = radiatorFrame(side, room, spec.length, spec.width, spec.thick);
+    rig.busy.add(chosen);
+    deep[side] = spec.thick + 28;
+    rig.add({ slot: "loop", spec, matrix, lift: RAD_LIFT[side], part: part.id, name: `${title(part)} · ${part.thickMm} mm dick`, tone: rig.tone("loop-radiator", "loop-thick", "gpu-rad") });
+    for (let place = 0; place < fans.count; place++) {
+      // Gekaufte Lüfter zuerst, dann die aus dem Gehäuse.
+      const at = [rig.loose.findIndex((item) => item.fan && item.size === fans.size), rig.loose.findIndex((item) => item.size === fans.size)].find((index) => index >= 0);
+      if (at === undefined) break;
+      const [own] = rig.loose.splice(at, 1);
+      rig.add({ slot: "loop", spec: looseSpec(own, box), matrix: frame(radiatorFan(spec, place), [Math.PI / 2, 0, 0], matrix), lift: RAD_LIFT[side].map((value) => value * 0.4) as V3, part: own.fan?.id, air: AIR[side], name: `${own.note} · am Radiator` });
+    }
+    const [a, b] = radiatorPorts(spec, chosen === "bottom" ? 1 : -1).map((port) => world(matrix, port));
+    return [[a, b] as [Port, Port]];
+  });
+
+  const [pump] = pumps;
+  // Vor dem Behälter ist Platz für die Rohre.
+  let plane = -Infinity;
+  if (pump) {
+    const spec = reservoirSpec(pump, tint);
+    const edge = point(mounted.frame, [boardMap(mounted.spec).right, 0, 0])[0];
+    const end = room.x1 - (deep.front ?? 0) - 44;
+    let x = Math.min(end, Math.max(edge + 48, end - 66));
+    let [low, high] = [room.y0 + (deep.bottom ?? 0) + 2, room.y1 - (deep.top ?? 0) - 4];
+    if (card && x - 42 < card.max.x) {
+      // Neben die Karte, sonst darunter, sonst darüber.
+      if (card.max.x + 44 <= end) x = card.max.x + 44;
+      else if (spec.height <= card.min.y - low || card.min.y - low > high - card.max.y) high = card.min.y - 4;
+      else low = card.max.y + 14;
+    }
+    const height = Math.min(spec.height, high - low);
+    // In sehr kleinen Gehäusen ist kein Platz, dann fehlt sie im Modell.
+    if (height < Math.min(spec.height, 110)) return;
+    const deepZ = Math.min(room.zMid + 12, room.z1 - 58);
+    const matrix = frame([x, low, deepZ]);
+    plane = deepZ + 56;
+    rig.add({ slot: "loop", spec: { ...spec, height }, matrix, lift: [60, 0, 70], part: pump.id, name: `${title(pump)} · ${mm(pump.heightMm)} hoch` });
+    const [a, b] = reservoirPorts(spec.flat).map((port) => world(matrix, port));
+    stops.push([a, b]);
+  }
+  if (gpu?.block && mounted.gpu) {
+    const [a, b] = gpuPorts(gpuSpec(gpu)).map((port) => world(mounted.gpu!, port));
+    stops.push([a, b]);
+  }
+  if (mounted.block) {
+    const [a, b] = BLOCK_PORTS.map((port) => world(mounted.block!, port));
+    stops.push([a, b]);
+  }
+  stops.push(...rads);
+
+  const [tube] = tubes;
+  if (!tube || stops.length < 2) return;
+  const hard = tube.bore === "16" || undefined;
+  const metal = fittings.length ? (/white/i.test(fittings[0].name) ? "#e4e7e6" : /nickel/i.test(fittings[0].name) ? "#c3c9cc" : "#16191c") : "#16191c";
+  const away = (a: V3, b: V3) => Math.hypot(...a.map((value, axis) => value - b[axis]));
+  let from = stops[0][1];
+  for (let index = 1; index <= stops.length; index++) {
+    const last = index === stops.length;
+    const [near, far] = last ? [stops[0][0], stops[0][1]] : away(from.at, stops[index][0].at) <= away(from.at, stops[index][1].at) ? stops[index] : [stops[index][1], stops[index][0]];
+    const points = hard ? pipeRoute(from, near, 30 + (index % 3) * 20, plane + (index % 2) * 20, room, card) : hoseRoute(from, near, room, card);
+    rig.add({ slot: "loop", spec: { kind: "tubing", points, ends: [from.out, near.out], metal, hard, clear: tube.clear, tint: tube.clear ? tint : undefined }, matrix: new THREE.Matrix4(), part: tube.id, name: title(tube), tone: rig.tone("loop-bore") });
+    from = far;
+  }
+}
+
+const within = ([x, y, z]: V3, room: Room): V3 => [Math.min(Math.max(x, room.x0 + 10), room.x1 - 10), Math.min(Math.max(y, room.y0 + 10), room.y1 - 10), Math.min(Math.max(z, room.z0 + 10), room.z1 - 10)];
+/** Läuft die Leitung an der Karte vorbei nach unten, dann vor ihr. So weit nach vorn muss sie. */
+const infront = ({ at: a }: Port, { at: b }: Port, room: Room, card?: THREE.Box3) => {
+  const middle = card && (card.min.y + card.max.y) / 2;
+  return card && middle !== undefined && (a[1] - middle) * (b[1] - middle) < 0 && Math.min(a[0], b[0]) < card.max.x + 10 ? Math.min(card.max.z + 12, room.z1 - 10) : undefined;
+};
+
+/** Ein Schlauch verlässt den Anschluss gerade und läuft dann im Bogen zum nächsten. */
+function hoseRoute(from: Port, to: Port, room: Room, card?: THREE.Box3): V3[] {
+  const far = Math.hypot(...from.at.map((value, axis) => value - to.at[axis]));
+  const handle = ({ at, out }: Port) => {
+    // Nicht weiter, als in dieser Richtung Platz ist: Die Kurve kommt bis auf drei Viertel an den Griff heran.
+    const wall = out.map((value, axis) => (value > 0.5 ? [room.x1, room.y1, room.z1][axis] - at[axis] : value < -0.5 ? at[axis] - [room.x0, room.y0, room.z0][axis] : Infinity));
+    const reach = Math.max(24, Math.min(Math.max(60, far * 0.55), (Math.min(...wall) - 10) / 0.75));
+    return new THREE.Vector3(...at).addScaledVector(new THREE.Vector3(...out), reach);
+  };
+  const front = infront(from, to, room, card);
+  return new THREE.CubicBezierCurve3(new THREE.Vector3(...from.at), handle(from), handle(to), new THREE.Vector3(...to.at)).getPoints(14).map(({ x, y, z }, index): V3 => {
+    if (!index || index === 14) return [x, y, z];
+    const near = front === undefined ? 0 : THREE.MathUtils.smoothstep(100 - Math.max(card!.min.y - y, y - card!.max.y, 0), 0, 70);
+    return within([x, y, Math.max(z, z + ((front ?? z) - z) * near)], room);
+  });
+}
+
+/** Rohre laufen nur entlang der Achsen, quer und hoch in der Ebene `plane` hinter dem Fenster. */
+function pipeRoute(from: Port, to: Port, far: number, plane: number, room: Room, card?: THREE.Box3): V3[] {
+  const [a, b] = [from, to].map(({ at, out }) => within(at.map((value, axis) => value + out[axis] * far) as V3, room));
+  const z = Math.max(a[2], b[2], infront(from, to, room, card) ?? -Infinity, Math.min(plane, room.z1 - 10));
+  const route: V3[] = [from.at, a, [a[0], a[1], z], [b[0], a[1], z], [b[0], b[1], z], b, to.at];
+  // Ohne Punkte, an denen sich nichts ändert, und ohne solche mitten auf einer Geraden.
+  const steps = route.filter((item, index) => !index || Math.hypot(...item.map((value, axis) => value - route[index - 1][axis])) > 1);
+  return steps.filter((item, index) => {
+    if (!index || index === steps.length - 1) return true;
+    const [before, after] = [steps[index - 1], steps[index + 1]].map((other) => new THREE.Vector3(...other).sub(new THREE.Vector3(...item)).normalize());
+    return before.dot(after) > -0.999;
+  });
+}
+
+function mountAio(rig: Rig, mounted: Mounted, room: Room): Side | undefined {
   const { cooler, box, radiatorSide: wanted } = rig.resolved;
   if (cooler?.kind !== "aio" || !mounted.pump) return undefined;
   const mm = cooler.radiatorMm ?? 240;
   const { rad } = aioSpec(cooler, radiatorFans(mm) ?? { size: 120, count: 2 });
-  const side = (box && radiatorSide(box, mm, wanted)) ?? (box ? radiatorSides(box, mm).sides[0] : undefined) ?? "top";
+  const chosen = (box && radiatorSide(box, mm, wanted)) ?? (box ? radiatorSides(box, mm).sides[0] : undefined) ?? "top";
+  const side = (chosen === "side" && room.stand) || chosen;
   const matrix = radiatorFrame(side, room, rad.length, rad.width, rad.thick);
   rig.add({
-    slot: "cooler", spec: rad, matrix, lift: side === "top" ? [0, 90, 0] : side === "bottom" ? [0, -60, 0] : side === "front" ? [110, 0, 0] : side === "rear" ? [-90, 0, 0] : [0, 0, -60],
+    slot: "cooler", spec: rad, matrix, lift: RAD_LIFT[side],
     part: cooler.id, air: AIR[side], name: `${title(cooler)} · ${mm} mm`, tone: rig.tone("radiator", "gpu-rad"),
   });
   for (const [index, port] of PUMP_PORTS.entries()) {
@@ -266,6 +444,7 @@ function mountRadiator(rig: Rig, mounted: Mounted, room: Room): Side | undefined
     const end: V3 = [rad.length / 2 + 12, 0, (index ? 1 : -1) * 17];
     const to = point(matrix, end);
     const toOut = point(matrix, [end[0] + 26, -8, end[2]]);
+    toOut[0] = Math.min(toOut[0], room.x1 - 8);
     const lift = direction(mounted.frame, [0, 0, 1]);
     const middle = fromOut.map((value, axis) => (value + toOut[axis]) / 2 + lift[axis] * (18 + index * 8)) as V3;
     rig.add({ slot: "cooler", spec: { kind: "hose", points: [from, fromOut, middle, toOut, to] }, matrix: new THREE.Matrix4(), part: cooler.id, name: `${title(cooler)} · Schläuche` });
@@ -291,7 +470,7 @@ function fanSpots(room: Room, size: number, sides: Side[]): FanSpot[] {
   const add = (side: Side, count: number, make: (index: number) => Frame) => {
     if (sides.includes(side)) for (let index = 0; index < count; index++) spots.push({ side, matrix: make(index) });
   };
-  add("rear", room.rear ? 1 : 0, () => frame(room.rear!, INTAKE_X));
+  add("rear", room.rear ? 1 : 0, () => frame([room.rear![0], room.rear![1], Math.min(room.rear![2], room.z1 - size / 2 - 7)], INTAKE_X));
   add("front", Math.min(3, column), (index) => frame([room.x1 + 12.5, room.y1 - 8 - step / 2 - index * step, room.zMid], INTAKE_X));
   add("side", room.side ? Math.min(3, column) : 0, (index) => frame([room.side!.x, room.side!.y + step - index * step, room.side!.z + 14], [0, Math.PI, 0]));
   add("bottom", Math.min(3, row), (index) => frame([room.x1 - 8 - step / 2 - index * step, room.y0 + 14, room.zMid], VERTICAL));
@@ -299,15 +478,16 @@ function fanSpots(room: Room, size: number, sides: Side[]): FanSpot[] {
   return spots;
 }
 
+/** Mitgelieferte Lüfter kommen meist vom Gehäusehersteller. */
+const BOX_FANS: Partial<Record<string, FanSpec["look"]>> = { Fractal: "aspect", NZXT: "nzxt", Corsair: "corsair", "be quiet!": "pure-wings", Phanteks: "phanteks", Deepcool: "deepcool", "Lian Li": "uni-p28", HAVN: "plain", Hyte: "plain", Montech: "plain", "Cooler Master": "master", Silverstone: "slimmer", Supermicro: "server", "Inter-Tech": "server" };
+
+const looseSpec = (item: Loose, box?: CasePart): FanSpec => (item.fan ? fanSpec(item.fan) : { kind: "fan", size: item.size, rpm: 900, look: BOX_FANS[box!.brand] ?? "plain" });
+
 function mountFans(rig: Rig, room: Room, sides: Side[], blocked: Side | undefined) {
-  const { box, fans } = rig.resolved;
-  const pool: { fan?: Fan; size: number; note: string }[] = [
-    ...(box?.included ?? []).flatMap((entry) => Array.from({ length: entry.count }, () => ({ size: entry.size, note: `Gehäuselüfter ${entry.size} mm · mitgeliefert` }))),
-    ...fans.flatMap((fan) => Array.from({ length: fan.pack }, () => ({ fan, size: fan.size, note: title(fan) }))),
-  ];
-  const usable = sides.filter((side) => side !== blocked);
+  const { box } = rig.resolved;
+  const usable = sides.filter((side) => side !== blocked && !rig.busy.has(side));
   const taken = new Map<Side, number>();
-  for (const item of pool) {
+  for (const item of rig.loose) {
     const large = item.size > 140;
     const spots = fanSpots(room, item.size, usable).filter((spot) => !(spot.side === "rear" && large));
     const limit = (side: Side) => {
@@ -322,7 +502,7 @@ function mountFans(rig: Rig, room: Room, sides: Side[], blocked: Side | undefine
     taken.set(next.side, (taken.get(next.side) ?? 0) + 1);
     const out: Record<Side, V3> = { front: [70, 0, 0], rear: [-60, 0, 0], top: [0, 60, 0], bottom: [0, -50, 0], side: [0, 0, -50] };
     rig.add({
-      slot: "fans", spec: item.fan ? fanSpec(item.fan) : { kind: "fan", size: item.size, rpm: 900, rgb: false, frame: "#191d20", blade: "#2a3035" },
+      slot: "fans", spec: looseSpec(item, box),
       matrix: next.matrix, lift: out[next.side], part: item.fan?.id, air: AIR[next.side], name: item.note, tone: item.fan ? rig.tone("fans") : "ok",
     });
   }
@@ -371,10 +551,10 @@ const psuDims = ({ psu, box }: Resolved): V3 => psuSize(psu ?? { form: box?.psuF
 
 /* ---------- Gehäuse ---------- */
 
-function mountCase(rig: Rig, spec: Omit<CaseSpec, "kind" | "piece" | "name" | "paint" | "wood" | "usbC" | "front">, closed: boolean) {
+function mountCase(rig: Rig, spec: Omit<CaseSpec, "kind" | "piece" | "name" | "paint" | "wood" | "usbC" | "front" | "brand">, closed: boolean) {
   const { box } = rig.resolved;
   const base = {
-    kind: "case" as const, ...spec, name: box?.name ?? "", paint: box?.paint ?? brandPaint(box?.brand ?? ""), wood: box?.trim === "wood", usbC: box?.frontUsbC !== false,
+    kind: "case" as const, ...spec, brand: box?.brand ?? "", name: box?.name ?? "", outside: closed || undefined, paint: box?.paint ?? brandPaint(box?.brand ?? ""), wood: box?.trim === "wood", usbC: box?.frontUsbC !== false,
     front: box?.face ?? ("none" as const), closed: closed && !hasWindow(box),
   };
   const lifts: Record<CasePiece, V3> = { body: [0, 0, 0], front: [190, 0, 0], top: [0, 170, 0], window: [0, 0, 230], back: [0, 0, -80] };
@@ -386,7 +566,7 @@ function mountCase(rig: Rig, spec: Omit<CaseSpec, "kind" | "piece" | "name" | "p
 /** Glasseite oder Blech: Schallgedämmte Gehäuse, NAS und Racks sind geschlossen. */
 function hasWindow(box?: CasePart) {
   if (!box) return true;
-  return !(box.face === "solid" || box.style === "nas" || box.style === "rack" || box.style === "htpc" || box.silhouette === "sandwich");
+  return !(caseLook(title(box)).side || box.face === "solid" || box.style === "nas" || box.style === "rack" || box.style === "htpc" || box.silhouette === "sandwich");
 }
 
 /* ---------- Bauformen ---------- */
@@ -399,6 +579,8 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   const shape = box?.silhouette === "open" ? "open" : box ? (box.silhouette === "dual" || box.id === "node804" ? "dual" : "tower") : "bench";
   const dual = shape === "dual";
   const free = shape === "open" || shape === "bench";
+  const glass = box?.face === "glass";
+  const look = caseLook(box ? title(box) : "");
   const size = boardSize(boardForm(resolved), resolved.board);
   const tallest = boardSize(largestForm(box, boardForm(resolved))).height;
   const outer: V3 = box ? caseOuter(box) : [Math.max(size.depth + 90, (resolved.gpu?.lengthMm ?? 250) + 40), size.height + 180, 230];
@@ -407,7 +589,7 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   const psu = psuDims(resolved);
   const atx = (box?.psuForm ?? ["ATX"]).includes("ATX");
   const shroud = !dual && !free && atx && H - tallest - FOOT > 102 ? Math.min(112, H - tallest - FOOT - 10) : 0;
-  const front = box?.face === "glass" ? D / 2 - 8 : D / 2 - (free ? 0 : FRONT_DEPTH);
+  const front = glass ? D / 2 - 8 : D / 2 - (free ? 0 : FRONT_DEPTH);
   // Der Kühlerfreiraum zählt ab Prozessor, nicht ab Platine. Eine stehende Karte braucht auch dann 142 mm, wenn nur flache Kühler passen.
   const maxCooler = box?.maxCoolerMm ?? Math.max(165, resolved.cooler?.heightMm ?? 0);
   const boardZ = dual && box?.id === "node804" ? 12 : Math.max(-W / 2 + (dual ? 78 : 14), W / 2 - 6 - Math.max(maxCooler, 142) - CPU_SEAT);
@@ -417,38 +599,44 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
   const disks = byForm(resolved, "3.5").length;
   const bayFront = box?.face === "bays";
   // Im Tower liegen die Laufwerke quer hinter der Front: Griff zum Fenster, Kabel zum Trägerblech.
-  const cageX = (shroud ? Math.min(front, D / 2 - FRONT_DEPTH) : front) - 10 - CAGE.width / 2;
+  const corner = glass ? (look.cut ?? look.round ?? 0) : 0;
+  const cageX = (shroud ? Math.min(front, D / 2 - FRONT_DEPTH) : front) - corner - 10 - CAGE.width / 2;
   const under = shroud && !bayFront && box && -D / 2 + 23 + psu[0] < cageX - 64 ? Math.min(box.drive35, Math.floor((shroud - 10) / BAY)) : 0;
 
   mountCase(rig, {
     shape, outer, shroud: shroud || undefined, cageX: under ? cageX : undefined, shroudTo: bayFront ? D / 2 - FRONT_DEPTH - CAGE.depth - 14 : undefined,
     board: { top, z: boardZ, depth: size.depth, height: size.height, slots: box ? Math.min(slotCovers(box), Math.floor((top - floor - 165) / 20.32)) : 7, covered: coveredSlots(resolved) },
-    psu: shroud ? { y: psuY, z: -W / 2 + 12 + psu[2] / 2, h: psu[1], w: psu[2], l: psu[0] } : undefined,
+    psu: shroud ? { y: psuY, z: -W / 2 + 12 + psu[2] / 2, h: psu[1], w: psu[2], l: psu[0] } : dual ? { y: floor + 14 + psu[2] / 2, z: Math.max(-W / 2 + psu[1] / 2 + 4, -W / 2 + 46), h: psu[2], w: psu[1], l: psu[0] } : undefined,
     bays: box?.face === "bays" ? { columns: 1, rows: Math.min(box.drive35, Math.floor((H - FOOT - 20) / 31)), cell: [Math.min(W - 16, 150), 31], base: floor + 8, standing: false, used: disks } : undefined,
   }, closed);
-  if (closed) return { items: rig.items, outer, shape, hasWindow: hasWindow(box) };
+  if (closed && !hasWindow(box)) return { items: rig.items, outer, shape, hasWindow: false };
 
-  const mounted = mountBoard(rig, [left + size.depth / 2, top - size.height / 2, boardZ], [0, 0, 0]);
   const zMid = Math.min((boardZ + W / 2) / 2 + 6, W / 2 - 68);
   const room: Room = {
-    x0: -D / 2 + 4, x1: front, y0: floor + shroud + 4, y1: H / 2 - 6, z0: boardZ, z1: W / 2, zMid,
+    // Vor einer schrägen Glasecke rücken die Lüfter nach hinten.
+    x0: -D / 2 + 4, x1: front - (glass ? (look.cut ? look.cut - 16 : look.round ? 6 : 0) : 0), y0: floor + shroud + 4, y1: H / 2 - 6, z0: boardZ, z1: W / 2, zMid,
     rear: [-D / 2 + 17, top - 74, Math.max(zMid, W / 2 - 66)],
-    side: dual ? { x: front - 66, y: (floor + H / 2) / 2 + 4, z: boardZ - 8 } : undefined,
+    side: dual || (glass && front - left - size.depth > 150) ? { x: front - 66, y: (floor + H / 2) / 2 + 4, z: boardZ - 8 } : undefined,
   };
-  const side = mountRadiator(rig, mounted, room);
+  const mounted = closed ? undefined : mountBoard(rig, [left + size.depth / 2, top - size.height / 2, boardZ], [0, 0, 0]);
+  const side = mounted && mountRadiator(rig, mounted, room);
   if (!free) {
     const known = box?.sides ? (Object.keys(box.sides) as Side[]) : undefined;
-    const usual: Side[] = box?.face === "bays" ? ["rear", "top"] : dual ? ["rear", "side", "bottom", "top"] : ["rear", "front", "top"];
+    const usual: Side[] = box?.face === "bays" ? ["rear", "top"] : dual ? ["rear", "side", "bottom", "top"] : glass ? ["rear", "side", "top"] : ["rear", "front", "top"];
     mountFans(rig, room, (known ?? usual).filter((entry) => (entry !== "front" || box?.face !== "glass") && (entry !== "bottom" || !shroud)), side);
   }
 
+  if (!mounted) return { items: rig.items, outer, shape, hasWindow: true };
+
   // Ist das Gehäuse kaum tiefer als das Board, hängt das Netzteil über dem Board, darunter bleibt nur Platz für flache Kühler.
   const overBoard = D < size.depth + 40;
+  // Unter einem Radiator im Deckel rutscht das Netzteil nach unten, solange die Karte davor endet.
+  const below = (side === "top" || rig.busy.has("top")) && left + (resolved.gpu?.lengthMm ?? 0) < front - psu[1] - 40 ? 60 : 0;
   if (dual) mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, floor + 14 + psu[2] / 2, Math.max(-W / 2 + psu[1] / 2 + 4, -W / 2 + 46)], [Math.PI / 2, 0, 0]));
   else if (shroud) mountPsu(rig, frame([-D / 2 + 3 + psu[0] / 2, psuY, -W / 2 + 12 + psu[2] / 2]));
   else if (free) mountPsu(rig, frame([D / 2 - psu[0] / 2 - 12, floor + psu[1] / 2 + 8, boardZ - 16 - psu[2] / 2]), [0, 0, -70]);
   else if (overBoard) mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, H / 2 - 12 - psu[2] / 2, W / 2 - 8 - psu[1] / 2], [Math.PI / 2, 0, 0]));
-  else mountPsu(rig, frame([front - psu[1] / 2 - 34, H / 2 - 18 - psu[2] / 2, boardZ + psu[0] / 2 + 4], [Math.PI / 2, 0, Math.PI / 2]), [60, 0, 60]);
+  else mountPsu(rig, frame([front - psu[1] / 2 - 34, H / 2 - 18 - psu[2] / 2 - below, boardZ + psu[0] / 2 + 4], [Math.PI / 2, 0, Math.PI / 2]), [60, 0, 60]);
 
   if (!overBoard) wireBoard(rig, mounted);
   if (shroud) wireGpu(rig, mounted, [left + size.depth + 18, floor + shroud, W / 2 - 46]);
@@ -462,10 +650,13 @@ function layoutTower(rig: Rig, closed: boolean): RigLayout {
     // Zweite Kammer hinter dem Board: Laufwerke hochkant, im Node 804 von der Decke hängend.
     const hanging = box!.id === "node804";
     const rows = Math.max(1, Math.min(4, Math.floor((boardZ - 15 + W / 2) / BAY)));
-    const high = hanging ? 1 : Math.max(1, Math.floor((H - FOOT - 24) / 112));
+    // An der schrägen Ecke rücken die Laufwerke nach hinten und über das Netzteil.
+    const slant = look.strip === "slant" ? boardZ - 9 + W / 2 : 0;
+    const low = floor + 12 + (slant ? psu[2] + 12 : 0);
+    const high = hanging ? 1 : Math.max(1, Math.floor((H / 2 - 12 - low) / 112));
     const groups = Math.ceil(Math.max(box!.drive35, disks) / rows);
     mountCages(rig, Array.from({ length: groups }, (_, index) => ({
-      rows, matrix: frame([D / 2 - 22 - CAGE.depth / 2 - Math.floor(index / high) * 158, hanging ? H / 2 - 14 - CAGE.width / 2 : floor + 12 + CAGE.width / 2 + (index % high) * 112, -W / 2 + 5], [Math.PI / 2, 0, 0]),
+      rows, matrix: frame([D / 2 - 22 - slant - CAGE.depth / 2 - Math.floor(index / high) * 158, hanging ? H / 2 - 14 - CAGE.width / 2 : low + CAGE.width / 2 + (index % high) * 112, -W / 2 + 5], [Math.PI / 2, 0, 0]),
     })), { wired: 10 });
   } else {
     const above = disks - under;
@@ -529,7 +720,7 @@ function layoutConsole(rig: Rig, closed: boolean): RigLayout {
   // Ist davor kein Platz mehr, steht das Netzteil neben dem Board.
   const beside = D < size.depth + psu[0] + 20;
   mountPsu(rig, frame([D / 2 - 14 - psu[0] / 2, floor + 4 + psu[1] / 2, (beside ? 1 : -1) * (W / 2 - 10 - psu[2] / 2)]), [80, 40, 0]);
-  const room: Room = { x0: -D / 2 + 4, x1: D / 2 - 12, y0: floor, y1: H / 2 - 4, z0: -W / 2, z1: W / 2, zMid: riser ? W / 2 - 74 : 0 };
+  const room: Room = { x0: -D / 2 + 4, x1: D / 2 - 12, y0: floor, y1: H / 2 - 4, z0: -W / 2, z1: W / 2, zMid: riser ? W / 2 - 74 : 0, stand: "top" };
   const side = mountRadiator(rig, mounted, room);
   mountFans(rig, { ...room, y1: H / 2 - 4 }, ["top"], side);
   wireBoard(rig, mounted, { trayDrop: -4 });
@@ -553,14 +744,15 @@ function layoutColumn(rig: Rig, closed: boolean): RigLayout {
   mountCase(rig, { shape: "column", outer, board: { top, z: boardZ, depth: size.depth, height: size.height, slots: 0, covered: 0 } }, closed);
   if (closed) return { items: rig.items, outer, shape: "column", hasWindow: hasWindow(box) };
   // Die Karte steht senkrecht, ihre Blende zeigt nach unten. In schmalen Säulen wie dem Mood sitzt sie hinter dem Board.
-  const behind = D < size.depth + 90;
+  const behind = D < size.depth + 110 && box.face !== "glass";
   const card = resolved.gpu && gpuSpec(resolved.gpu).size;
   const cardFrame = card && behind ? turned([0, H / 2 - 20 - card[0] / 2, boardZ - 12 - card[1] / 2], [0, 0, Math.PI / 2], [Math.PI / 2, 0, 0]) : card ? frame([Math.min(D / 2 - FRONT_DEPTH - 8 - card[1] / 2, -D / 2 + 12 + size.depth + card[1] / 2), floor + 12 + card[0] / 2, boardZ + 6 + card[2] / 2], [0, 0, Math.PI / 2]) : undefined;
   const mounted = mountBoard(rig, [-D / 2 + 6 + size.depth / 2, top - size.height / 2, boardZ], [0, 0, 0], { cardFrame });
   mountPsu(rig, frame([-D / 2 + 4 + psu[0] / 2, floor + 6 + psu[1] / 2, Math.min(boardZ, W / 2 - 8 - psu[2]) + psu[2] / 2]));
-  const room: Room = { x0: -D / 2 + 4, x1: D / 2 - FRONT_DEPTH, y0: floor, y1: H / 2 - 6, z0: boardZ, z1: W / 2, zMid: Math.min(0, W / 2 - 66) };
-  const side = mountRadiator(rig, mounted, room);
-  mountFans(rig, room, ["top", "front"], side);
+  const room: Room = { x0: -D / 2 + 4, x1: D / 2 - FRONT_DEPTH, y0: floor, y1: H / 2 - 6, z0: boardZ, z1: W / 2, zMid: Math.min(0, W / 2 - 66), stand: box.face === "glass" ? "rear" : "front" };
+  // Am Glas entlang, damit der Radiator über den Anschlüssen des Boards bleibt.
+  const side = mountRadiator(rig, mounted, box.face === "glass" ? { ...room, zMid: W / 2 - 78 } : room);
+  mountFans(rig, room, box.face === "glass" ? ["top"] : ["top", "front"], side);
   wireBoard(rig, mounted);
   const disks = byForm(resolved, "3.5").length;
   if (disks) mountCages(rig, [{ matrix: frame([-D / 2 + 90, floor + psu[1] + 10, boardZ + 64]), rows: Math.max(box.drive35, disks) }]);
@@ -664,7 +856,7 @@ function layoutRack(rig: Rig, closed: boolean): RigLayout {
   // Die Lüfterwand trennt Laufwerke und Board.
   const wall = box.mounts.reduce((sum, mount) => sum + mount.spots, 0);
   const supplied = (back: boolean) => (box.included ?? []).filter((item) => !!item.rear === back).flatMap((item) =>
-    Array.from({ length: item.count }, () => ({ spec: { kind: "fan" as const, size: item.size, depth: 38, rpm: 3000, rgb: false, frame: "#191d20", blade: "#2a3035" }, name: `Gehäuselüfter ${item.size} mm · mitgeliefert` })));
+    Array.from({ length: item.count }, () => ({ spec: { kind: "fan" as const, size: item.size, depth: 38, rpm: 3000, look: "server" as const }, name: `Gehäuselüfter ${item.size} mm · mitgeliefert` })));
   const bought = resolved.fans.flatMap((fan) => Array.from({ length: fan.pack }, () => ({ spec: fanSpec(fan), name: title(fan), part: fan.id }))).slice(0, wall);
   // Gewählte Lüfter ersetzen die in der Wand.
   const pool = bought.length ? bought : supplied(false);
@@ -704,22 +896,35 @@ function layout(rig: Rig, closed: boolean): RigLayout {
   }
 }
 
-export const layoutRig = (resolved: Resolved, findings: Finding[]) => layout(new Rig(resolved, findings), false);
+/** `small` legt auch die dünnen Kabel, die man beim Zusammenbauen steckt. */
+export const layoutRig = (resolved: Resolved, findings: Finding[], small = false) => layout(new Rig(resolved, findings, small), false);
 
 /** Ein einzelnes Teil für die Detailansicht, bei Gehäusen geschlossen von außen. */
 export function layoutPart(part: Part): RigItem[] {
-  const empty: Resolved = { kits: [], storage: [], fans: [], expansion: [] };
+  const empty: Resolved = { kits: [], storage: [], fans: [], loop: [], expansion: [] };
   if (part.category === "case") return layout(new Rig({ ...empty, box: part }, []), true).items;
   const rig = new Rig(empty, []);
   const alone = (slot: SlotKey, spec: Spec, matrix = new THREE.Matrix4()) => rig.add({ slot, spec, matrix });
   switch (part.category) {
     case "cpu": alone("cpu", cpuSpec(part), frame([0, 0, 0], FLAT)); break;
-    case "motherboard": alone("motherboard", boardSpec(part, part.form), frame([0, 0, 0], [-1.15, 0, 0])); break;
+    case "motherboard": alone("motherboard", { ...boardSpec(part, part.form), alone: true }, frame([0, 0, 0], [-1.15, 0, 0])); break;
     case "gpu": alone("gpu", gpuSpec(part), frame([0, 0, 0], [-Math.PI / 2 - 0.35, 0, 0])); break;
     case "psu": alone("psu", psuSpec(part)); break;
     case "storage": alone("storage", driveSpec(part)); break;
     case "expansion": alone("expansion", cardSpec(part), frame([0, 0, 0], [-Math.PI / 2 - 0.35, 0, 0])); break;
+    case "loop": {
+      const card = getPart(part.cards?.[0]);
+      if (card?.category === "gpu") {
+        const spec = gpuSpec({ ...card, block: part, lengthMm: part.lengthMm ?? 240, slots: 2 });
+        alone("loop", { ...spec, badge: part.name.toUpperCase(), block: { ...spec.block!, alone: true } }, frame([0, 0, 0], [-Math.PI / 2 - 0.35, 0, 0]));
+      } else {
+        const standing = part.kind === "cpublock" ? frame([0, 0, 0], FLAT) : part.kind === "radiator" ? turned([0, 0, 0], [-Math.PI / 2, 0, 0], [0, 0, 0]) : undefined;
+        alone("loop", loopSpec(part), standing);
+      }
+      break;
+    }
     case "fan": alone("fans", fanSpec(part)); break;
+    case "monitor": alone("monitor", monitorSpec(part)); break;
     case "memory": {
       const spec = ramSpec(part);
       for (let index = 0; index < Math.min(part.sticks, 4); index++) alone("memory", spec, turned([index * 5, 0, index * -20], [0, -Math.PI / 2, 0], [-Math.PI / 2, 0, 0]));
@@ -728,12 +933,12 @@ export function layoutPart(part: Part): RigItem[] {
     case "cooler": {
       if (part.kind === "air") { alone("cooler", airSpec(part), frame([0, 0, 0], FLAT)); break; }
       const { pump, rad } = aioSpec(part, radiatorFans(part.radiatorMm ?? 240) ?? { size: 120, count: 2 });
-      const standing = turned([0, rad.width / 2, 0], [Math.PI / 2, 0, 0], [0, 0, 0]);
+      const standing = turned([0, rad.width / 2, 0], [-Math.PI / 2, 0, 0], [0, 0, 0]);
       const head = frame([rad.length / 2 - 40, 0, 150], FLAT);
       alone("cooler", rad, standing);
       alone("cooler", pump, head);
       for (const [index, port] of PUMP_PORTS.entries()) {
-        const end: V3 = [rad.length / 2 + 12, 0, (index ? -1 : 1) * 17];
+        const end: V3 = [rad.length / 2 + 12, 0, (index ? 1 : -1) * 17];
         alone("cooler", { kind: "hose", points: [point(head, port), point(head, [port[0] + 50, port[1] * 1.6, port[2] + 10]), [rad.length / 2 + 110 + index * 8, rad.width * 0.4, 80], point(standing, [end[0] + 50, 0, end[2]]), point(standing, end)] });
       }
     }

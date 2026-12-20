@@ -15,8 +15,6 @@ function parts(partial: Partial<BuildParts> & Pick<BuildParts, "storage">): Buil
     ...blankParts(),
     ...partial,
     storage: partial.storage,
-    fans: partial.fans ?? [],
-    expansion: partial.expansion ?? [],
   };
 }
 
@@ -55,6 +53,28 @@ export const TEMPLATES: Template[] = [
       case: "lianli-o11",
       psu: "px1200",
       fans: ["p12-3", "p12-3"],
+    }),
+  },
+  {
+    id: "waterloop",
+    name: "Eigener Wasserkreislauf",
+    profile: "gaming",
+    resolution: "4k",
+    blurb: "9800X3D und RTX 5080 unter Wasser: zwei 360er Radiatoren, feste Rohre, blaues Kühlmittel.",
+    parts: parts({
+      cpu: "amd-r7-9800x3d",
+      motherboard: "msi-b850-tomahawk",
+      memory: ["ddr5-32-6000"],
+      gpu: "gpu-asus-geforce-rtx-5080-tuf",
+      storage: ["samsung-990pro-2"],
+      case: "lianli-o11d-evo-xl",
+      psu: "gx850",
+      fans: ["p12-3", "p12-3", "p12-3"],
+      loop: [
+        "loop-ek-quantum-velocity-plexi", "loop-ek-quantum-vector-tuf-rtx-5080", "loop-alphacool-nexxxos-st30-360", "loop-alphacool-nexxxos-st30-360",
+        "loop-aqua-computer-ultitube-d5-150", "loop-alphacool-petg-hardtube-16-13-4-80-cm", "loop-alphacool-petg-hardtube-16-13-4-80-cm",
+        "loop-ek-hardtube-fitting-16-mm-nickel-6", "loop-ek-hardtube-fitting-16-mm-nickel-6", "loop-alphacool-eiswasser-crystal-blue-1-l",
+      ],
     }),
   },
   {

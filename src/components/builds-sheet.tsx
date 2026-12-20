@@ -13,7 +13,7 @@ import { Backup } from "./backup";
 import { CompareTable, RivalSelect, SavedList } from "./saved-list";
 import { Sheet } from "./ui";
 
-const SLOTS: SlotKey[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "storage", "case", "fans", "psu", "expansion"];
+const SLOTS: SlotKey[] = ["cpu", "cooler", "motherboard", "memory", "gpu", "storage", "case", "fans", "psu", "loop", "expansion", "monitor"];
 
 function contents(build: Build, slot: SlotKey) {
   const ids = [build.parts[slot] ?? []].flat();

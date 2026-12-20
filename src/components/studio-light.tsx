@@ -8,8 +8,8 @@ export function StudioLight({ size }: { size: number }) {
   const gl = useThree((state) => state.gl);
   const key = useRef<THREE.DirectionalLight>(null);
   useLayoutEffect(() => {
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.35;
+    gl.toneMapping = THREE.NeutralToneMapping;
+    gl.toneMappingExposure = 0.9;
   }, [gl]);
   useLayoutEffect(() => {
     const light = key.current;

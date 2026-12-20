@@ -1,6 +1,6 @@
 # What is left to do
 
-State of version 1.7.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
+State of version 1.9.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
 
 ## Before showing Forge to many people
 
@@ -17,15 +17,17 @@ Run `npm test` after every change. New manufacturer figures go into `src/lib/har
 
 | Category | With a source | Still open |
 | --- | --- | --- |
-| Cases | 124 of 141 | NCASE M2, Meshroom S, Meshlicious, Ghost S1, Node 304, RSV-L4500, Supermicro chassis |
-| Graphics cards | 254 of 299 | Founders Editions, reference cards and the "old card" entries. Only the RTX 4080 Super GameRock, RX 9050 and RX 9060 are pure estimates among new cards |
-| Memory | 195 of 306 | Crucial (the maker gives no height), ECC modules, DDR4 from Patriot and T-Create |
-| Power supplies | 81 of 103 | Corsair RM 1000, Seasonic Prime PX, Focus GX 550 and 650, Silverstone DA |
-| Coolers | 77 of 105 | RAM clearance of most tower coolers is an estimate. Liquid coolers without a source only affect the 3D view |
-| Motherboards | 34 of 155 | Slot and port counts for older boards |
-| Storage, processors, fans, expansion cards | 208 of 481 | These rarely decide whether a build fits |
+| Cases | 175 of 184 | NCASE M2, Meshroom S, Meshlicious, Ghost S1, Node 304, Pure Base 500, IM01, BF 360, RSV-L4500, Supermicro chassis |
+| Graphics cards | 326 of 427 | Founders Editions, reference cards and the "old card" entries. Only the RTX 4080 Super GameRock, RX 9050 and RX 9060 are pure estimates among new cards |
+| Memory | 200 of 316 | Crucial (the maker gives no height), ECC modules, DDR4 from Patriot and T-Create |
+| Power supplies | 127 of 173 | Corsair RM 1000, Seasonic Prime PX, Focus GX 550 and 650, Silverstone DA |
+| Coolers | 98 of 130 | RAM clearance of most tower coolers is an estimate. Liquid coolers without a source only affect the 3D view |
+| Motherboards | 55 of 268 | Slot and port counts for older boards |
+| Storage, processors, fans, expansion cards | 218 of 623 | These rarely decide whether a build fits |
+| Monitors | 23 of 63 | Outer size of most monitors, only used for the picture |
+| Water cooling | 88 of 91 | Height and volume of most reservoirs. Where a pump fits inside a case is not checked |
 
-The limits of a case come from the maker, but the outer size of about 70 cases in the 3D view is still worked out from volume and limits. Real sizes go into `outer` in `src/lib/hardware/library.ts`.
+The limits of a case come from the maker, but the outer size of 37 cases in the 3D view is still worked out from volume and limits. Real sizes go into `outerMm` in `src/lib/hardware/cases.ts`.
 
 ## Later
 

@@ -7,7 +7,7 @@ import { fromTemplate, resolveRack } from "@/lib/hardware/rack-plan";
 import type { Cabinet, RackTemplate, RackUnit } from "@/lib/hardware/racks";
 import type { Build, Part } from "@/lib/hardware/types";
 import { modelOf } from ".";
-import { rotorGeometry, type V3 } from "./kit";
+import { CAP, rotorGeometry, type V3 } from "./kit";
 import { partPose, RIG_POSES } from "./pose";
 
 const SIZE = 288;
@@ -22,8 +22,8 @@ function openStudio(): Studio | null {
   try {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
     renderer.setSize(SIZE, SIZE, false);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 0.85;
     renderer.domElement.addEventListener("webglcontextlost", () => { studio = undefined; });
     const scene = new THREE.Scene();
     scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
@@ -81,10 +81,11 @@ function shoot(items: Pick<RigItem, "spec" | "matrix">[], pose: V3, width = SIZE
     group.userData.bounds = model.bounds;
     for (const { geometry, material } of model.meshes) group.add(new THREE.Mesh(geometry, material));
     model.rotors.forEach((rotor, index) => {
-      const mesh = new THREE.Mesh(rotorGeometry(rotor.blades, rotor.ring), rotor.material);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(rotor.matrix).scale(new THREE.Vector3(rotor.radius, rotor.radius, rotor.depth)).multiply(new THREE.Matrix4().makeRotationZ(index * 0.7));
-      group.add(mesh);
+      const wheel = new THREE.Group().add(new THREE.Mesh(rotorGeometry(rotor), rotor.material));
+      if (rotor.cap) wheel.add(new THREE.Mesh(CAP, rotor.cap));
+      wheel.matrixAutoUpdate = false;
+      wheel.matrix.copy(rotor.matrix).scale(new THREE.Vector3(rotor.radius, rotor.radius, rotor.depth)).multiply(new THREE.Matrix4().makeRotationZ(rotor.cap ? 0 : index * 0.7));
+      group.add(wheel);
     });
     stage.add(group);
     box.union(model.bounds.clone().applyMatrix4(item.matrix));

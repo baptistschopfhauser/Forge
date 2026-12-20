@@ -69,7 +69,7 @@ const german = new Set([...words(Object.keys(EN).map((key) => key.split("|").at(
 export const forgotten = (code, file) => {
   const name = file.split("/").at(-1);
   return texts(code, file).filter((text) => /[A-ZÄÖÜäöüß ]/.test(text) && !Object.hasOwn(EN, text) && !Object.hasOwn(EN, `${name}|${text}`) &&
-    !/(^| )(px|min-h|text)-/.test(text) && (/[äöüßÄÖÜ]|\bHE\b/.test(text) || [...words([text])].some((word) => german.has(word))));
+    !/(^| )(px|min-h|text)-|^https?:|\.html$/.test(text) && (/[äöüßÄÖÜ]|\bHE\b/.test(text) || [...words([text])].some((word) => german.has(word))));
 };
 
 /** Vite plugin: the whole app in English. */

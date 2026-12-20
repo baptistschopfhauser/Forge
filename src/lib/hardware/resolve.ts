@@ -1,5 +1,5 @@
 import { getPart } from "./catalog";
-import type { Build, CasePart, Cooler, Cpu, Expansion, Fan, Gpu, Memory, Motherboard, Part, Psu, Side, Storage } from "./types";
+import type { Build, CasePart, Cooler, Cpu, Expansion, Fan, Gpu, LoopPart, Memory, Monitor, Motherboard, Part, Psu, Side, Storage } from "./types";
 
 export type Resolved = {
   cpu?: Cpu;
@@ -13,7 +13,9 @@ export type Resolved = {
   psu?: Psu;
   storage: Storage[];
   fans: Fan[];
+  loop: LoopPart[];
   expansion: Expansion[];
+  monitor?: Monitor;
   radiatorSide?: Side;
 };
 
@@ -42,19 +44,25 @@ export function resolve(build: Build): Resolved {
 
   const kits = many<Memory>(build.parts.memory, "memory");
   const box = pick<CasePart>(build.parts.case, "case");
+  const loop = many<LoopPart>(build.parts.loop, "loop");
+  const gpu = pick<Gpu>(build.parts.gpu, "gpu");
+  // Mit Wasserblock fällt der große Kühler weg, die Karte wird dünner und meist kürzer.
+  const block = loop.find((part) => part.kind === "gpublock" && part.cards?.includes(gpu?.id ?? ""));
   return {
     cpu: pick<Cpu>(build.parts.cpu, "cpu"),
     board: pick<Motherboard>(build.parts.motherboard, "motherboard"),
     memory: poolMemory(kits),
     kits,
-    gpu: pick<Gpu>(build.parts.gpu, "gpu"),
+    gpu: gpu && block ? { ...gpu, block, lengthMm: Math.min(gpu.lengthMm, block.lengthMm ?? gpu.lengthMm), slots: Math.min(gpu.slots, 2) } : gpu,
     cooler: pick<Cooler>(build.parts.cooler, "cooler"),
     box,
     // Servergehäuse bringen ihr Netzteil mit, ein gewähltes geht vor.
     psu: pick<Psu>(build.parts.psu, "psu") ?? pick<Psu>(box?.psuId, "psu"),
     storage: many<Storage>(build.parts.storage, "storage"),
     fans: many<Fan>(build.parts.fans, "fan"),
+    loop,
     expansion: many<Expansion>(build.parts.expansion, "expansion"),
+    monitor: pick<Monitor>(build.parts.monitor, "monitor"),
     radiatorSide: build.radiatorSide,
   };
 }

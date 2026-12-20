@@ -2,9 +2,6 @@ import { GPU_MODELS } from "./gpu-models";
 import type { Part } from "./types";
 
 export type MeasuredModel = {
-  /** Produktgenaues Außenmodell aus Blender, nur bei einigen Gehäusen. */
-  mesh?: string;
-  render?: string;
   dimensionsMm: [width: number, height: number, depth: number];
   source: string;
   /** Maße aus einem Test oder vom Händler. */
@@ -40,7 +37,7 @@ const photos: Partial<Record<string, LicensedPhoto>> = {
     license: "CC BY 2.0",
     licenseUrl: attribution("2.0"),
   },
-  "drive-samsung-990-pro-4-tb": {
+  "ssd-samsung-990-pro-4000": {
     url: thumbnails + "8/8d/Samsung_MZ-V9P4T0_(Samsung_990_PRO_4TB)_20250226_002.png/960px-Samsung_MZ-V9P4T0_(Samsung_990_PRO_4TB)_20250226_002.png",
     author: "PantheraLeo1359531",
     source: commons + "Samsung_MZ-V9P4T0_(Samsung_990_PRO_4TB)_20250226_002.png",
@@ -58,11 +55,6 @@ const photos: Partial<Record<string, LicensedPhoto>> = {
 
 const exosSource = "https://www.seagate.com/content/dam/seagate/en_gb/content-fragments/products/datasheets/exos-x24/exos-x24-DS2080-2307US-en_GB.pdf";
 const measured = (dimensionsMm: MeasuredModel["dimensionsMm"], source: string): MeasuredModel => ({ dimensionsMm, source });
-function model(asset: string, dimensionsMm: MeasuredModel["dimensionsMm"], source: string): MeasuredModel {
-  return {
-    mesh: `${import.meta.env.BASE_URL}hardware/models/${asset}.json`, render: `${import.meta.env.BASE_URL}hardware/models/${asset}.webp`, dimensionsMm, source,
-  };
-}
 
 const exosSata = measured([101.85, 26.1, 147], exosSource);
 const exosSas = measured([101.85, 26.1, 147], exosSource);
@@ -72,8 +64,8 @@ export function partPhoto(part: Part) {
   return photos[part.id];
 }
 
-const north = model("fractal-north",[215,469,447],"https://www.fractal-design.com/products/cases/north-series/north/north-charcoal-black/");
-const rack = model("sm-cse-846",[437,178,660],"https://www.supermicro.com/manuals/superserver/4U/MNL-2049.pdf#page=11");
+const north = measured([215,469,447],"https://www.fractal-design.com/products/cases/north-series/north/north-charcoal-black/");
+const rack = measured([437,178,660],"https://www.supermicro.com/manuals/superserver/4U/MNL-2049.pdf#page=11");
 
 const samsungSource = "https://download.semiconductor.samsung.com/resources/brochure/990_PRO_Series_Brouchure_Web_Version_1.0_230509.pdf#page=2";
 const arcticP12 = measured([120,25,120], "https://support.arctic.de/en/p12-pwm/docs");
@@ -91,13 +83,13 @@ const knownModels: Partial<Record<string, MeasuredModel>> = {
   "nvidia-rtx-5080-fe": measured([304,40,137], "https://www.nvidia.com/en-eu/geforce/news/small-form-factor-sff-ready/"),
   "nvidia-rtx-5070-fe": measured([242,40,112], "https://www.nvidia.com/en-eu/geforce/news/small-form-factor-sff-ready/"),
   "rtx-pro4000": measured([241.3,20.32,111.76], "https://www.nvidia.com/en-gb/products/workstations/rtx-4000/"),
-  "fractal-terra": model("fractal-terra-graphite", [153,218,343], "https://www.fractal-design.com/products/cases/terra-series/terra/terra-graphite/"),
-  "define-7xl": model("fractal-define7xl-solid", [240,566,604], "https://www.fractal-design.com/products/cases/define-series/define-7-xl/define-7-xl-black-solid/"),
+  "fractal-terra": measured([153,218,343], "https://www.fractal-design.com/products/cases/terra-series/terra/terra-graphite/"),
+  "define-7xl": measured([240,566,604], "https://www.fractal-design.com/products/cases/define-series/define-7-xl/define-7-xl-black-solid/"),
   "air-noctua-dx-4677": measured([150,165,111], "https://www.noctua.at/en/products/nh-u14s-dx-4677/specifications"),
   "peerless": measured([125,157,135], "https://www.thermalright.com/product/peerless-assassin-120/"),
-  "jonsbo-n6": model("jonsbo-n6", [305,318,353], "https://www.jonsbo.com/en/products/N6Black.html"),
-  "jonsbo-n3": model("jonsbo-n3", [233,298,262], "https://www.jonsbo.com/products/N3.html"),
-  "fractal-node-304": model("fractal-node304", [250,210,374], "https://www.fractal-design.com/products/cases/node-series/node-304/node-304-black/"),
+  "jonsbo-n6": measured([305,318,353], "https://www.jonsbo.com/en/products/N6Black.html"),
+  "jonsbo-n3": measured([233,298,262], "https://www.jonsbo.com/products/N3.html"),
+  "fractal-node-304": measured([250,210,374], "https://www.fractal-design.com/products/cases/node-series/node-304/node-304-black/"),
   "asrock-n100m": measured([178,20.2,226], "https://www.asrock.com/mb/Intel/N100M/"),
   "cwwk-cw-nas-at-k-n305": measured([170,17.8,170], "https://www.changwang.com/product?id=52"),
   "kingston-kvr48s40bd8": measured([69.6,2.36,30], "https://www.kingston.com/datasheets/KVR48S40BD8-32.pdf#page=2"),
@@ -107,9 +99,9 @@ const knownModels: Partial<Record<string, MeasuredModel>> = {
   "nh-d15": nhD15,
   "fractal-north": north,
   "sm-cse-846": rack,
-  "node804": model("fractal-node804",[344,307,389],"https://www.fractal-design.com/products/cases/node-series/node-804/node-804/"),
-  "jonsbo-n2": model("jonsbo-n2-white",[222.5,224,222.5],"https://www.jonsbo.com/en/products/N2White.html"),
-  "jonsbo-n2-black": model("jonsbo-n2-black",[222.5,224,222.5],"https://www.jonsbo.com/products/N2.html"),
+  "node804": measured([344,307,389],"https://www.fractal-design.com/products/cases/node-series/node-804/node-804/"),
+  "jonsbo-n2": measured([222.5,224,222.5],"https://www.jonsbo.com/en/products/N2White.html"),
+  "jonsbo-n2-black": measured([222.5,224,222.5],"https://www.jonsbo.com/products/N2.html"),
   "a12": measured([120,25,120],"https://www.noctua.at/en/products/nf-a12x25-pwm/specifications"),
   "p12-1": arcticP12,
   "p12-3": arcticP12,
@@ -135,8 +127,8 @@ export function measuredModel(part: Part): MeasuredModel | undefined {
     if (part.brand === "WD" && /^(WD )?Black SN7100 (500 GB|1 TB|2 TB)$/.test(part.name)) return wdSn7100;
   }
   if (part.category === "fan" && part.brand === "Arctic" && !part.rgb) {
-    if (part.size === 120 && /^P12 PWM(?: \d+er)?$/.test(part.name)) return arcticP12;
-    if (part.size === 140 && /^P14 PWM(?: \d+er)?$/.test(part.name)) return arcticP14;
+    if (part.size === 120 && /^P12 PWM 120/.test(part.name)) return arcticP12;
+    if (part.size === 140 && /^P14 PWM 140/.test(part.name)) return arcticP14;
   }
   if (part.category === "storage" && part.brand === "Seagate" && part.modelNumber && part.name.startsWith("Exos X24 ")) {
     return part.iface === "SAS" ? exosSas : exosSata;

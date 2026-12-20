@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Droplets, Plus } from "lucide-react";
 import { getPart } from "@/lib/hardware/catalog";
 import { closerDeals } from "@/lib/hardware/estimate";
+import { m2Slots } from "@/lib/hardware/facts";
+import { loopState } from "@/lib/hardware/loop";
 import { install, isMulti, MAX_MULTI, spare } from "@/lib/hardware/mutate";
-import { profileOf, SLOT_LABEL } from "@/lib/hardware/profiles";
+import { SLOT_LABEL, slotsOf } from "@/lib/hardware/profiles";
 import { resolve } from "@/lib/hardware/resolve";
 import { blurb, eur } from "@/lib/hardware/specs";
 import { useForge } from "@/lib/hardware/store";
+import { completeLoop } from "@/lib/hardware/suggest";
 import type { Build, Check, MultiSlot, Part, SingleSlot, SlotKey } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
 import { RadiatorControl } from "./check-panel";
@@ -15,7 +18,7 @@ import { PartPhoto } from "./part-photo";
 import { StatusIcon, Stepper, type Severity } from "./ui";
 
 const WORST: Severity[] = ["block", "warn", "open"];
-const MORE: Record<MultiSlot, string> = { memory: "Weiteres Kit", storage: "Weiteres Laufwerk", fans: "Weitere Lüfter", expansion: "Weitere Karte" };
+const MORE: Record<MultiSlot, string> = { memory: "Weiteres Kit", storage: "Weiteres Laufwerk", fans: "Weitere Lüfter", loop: "Weiteres Teil", expansion: "Weitere Karte" };
 type Pick = (slot: SlotKey, from?: string) => void;
 
 /** Wie voll ein Mehrfach-Steckplatz ist, soweit Board und Gehäuse es verraten. */
@@ -27,7 +30,7 @@ function occupancy(build: Build, slot: MultiSlot): { text: string; full: boolean
   const wired = count((drive) => drive.iface !== "NVMe");
   const disks = count((drive) => drive.form === "3.5");
   const text = slot !== "storage" ? [] : [
-    board && m2 > 0 && `${m2} von ${board.m2} M.2`,
+    board && m2 > 0 && `${m2} von ${m2Slots(board, expansion)} M.2`,
     board && wired > 0 && !box?.expander && `${wired} von ${board.sata + expansion.reduce((sum, card) => sum + card.extraSata, 0)} Anschlüssen`,
     box && disks > 0 && `${disks} von ${box.drive35} Schächten`,
   ].filter(Boolean);
@@ -46,7 +49,7 @@ function worst(checks: Check[], slot: SlotKey): Check | undefined {
 export function SlotList({ build, checks, onPick, onShow }: { build: Build; checks: Check[]; onPick: Pick; onShow: (slot: SlotKey) => void }) {
   return (
     <ul className="panel divide-y divide-line overflow-hidden">
-      {profileOf(build.profile).order.map((slot) => isMulti(slot)
+      {slotsOf(build).map((slot) => isMulti(slot)
         ? <MultiRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} onShow={onShow} />
         : <SingleRow key={slot} slot={slot} build={build} issue={worst(checks, slot)} onPick={onPick} onShow={onShow} />)}
     </ul>
@@ -62,13 +65,33 @@ function Issue({ issue, filled }: { issue?: Check; filled: boolean }) {
   );
 }
 
-function EmptyRow({ slot, needed, onPick }: { slot: SlotKey; needed: boolean; onPick: Pick }) {
+/** Ein Kreislauf braucht sechs Sorten Teile. Forge kann sie auf einmal zusammenstellen. */
+function LoopHelp({ build }: { build: Build }) {
+  const touch = useForge((state) => state.touch);
+  const [failed, setFailed] = useState<Build>();
+  const { gaps, blow } = loopState(resolve(build));
+  if (!gaps.length && !blow.length) return null;
+  const complete = () => {
+    const next = completeLoop(build);
+    if (next) touch(() => next);
+    else setFailed(build);
+  };
+  return (
+    <div className="px-3 pb-3 sm:px-4">
+      <button type="button" className="btn" onClick={complete}><Droplets className="size-4" />{build.parts.loop.length ? "Fehlendes ergänzen" : "Ganzen Kreislauf vorschlagen"}</button>
+      <p role="status" className="mt-2 text-sm text-warn empty:hidden">{failed === build && "Mit diesen Teilen geht kein vollständiger Kreislauf auf. Meist fehlt im Gehäuse der Platz für einen Radiator."}</p>
+    </div>
+  );
+}
+
+function EmptyRow({ slot, needed, onPick, children }: { slot: SlotKey; needed: boolean; onPick: Pick; children?: React.ReactNode }) {
   return (
     <li>
       <button type="button" className="flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left hover:bg-surface-2 sm:px-4" onClick={() => onPick(slot)}>
         <span className="grid size-14 shrink-0 place-items-center rounded-md border border-dashed border-line text-muted"><Plus className="size-5" /></span>
         <span><span className="block">{SLOT_LABEL[slot]}</span><span className="block text-sm text-muted">{needed ? "Fehlt noch" : "Nicht nötig, kann dazu"}</span></span>
       </button>
+      {children}
     </li>
   );
 }
@@ -124,7 +147,7 @@ function SingleRow({ slot, build, issue, onPick, onShow }: { slot: SingleSlot; b
       {open && (
         <PartDetails part={part} slot={slot} build={build}>
           <button type="button" className="btn btn-primary" onClick={() => onPick(slot)}>Tauschen</button>
-          <button type="button" className="btn" onClick={() => onShow(slot)}>Im Modell zeigen</button>
+          {slot !== "monitor" && <button type="button" className="btn" onClick={() => onShow(slot)}>Im Modell zeigen</button>}
           <button type="button" className="btn" onClick={() => removePart(slot)}>Ausbauen</button>
         </PartDetails>
       )}
@@ -168,7 +191,8 @@ function MultiRow({ slot, build, issue, onPick, onShow }: { slot: MultiSlot; bui
   const removePart = useForge((state) => state.removePart);
   const [open, setOpen] = useState<string>();
   const ids = build.parts[slot];
-  if (!ids.length) return <EmptyRow slot={slot} needed={!!issue} onPick={onPick} />;
+  const help = slot === "loop" && <LoopHelp build={build} />;
+  if (!ids.length) return <EmptyRow slot={slot} needed={!!issue} onPick={onPick}>{help}</EmptyRow>;
   const { text, full } = occupancy(build, slot);
   const last = ids.at(-1)!;
   const room = spare(build, last);
@@ -214,6 +238,7 @@ function MultiRow({ slot, build, issue, onPick, onShow }: { slot: MultiSlot; bui
         )}
         {text && <span className="py-2">{text}</span>}
       </div>
+      {help}
     </li>
   );
 }

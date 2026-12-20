@@ -1,6 +1,34 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.9.0",
+    date: "Dezember 2026",
+    notes: [
+      "548 neue Teile, der Katalog hat jetzt 2.275: Grafikkarten, Threadripper mit passenden Boards, weitere Marken, Steckkarten, Monitore und Wasserkühlung",
+      "Eigene Wasserkühlung mit Blöcken, Radiatoren, Pumpen, Rohren und Kühlmittel. Forge prüft den Kreislauf, zeigt ihn in 3D und stellt auf Wunsch einen ganzen zusammen",
+      "Schritt für Schritt zum PC: zu jedem Teil bis zu drei Vorschläge, die sicher passen",
+      "Bauanleitung für genau deinen PC, jeder Schritt im 3D-Modell",
+      "Katalog mit großen Bildern, Filtern und Vergleich nebeneinander",
+      "Favoriten und zuletzt angesehene Teile stehen in der Auswahl oben",
+      "Leistung für 18 Spiele und 6 Programme, mit einem passenden Monitor dazu",
+      "Luftstrom neu gezeichnet: Die Luft läuft vom Einlass an Grafikkarte und Kühler vorbei nach draußen und wird dabei warm",
+    ],
+  },
+  {
+    version: "1.8.0",
+    date: "Dezember 2026",
+    notes: [
+      "Alle 3D-Modelle nach Produktfotos neu gezeichnet: Mainboards, Grafikkarten, Speicher, Laufwerke, Kühler, Lüfter, Netzteile und Gehäuse",
+      "192 neue Teile, der Katalog hat jetzt 1.727. 55 Dubletten sind zusammengelegt, alte Builds öffnen weiter",
+      "Teile nach Zweck sortieren, zum Beispiel beste Leistung, beste Preis-Leistung, leiseste oder kleinstes Gehäuse",
+      "Die Auswahl schließt sich von selbst, sobald alle Steckplätze belegt sind",
+      "Drucken nutzt jetzt eine schlanke Seite ohne 3D-Ansicht",
+      "Vier Speichermodule: Forge nennt jetzt den Takt, den der Prozessorhersteller dafür zusagt",
+      "Außenmaße oder Radiatorplätze von 35 Gehäusen nachgeschlagen, Radiatoren ragen im 3D-Modell nicht mehr heraus",
+      "Bestand eines Teils mit einem Klick bei Geizhals prüfen",
+    ],
+  },
+  {
     version: "1.7.0",
     date: "Dezember 2026",
     notes: [

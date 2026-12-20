@@ -124,6 +124,8 @@ function sanitize(raw: Partial<BuildParts>): BuildParts {
     psu: one(raw.psu),
     storage: ids(raw.storage, MAX_MULTI.storage),
     fans: ids(raw.fans, MAX_MULTI.fans),
+    loop: ids(raw.loop, MAX_MULTI.loop),
     expansion: ids(raw.expansion, MAX_MULTI.expansion),
+    monitor: one(raw.monitor),
   };
 }

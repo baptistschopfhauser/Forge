@@ -92,6 +92,11 @@
   }
 }
 
+/* Nur Symbol: merken, vergleichen, entfernen. Liegt auch auf Bildern. */
+@utility mark {
+  @apply grid size-11 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-canvas/80 hover:text-fg;
+}
+
 @utility btn-primary {
   border-color: transparent;
   background: var(--color-accent);

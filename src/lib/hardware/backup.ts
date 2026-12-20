@@ -1,3 +1,4 @@
+import { getPart } from "./catalog";
 import { partIds } from "./estimate";
 import { readPrices } from "./own-prices";
 import type { RackPlan } from "./rack-plan";
@@ -13,13 +14,13 @@ export function landRack({ name, cabinet, refs, items }: SharedRack): RackPlan {
 
 /** Alles, was dieser Browser gespeichert hat, als Text für eine Datei. */
 export function backupText() {
-  const { builds, prices } = useForge.getState();
-  return JSON.stringify({ forge: 1, saved: new Date().toISOString(), builds: builds.filter((build) => partIds(build).length).map(slimBuild), racks: savedRacks(useRack.getState()).map((rack) => slimRack(rack, builds)), prices }, null, 1);
+  const { builds, prices, favorites } = useForge.getState();
+  return JSON.stringify({ forge: 1, saved: new Date().toISOString(), builds: builds.filter((build) => partIds(build).length).map(slimBuild), racks: savedRacks(useRack.getState()).map((rack) => slimRack(rack, builds)), prices, favorites }, null, 1);
 }
 
 /** Liest eine Sicherung und legt ihren Inhalt dazu. Vorhandenes bleibt, Gleiches kommt nicht doppelt. `undefined`: keine Sicherung von Forge. */
 export function restore(text: string): { builds: number; racks: number } | undefined {
-  let data: { forge?: unknown; builds?: unknown; racks?: unknown; prices?: unknown };
+  let data: { forge?: unknown; builds?: unknown; racks?: unknown; prices?: unknown; favorites?: unknown };
   try {
     data = JSON.parse(text);
   } catch {
@@ -32,5 +33,7 @@ export function restore(text: string): { builds: number; racks: number } | undef
   let racks = 0;
   for (const raw of [data.racks].flat()) { const rack = readRack(raw); if (rack && useRack.getState().adopt(landRack(rack))) racks += 1; }
   useForge.getState().setPrices({ ...readPrices(data.prices), ...useForge.getState().prices });
+  const { favorites, toggleFavorite } = useForge.getState();
+  for (const id of [data.favorites].flat().reverse()) if (typeof id === "string" && getPart(id) && !favorites.includes(id)) toggleFavorite(id);
   return { builds: useForge.getState().builds.length - before, racks };
 }

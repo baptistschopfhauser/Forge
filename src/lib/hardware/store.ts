@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { templateById, type Template } from "./templates";
-import { clearSlot, emptyBuild, install, retarget, toggleOwned } from "./mutate";
+import { blankParts, clearSlot, emptyBuild, install, retarget, toggleOwned } from "./mutate";
 import { partIds } from "./estimate";
 import { applyOwnPrices, type OwnPrices } from "./own-prices";
 import { DEFAULT_ENERGY, SERVER_ENERGY, type Energy } from "./power";
@@ -35,6 +35,12 @@ type State = {
   /** Stromannahmen, getrennt für Rechner und Dauerläufer. */
   energy: Record<"pc" | "server", Energy>;
   setEnergy: (kind: "pc" | "server", patch: Partial<Energy>) => void;
+  /** Gemerkte Teile, zuletzt gemerkte vorn. */
+  favorites: string[];
+  toggleFavorite: (id: string) => void;
+  /** Zuletzt angesehene Teile, über alle Arten. */
+  recent: string[];
+  look: (id: string) => void;
   prices: OwnPrices;
   setPrices: (prices: OwnPrices) => void;
   /** Ohne Preis gilt wieder der Richtpreis. */
@@ -58,6 +64,10 @@ export const useForge = create<State>()(
       hydrated: false,
       history: [],
       energy: { pc: DEFAULT_ENERGY, server: SERVER_ENERGY },
+      favorites: [],
+      toggleFavorite: (id) => set(({ favorites }) => ({ favorites: favorites.includes(id) ? favorites.filter((item) => item !== id) : [id, ...favorites] })),
+      recent: [],
+      look: (id) => set(({ recent }) => ({ recent: [id, ...recent.filter((item) => item !== id)].slice(0, 24) })),
       prices: {},
       setPrices: (prices) => {
         applyOwnPrices(prices);
@@ -143,13 +153,13 @@ export const useForge = create<State>()(
           : localStorage,
       ),
       skipHydration: true,
-      version: 1,
-      // Version 0 kannte nur ein Speicherkit je Build.
+      version: 2,
+      // Version 0 kannte nur ein Speicherkit je Build, Version 1 keine eigene Wasserkühlung.
       migrate: (saved) => {
         const state = saved as Pick<State, "builds" | "activeId" | "energy">;
-        return { ...state, builds: state.builds.map((build) => ({ ...build, parts: { ...build.parts, memory: [build.parts.memory ?? []].flat() } })) };
+        return { ...state, builds: state.builds.map((build) => ({ ...build, parts: { ...blankParts(), ...build.parts, memory: [build.parts.memory ?? []].flat() } })) };
       },
-      partialize: (state) => ({ builds: state.builds, activeId: state.activeId, energy: state.energy, prices: state.prices }),
+      partialize: (state) => ({ builds: state.builds, activeId: state.activeId, energy: state.energy, prices: state.prices, favorites: state.favorites, recent: state.recent }),
       merge: (saved, current) => {
         const state = { ...current, ...(saved as Partial<State>) };
         // Vor dem ersten Bild, sonst rechnen die Summen noch mit den Richtpreisen.

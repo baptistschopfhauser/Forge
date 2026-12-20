@@ -161,6 +161,7 @@ function StartForm() {
         {profile === "server"
           ? <Link to="/rack" search={{ neu: "1" }} className="btn btn-primary flex-1">Rack auswählen</Link>
           : <button type="submit" className="btn btn-primary flex-1">{guided ? "Vorschlag bauen" : template ? "Mit Vorlage anfangen" : "Anfangen"}</button>}
+        {SUGGESTABLE.includes(profile) && <Link to="/schritte" search={{ profil: profile, ziel: resolution, budget: amount || undefined }} className="btn flex-1">Schritt für Schritt wählen</Link>}
         <Link to="/bauen" search={{ neu: "1", profil: profile, ziel: resolution, budget: guided && !storage && amount ? amount : undefined }} className="btn flex-1">{profile === "server" ? "Nur einen Server bauen" : "Selbst zusammenstellen"}</Link>
       </div>
       {message && <p role="alert" className="text-sm text-warn">{message}</p>}

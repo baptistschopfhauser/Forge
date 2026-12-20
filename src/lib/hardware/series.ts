@@ -17,6 +17,12 @@ const thermalright = (page: string) => `https://www.thermalright.com/product/${p
 const deepcool = (page: string) => `https://www.deepcool.com/products/Cooling/${page}.shtml`;
 const fractal = (page: string) => `https://www.fractal-design.com/products/${page}/`;
 
+const asusBoard = (page: string) => `https://www.asus.com/motherboards-components/motherboards/${page}/techspec/`;
+const rogBoard = (page: string) => `https://rog.asus.com/motherboards/rog-strix/${page}/spec/`;
+const msiBoard = (page: string) => `https://www.msi.com/Motherboard/${page}/Specification`;
+const gigabyteBoard = (page: string) => `https://www.gigabyte.com/Motherboard/${page}/sp`;
+const amd = (page: string) => `https://www.amd.com/en/products/processors/desktops/ryzen/${page}.html`;
+
 const fractalCase = (page: string) => fractal(`cases/${page}`);
 const lianli = (page: string) => `https://lian-li.com/product/${page}/`;
 const nzxt = (page: string) => `https://support.nzxt.com/hc/en-us/articles/${page}`;
@@ -36,13 +42,42 @@ const RAM_FREE = { ramClearanceMm: undefined };
  * Bei Gehäusen gilt der Platz mit eingebauten Frontlüftern, wo der Hersteller beides nennt.
  */
 const SERIES: Partial<Record<Part["category"], Row[]>> = {
+  cpu: [
+    [/^AMD Ryzen 5 7500X3D$/, amd("7000-series/amd-ryzen-5-7500x3d")],
+    [/^AMD Ryzen 5 9500F$/, amd("9000-series/amd-ryzen-5-9500f")],
+  ],
+  motherboard: [
+    [/^ASUS TUF GAMING X870-PLUS WIFI$/, asusBoard("tuf-gaming/tuf-gaming-x870-plus-wifi")],
+    [/^ASUS TUF GAMING B850M-PLUS WIFI$/, asusBoard("tuf-gaming/tuf-gaming-b850m-plus-wifi")],
+    [/^ASUS PRIME B850M-A WIFI$/, asusBoard("prime/prime-b850m-a-wifi")],
+    [/^ASUS PRIME X870-P WIFI$/, asusBoard("prime/prime-x870-p-wifi")],
+    [/^ASUS PRIME H810M-A WIFI$/, asusBoard("prime/prime-h810m-a-wifi")],
+    [/^ASUS PRIME B860M-A WIFI$/, asusBoard("prime/prime-b860m-a-wifi")],
+    [/^ASUS ROG STRIX B850-I GAMING WIFI$/, rogBoard("rog-strix-b850-i-gaming-wifi")],
+    [/^ASUS ROG STRIX X870E-E GAMING WIFI$/, rogBoard("rog-strix-x870e-e-gaming-wifi")],
+    [/^MSI MPG X870E CARBON WIFI$/, msiBoard("MPG-X870E-CARBON-WIFI")],
+    [/^MSI PRO B850-P WIFI$/, msiBoard("PRO-B850-P-WIFI")],
+    [/^Gigabyte X870 EAGLE WIFI7$/, gigabyteBoard("X870-EAGLE-WIFI7-rev-1x")],
+    [/^Gigabyte B850I AORUS PRO$/, gigabyteBoard("B850I-AORUS-PRO-rev-11")],
+    [/^ASRock X870 Steel Legend WiFi$/, "https://www.thefpsreview.com/motherboard/asrock-x870-steel-legend-wifi/"],
+    [/^ASRock X870E Nova WiFi$/, "https://www.thefpsreview.com/motherboard/asrock-x870e-nova-wifi/"],
+  ],
+  storage: [
+    [/^Kingston Fury Renegade G5 /, "https://www.kingston.com/en/ssd/gaming/kingston-fury-renegade-g5-nvme-m2-ssd"],
+  ],
+  gpu: [
+    [/^Intel Arc Pro B50$/, "https://www.intel.com/content/www/us/en/products/sku/242615/intel-arc-pro-b50-graphics/specifications.html"],
+  ],
   memory: [
+    [/^Corsair Dominator Titanium /, "https://help.corsair.com/hc/en-us/articles/34381966388881-RAM-Memory-Module-Dimensions"],
+    [/^Kingston Fury Renegade RGB /, "https://kingston.com/en/memory/gaming/fury-renegade-ddr5-rgb"],
+    [/^ADATA XPG Lancer Blade /, "https://www.xpg.com/us/xpg/dram-modules-lancer-blade-rgb-ddr5?tab=spec"],
     [/^Corsair Vengeance RGB .*DDR5/, CORSAIR_D5, { heightMm: 44 }],
     [/^Corsair Vengeance .*DDR5/, CORSAIR_D5, { heightMm: 35 }],
     [/^Corsair Vengeance RGB .*DDR4/, CORSAIR_D4, { heightMm: 44.8 }],
-    [/^Corsair (Vengeance|LPX) .*DDR4/, CORSAIR_D4, { heightMm: 33.5 }],
-    [/^G\.Skill (Ripjaws|Flare X5) .*DDR5/, GSKILL, { heightMm: 33 }],
-    [/^G\.Skill Ripjaws .*DDR4/, GSKILL, { heightMm: 42 }],
+    [/^Corsair Vengeance .*DDR4/, CORSAIR_D4, { heightMm: 33.5 }],
+    [/^G\.Skill (Ripjaws S5|Flare X5) .*DDR5/, GSKILL, { heightMm: 33 }],
+    [/^G\.Skill Ripjaws V .*DDR4/, GSKILL, { heightMm: 42 }],
     [/^G\.Skill Trident Z5 /, GSKILL, { heightMm: 44 }],
     [/^Kingston Fury Beast RGB .*DDR5/, kingston("ddr5-rgb"), { heightMm: 42.2 }],
     [/^Kingston Fury Beast .*DDR5/, kingston("ddr5"), { heightMm: 34.9 }],
@@ -56,6 +91,19 @@ const SERIES: Partial<Record<Part["category"], Row[]>> = {
     [/^Patriot Viper Xtreme .*DDR5/, "https://viper.patriotmemory.com/products/xtreme5-ddr5-performance-ram", { heightMm: 44 }],
   ],
   psu: [
+    [/^Corsair RMx SHIFT 850W/, "https://www.corsair.com/de/en/explorer/diy-builder/power-supply-units/corsair-rmx-shift-series/", { lengthMm: 160 }],
+    [/^Corsair RMx SHIFT/, "https://www.corsair.com/de/en/explorer/diy-builder/power-supply-units/corsair-rmx-shift-series/"],
+    [/^Corsair CX /, "https://www.corsair.com/explorer/diy-builder/power-supply-units/cx-atx-3-1-series/"],
+    [/^be quiet! Pure Power 13 M 1000W/, bequiet("powersupply/5932")],
+    [/^be quiet! Pure Power 13 M/, bequiet("powersupply/5933")],
+    [/^Seasonic Vertex GX/, "https://seasonic.com/vertex-gx"],
+    [/^Seasonic Core GX/, "https://seasonic.com/core-gx-atx-3-2024/"],
+    [/^ASUS ROG Strix Gold/, "https://rog.asus.com/power-supply-units/rog-strix/rog-strix-850g/spec/"],
+    [/^ASUS ROG Strix Platinum/, "https://rog.asus.com/power-supply-units/rog-strix/rog-strix-1200p-gaming/spec/"],
+    [/^ASUS ROG Thor/, "https://rog.asus.com/power-supply-units/rog-thor/rog-thor-1200p3-gaming/spec/"],
+    [/^Montech Century II/, "https://www.montechpc.com/century-ii-1050w"],
+    [/^Lian Li EDGE Gold/, lianli("edge-gold")],
+    [/^MSI MPG A-GS/, "https://www.msi.com/Power-Supply/MPG-A1000GS-PCIE5/Specification"],
     [/^Corsair RMe /, "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-rme-series-2025/", { lengthMm: 140 }],
     [/^Corsair RM (650|750|850)W/, corsairPsu("WW_RM_Series_2021_QSG_Web_AA"), { lengthMm: 160 }],
     [/^Corsair RM750x/, corsairPsu("WW_RMx_Series_2021_QSG_Web_AD"), { lengthMm: 160 }],
@@ -89,6 +137,21 @@ const SERIES: Partial<Record<Part["category"], Row[]>> = {
     [/^Thermaltake Toughpower GF3 /, "https://thermaltakeusa.com/products/toughpower-gf3-1000w-gold-tt-premium-edition-ps-tpd-1000fnfagu-4", { lengthMm: 160 }],
   ],
   cooler: [
+    [/^Noctua NH-D15 G2$/, "https://noctua.at/en/nh-d15-g2/specification"],
+    [/^Thermalright Assassin X 120 SE$/, thermalright("assassin-x-120-refined-se-plus")],
+    [/^Thermalright Royal Pretor 130$/, thermalright("royal-pretor-130")],
+    [/^be quiet! Dark Rock Elite$/, bequiet("cpucooler/4467")],
+    [/^be quiet! Pure Rock Pro 3$/, bequiet("cpucooler/5599")],
+    [/^Endorfy Fera 5 Dual Fan$/, "https://endorfy.com/en/product/fera-5-dual-fan/"],
+    [/^Deepcool AG400 Digital$/, deepcool("cpuaircoolers/AG400-DIGITAL-Temperature-Display-Cooler-1851-1700-AM5/2023/17686")],
+    [/^Deepcool AG400$/, deepcool("cpuaircoolers/GAMMAXX-AG400-Single-Tower-CPU-Cooler-1851-1700-AM5/2024/15898")],
+    [/^Arctic Liquid Freezer III Pro/, "https://support.arctic.de/products/liquid-freezer-iii-pro-360"],
+    [/^be quiet! Light Loop 360$/, bequiet("watercooler/5184")],
+    [/^Lian Li HydroShift II/, lianli("hydroshift-ii")],
+    [/^Thermalright Aqua Elite 360 V3$/, thermalright("aqua-elite-360-v3")],
+    [/^MSI MAG CORELIQUID A13 360$/, "https://www.msi.com/Liquid-Cooling/MAG-CORELIQUID-A13-360/Specification"],
+    [/^NZXT Kraken Elite 280 RGB$/, "https://nzxt.com/products/kraken-280-elite-rgb"],
+    [/^Corsair iCUE Titan 360$/, "https://www.corsair.com/ca/en/p/cpu-coolers/cw-9061018-ww/icue-link-titan-360-rx-rgb-aio-liquid-cpu-cooler-cw-9061018-ww"],
     [/^Noctua NH-D15$/, noctua("nh-d15"), { heightMm: 168, ramClearanceMm: 32 }],
     [/^Noctua NH-D15S$/, noctua("nh-d15s"), { heightMm: 160, ramClearanceMm: 66 }],
     [/^Noctua NH-D12L$/, noctua("nh-d12l"), { heightMm: 145, ...RAM_FREE }],
@@ -140,6 +203,9 @@ const SERIES: Partial<Record<Part["category"], Row[]>> = {
     [/^Fractal Lumen S36$/, fractal("water-cooling/lumen/lumen-s36/lumen-s36")],
   ],
   fan: [
+    [/^Arctic P14 Pro/, "https://hwbusters.com/cooling/arctic-p14-pro-pst-140mm-fan-review/"],
+    [/^Lian Li UNI TL120/, lianli("uni-fan-tl")],
+    [/^Lian Li UNI P28/, lianli("uni-fan-p28")],
     [/^Arctic P12 Max/, "https://www.arctic.de/us/P12-Max/ACFAN00280A", { rpm: 3300 }],
     [/^Arctic P12 Slim/, "https://www.arctic.de/us/P12-Slim-PWM-PST/ACFAN00187A", { rpm: 2100 }],
     [/^Arctic P14 Max/, "https://www.arctic.de/en/P14-Max/ACFAN00287A", { rpm: 2800 }],

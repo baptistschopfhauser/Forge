@@ -21,6 +21,16 @@ export function StatusIcon({ severity, className }: { severity: Severity; classN
   return <Icon role="img" aria-label={label} className={cn("size-4 shrink-0", text, className)} />;
 }
 
+/** Holt die aktive Wahl einer waagrecht scrollenden Zeile ins Bild. */
+export function useCentered<T extends HTMLElement>(value: unknown, selector: string) {
+  const row = useRef<T>(null);
+  useEffect(() => {
+    const active = row.current?.querySelector<HTMLElement>(selector);
+    if (active) row.current!.scrollLeft = active.offsetLeft - (row.current!.clientWidth - active.clientWidth) / 2;
+  }, [value, selector]);
+  return row;
+}
+
 /** Auswahl aus wenigen Möglichkeiten, eine ist immer aktiv. */
 export function Segmented<T extends string>({ label, value, options, onChange, className }: {
   label: string;
@@ -29,12 +39,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   onChange: (value: T) => void;
   className?: string;
 }) {
-  const row = useRef<HTMLDivElement>(null);
-  // Auf schmalen Bildschirmen läge die aktive Wahl sonst außerhalb des Bildes.
-  useEffect(() => {
-    const active = row.current?.querySelector<HTMLElement>("[aria-pressed=true]");
-    if (active) row.current!.scrollLeft = active.offsetLeft - (row.current!.clientWidth - active.clientWidth) / 2;
-  }, [value]);
+  const row = useCentered<HTMLDivElement>(value, "[aria-pressed=true]");
   return (
     <div ref={row} role="group" aria-label={label} className={cn("scroll-x relative inline-flex max-w-full rounded-md border border-line bg-canvas p-0.5", className)}>
       {options.map((option) => (
@@ -50,6 +55,21 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
         </button>
       ))}
     </div>
+  );
+}
+
+/** Schritte einer Anleitung, der aktive rückt ins Bild. */
+export function StepBar<T extends string>({ steps, active, onPick }: { steps: { id: T; label: string; done?: boolean; disabled?: boolean }[]; active: T | undefined; onPick: (id: T) => void }) {
+  const bar = useCentered<HTMLElement>(active, "[aria-current=step]");
+  return (
+    <nav ref={bar} aria-label="Schritte" className="scroll-x relative mt-3 flex gap-1 lg:flex-wrap">
+      {steps.map(({ id, label, done, disabled }) => (
+        <button key={id} type="button" aria-current={id === active ? "step" : undefined} disabled={disabled} onClick={() => onPick(id)}
+          className={cn("flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm disabled:opacity-40", id === active ? "bg-surface-2 text-fg" : "text-muted hover:text-fg")}>
+          {done && <Check className="size-4 text-ok" />}{label}
+        </button>
+      ))}
+    </nav>
   );
 }
 

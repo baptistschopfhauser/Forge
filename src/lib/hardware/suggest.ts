@@ -1,13 +1,14 @@
 import { NEW_BY } from "./catalog";
-import { auditBuild, previewFit, verdict } from "./compatibility";
-import { fpsTable, totalPrice, workTable } from "./estimate";
+import { auditBuild, checkBuild, previewFit, verdict } from "./compatibility";
+import { powerValues, totalPrice } from "./estimate";
+import { loopState } from "./loop";
 import { blankParts, install } from "./mutate";
 import { powerDraw, SERVER_ENERGY, yearlyCost } from "./power";
 import { diskChoices } from "./rack-plan";
 import { resolve } from "./resolve";
 import type { SharedBuild } from "./share";
 import { tb } from "./specs";
-import type { Build, CasePart, Cooler, Cpu, FormFactor, Gpu, Motherboard, Part, ProfileId, Resolution, SlotKey, Socket, Storage } from "./types";
+import type { Build, CasePart, Cooler, Cpu, Fan, FormFactor, Gpu, LoopPart, Motherboard, Part, ProfileId, Resolution, SlotKey, Socket, Storage } from "./types";
 
 /** Profile, für die sich aus Budget und Auflösung ein Rechner ableiten lässt. */
 export const SUGGESTABLE: ProfileId[] = ["gaming", "creator", "sff", "htpc"];
@@ -20,8 +21,8 @@ export type Loss = 0 | 1 | 2;
 export const PLATFORMS: Socket[] = ["AM5", "AM4", "LGA1851", "LGA1700"];
 /** Baureihen, die Ende 2026 noch regulär im Handel sind. */
 export const CURRENT = /RTX 50\d\d|RX 90\d\d|Arc B\d/i;
-const FORMS: Partial<Record<ProfileId, FormFactor[]>> = { sff: ["ITX"], htpc: ["ITX"] };
-const STYLES: Partial<Record<ProfileId, CasePart["style"][]>> = { sff: ["sff"], htpc: ["htpc", "sff"], creator: ["silent", "workstation", "gaming"] };
+export const FORMS: Partial<Record<ProfileId, FormFactor[]>> = { sff: ["ITX"], htpc: ["ITX"] };
+export const STYLES: Partial<Record<ProfileId, CasePart["style"][]>> = { sff: ["sff"], htpc: ["htpc", "sff"], creator: ["silent", "workstation", "gaming"] };
 
 /** Nur Teile, die für ihren Preis niemand schlägt. `fits` ist teuer und läuft deshalb nur für Teile, die stark genug sind. */
 export function front<T extends Part>(parts: T[], strength: (part: T) => number, fits: (part: T) => boolean = () => true): T[] {
@@ -49,10 +50,7 @@ export function suggestBuild({ profile, resolution, budget }: { profile: Profile
   const side = Math.min(budget, 4000);
   // Kühler und Netzteil kosten mindestens so viel. Was damit schon zu teuer ist, braucht keine Kühlersuche mehr.
   const rest = Math.min(...NEW_BY.cooler.map((part) => part.price)) + Math.min(...NEW_BY.psu.map((part) => part.price));
-  const strength = (build: Build) => {
-    const values = profile === "creator" ? workTable(build).map((row) => row.score) : fpsTable(build).rows.map((row) => row.fps);
-    return values.reduce((sum, value) => sum + Math.log(value), 0);
-  };
+  const strength = (build: Build) => powerValues(build).reduce((sum, value) => sum + Math.log(value), 0);
 
   // Erst aktuelle Grafikkarten und gut ausgestattete Nebenteile, dann sparsamer, zuletzt auch ältere Karten.
   for (const [thrift, current] of [[1, true], [0.6, true], [0.3, true], [0.3, false]] as const) {
@@ -146,4 +144,38 @@ export function suggestStorage({ profile, space, loss }: { profile: ProfileId; s
   if (!best) return undefined;
   const spare = ["ohne Reserve", "eine Platte Reserve", "zwei Platten Reserve"][loss];
   return { name: `${profile === "nas" ? "NAS" : "Homeserver"} mit ${tb(best.usable)}, ${spare}`, profile, resolution: best.build.resolution, parts: best.build.parts };
+}
+
+/** Ergänzt einen Kreislauf um alles, was fehlt: je Lücke das günstigste Teil, das keinen neuen Hinweis auslöst. Geht es nicht auf, kommt nichts. */
+export function completeLoop(build: Build): Build | undefined {
+  let next = build;
+  const state = () => loopState(resolve(next));
+  // Zu wenig Fläche zählt nicht, sonst scheitert schon der erste von mehreren Radiatoren daran.
+  const serious = (target: Build) => checkBuild(target).filter((finding) => (finding.severity === "block" || finding.severity === "warn") && finding.id !== "loop-heat").length;
+  const add = (slot: "loop" | "fans", pool: Part[]) => {
+    const before = serious(next);
+    // Ein voller Steckplatz nimmt nichts mehr an, sonst liefe die Suche endlos.
+    const found = pool.map((part) => install(next, slot, part.id)).find((target) => target.parts[slot].length > next.parts[slot].length && serious(target) <= before);
+    if (found) next = found;
+    return !!found;
+  };
+  const loop = (test: (part: LoopPart) => boolean) => (NEW_BY.loop as LoopPart[]).filter(test).sort((a, b) => a.price - b.price);
+  const { cpu, gpu } = resolve(next);
+
+  if (cpu && !state().cpuBlocks.length) add("loop", loop((part) => part.kind === "cpublock" && !!part.sockets?.includes(cpu.socket)));
+  if (gpu && !state().gpuBlocks.length) add("loop", loop((part) => part.kind === "gpublock" && !!part.cards?.includes(gpu.id)));
+  // Erst der größte Radiator, der noch eine Seite findet, dann der nächste, bis die Fläche reicht.
+  const slim = loop((part) => part.kind === "radiator" && (part.thickMm ?? 0) <= 30).sort((a, b) => (b.radiatorMm ?? 0) - (a.radiatorMm ?? 0) || a.price - b.price);
+  while ((!state().radiators.length || state().capacity < state().heat) && add("loop", slim));
+  // Die kleinste Pumpe ist für flache Rechner gedacht und schafft keinen Kreislauf mit zwei Blöcken.
+  if (!state().pumps.length) add("loop", loop((part) => part.kind === "pump" && part.watt >= 10));
+  if (!state().tubes.length) add("loop", loop((part) => part.kind === "tube" && part.bore === (state().bore ?? "16/10")));
+  while (state().plugs < state().ports && add("loop", loop((part) => part.kind === "fitting" && part.bore === state().bore)));
+  if (state().gaps.some((gap) => gap.kind === "fluid")) add("loop", loop((part) => part.kind === "fluid"));
+  for (let gap = state().blow[0]; gap; gap = state().blow[0]) {
+    const left = gap.need - gap.have;
+    const fans = (NEW_BY.fan as Fan[]).filter((fan) => fan.size === gap.size && fan.pack <= left).sort((a, b) => b.pack - a.pack || a.price - b.price);
+    if (!add("fans", fans)) break;
+  }
+  return state().gaps.length || state().blow.length ? undefined : next;
 }

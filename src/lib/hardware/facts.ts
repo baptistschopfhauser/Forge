@@ -1,7 +1,7 @@
 import { chipset } from "./chips";
 import { measuredModel } from "./part-visuals";
 import type { Resolved } from "./resolve";
-import type { CasePart, Check, Expansion, Gpu, Motherboard, Part, Psu, Storage } from "./types";
+import type { CasePart, Check, Expansion, Gpu, Monitor, Motherboard, Part, Psu, Resolution, Storage } from "./types";
 
 export type Basis = NonNullable<Check["basis"]>;
 export const BASIS_LABEL: Record<Basis, string> = {
@@ -27,8 +27,8 @@ export function gpuPlugs(gpu: Gpu): { v12: number; pin8: number } {
   return { v12: 0, pin8: gpu.pin8 ?? Math.ceil((gpu.tdp - 60) / 150) };
 }
 
-/** Karten mit halber Höhe. Alles bis 185 mm im Katalog ist so gebaut. */
-export const lowProfile = (gpu: Gpu) => /low profile|\bLP\b/i.test(gpu.name) || (gpu.slots <= 2 && gpu.lengthMm <= 185);
+/** Karten mit halber Höhe. Alles bis 185 mm im Katalog ist so gebaut, außer den kurzen ITX-Karten. */
+export const lowProfile = (gpu: Gpu) => /low profile|\bLP\b/i.test(gpu.name) || (gpu.slots <= 2 && gpu.lengthMm <= 185 && !/\bITX\b/.test(gpu.name));
 
 export function slotCovers(box: CasePart): number {
   if (box.slotCovers) return box.slotCovers;
@@ -79,6 +79,15 @@ export function diskLine(drive: Storage): { label: string; desktop: boolean; bay
 }
 
 /** Reine SATA-Karte: einfache Kabel statt Verteiler, spricht weder SAS-Laufwerke noch einen Expander an. */
+/** M.2-Plätze auf dem Board und auf Adapterkarten. */
+export const m2Slots = (board: Pick<Motherboard, "m2"> | undefined, cards: Expansion[]) => (board?.m2 ?? 0) + cards.reduce((sum, card) => sum + (card.extraM2 ?? 0), 0);
+
+/** Zielauflösung, der die Pixelzahl eines Monitors am nächsten kommt. */
+export const resolutionOf = ({ px: [w, h] }: Pick<Monitor, "px">): Resolution => (w * h < 3e6 ? "1080" : w * h < 6e6 ? "1440" : "4k");
+
+export const WHITE = /weiß|white|\bwht\b|snow|\bice\b/i;
+export const isWhite = ({ name }: Pick<Part, "name">) => WHITE.test(name) || /edge ti\b|\d-W$/i.test(name);
+
 export const sataOnly = (card: Expansion) => card.kind === "hba" && !/SAS/i.test(card.ports);
 
 /** Interner Anschluss eines HBA und wie viele Laufwerke ein Verteilerkabel daran versorgt. */
@@ -114,12 +123,25 @@ export function partGrams(part: Part): number {
       return { ATX: 1600, "1U": 1300, "2U": 1700, CRPS: 900, Supermicro: 900, SFX: 800, "SFX-L": 800 }[part.form];
     case "fan":
       return part.pack * (part.size === 140 ? 180 : 140);
+    case "loop":
+      switch (part.kind) {
+        case "cpublock": return 540;
+        case "gpublock": return 1300;
+        case "pump": return 900 + (part.ml ?? 0);
+        // Anker: HPE-45 mit 360 mm wiegt 1248 g.
+        case "radiator": return Math.round((1248 * (part.radiatorMm ?? 0) * (part.thickMm ?? 30)) / (360 * 45));
+        case "tube": return 400;
+        case "fitting": return 30 * (part.count ?? 1);
+        default: return 1050;
+      }
     case "expansion":
       return 80;
+    case "monitor":
+      return Math.round(part.inch * 190);
   }
 }
 
 /** Gewicht des fertigen Rechners. */
-export function rigGrams({ cpu, board, memory, gpu, cooler, box, psu, storage, fans, expansion }: Resolved): number {
-  return [cpu, board, memory, gpu, cooler, box, psu, ...storage, ...fans, ...expansion].reduce((sum, part) => sum + (part ? partGrams(part) : 0), 0);
+export function rigGrams({ cpu, board, memory, gpu, cooler, box, psu, storage, fans, loop, expansion }: Resolved): number {
+  return [cpu, board, memory, gpu, cooler, box, psu, ...storage, ...fans, ...loop, ...expansion].reduce((sum, part) => sum + (part ? partGrams(part) : 0), 0);
 }

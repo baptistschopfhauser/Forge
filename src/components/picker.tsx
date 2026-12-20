@@ -1,41 +1,27 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Check, ExternalLink, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { getPart, PARTS_BY } from "@/lib/hardware/catalog";
 import { previewFit, type Fit } from "@/lib/hardware/compatibility";
-import { facetGroups, partWatts, passesFacets } from "@/lib/hardware/facets";
+import { facetGroups, facetTest } from "@/lib/hardware/facets";
+import { loopState } from "@/lib/hardware/loop";
 import { isMulti } from "@/lib/hardware/mutate";
 import { SLOT_LABEL } from "@/lib/hardware/profiles";
 import { fuzzyAll } from "@/lib/hardware/search-text";
-import { blurb, eur } from "@/lib/hardware/specs";
+import { resolve } from "@/lib/hardware/resolve";
+import { compareParts, firstSort, sortsFor } from "@/lib/hardware/sorting";
+import { blurb, eur, geizhals, LOOP_KIND } from "@/lib/hardware/specs";
 import { useActiveBuild, useForge } from "@/lib/hardware/store";
 import type { Part, SlotKey } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
 import { PartImage, PartPhoto } from "./part-photo";
 import { SpecTable, SwapPreview } from "./part-change";
+import { FavoriteButton } from "./part-marks";
 import { Sheet, StatusIcon } from "./ui";
 
 const slotParts = (slot: SlotKey): Part[] => PARTS_BY[slot === "fans" ? "fan" : slot];
 const PAGE = 40;
 const NONE: string[] = [];
-
-const SORTS = [["fit", "Passung"], ["asc", "Preis aufsteigend"], ["desc", "Preis absteigend"], ["power", "Leistung"], ["watt", "Verbrauch"], ["name", "Name"]] as const;
-type Sort = (typeof SORTS)[number][0];
-
-/** Wonach "Leistung" je Teileart sortiert. */
-function strength(part: Part): number {
-  switch (part.category) {
-    case "cpu": return part.score;
-    case "gpu": return part.tier;
-    case "memory": return part.sizeGb * 1e5 + part.speed;
-    case "storage": return part.capacityGb;
-    case "psu": return part.watts;
-    case "cooler": return part.tdpRating;
-    case "case": return part.maxGpuMm;
-    case "motherboard": return { entry: 0, mid: 1, high: 2, extreme: 3 }[part.vrm];
-    case "fan": return part.rpm;
-    case "expansion": return part.pcie;
-  }
-}
+const GROUP = { favorite: "Favoriten", recent: "Zuletzt angesehen", rest: "Alle anderen" };
 
 export function FitLine({ fit }: { fit: Fit }) {
   const severity = fit.open ? "open" : fit.severity;
@@ -65,13 +51,26 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("alle");
   const [onlyFit, setOnlyFit] = useState(true);
-  const [sort, setSort] = useState<Sort>("fit");
-  const [facets, setFacets] = useState<Record<string, string>>({});
+  const [sort, setSort] = useState(() => firstSort(slot));
+  // Beim Kreislauf zeigt die Liste gleich, was als Nächstes fehlt.
+  const [facets, setFacets] = useState<Record<string, string>>(() => {
+    const old = getPart(from);
+    const kind = slot !== "loop" ? undefined : old?.category === "loop" ? old.kind : loopState(resolve(build)).gaps[0]?.kind;
+    return { kind: kind ?? "alle" };
+  });
   const [shown, setShown] = useState(PAGE);
   const [focusId, setFocusId] = useState<string>();
   const [filters, setFilters] = useState(false);
   const [added, setAdded] = useState("");
   const search = useRef<HTMLInputElement>(null);
+  const look = useForge((state) => state.look);
+  // Beim Öffnen festgehalten, sonst springen die Zeilen beim Anklicken.
+  const [marks] = useState(() => {
+    const { favorites, recent } = useForge.getState();
+    const mine = new Set(slotParts(slot).map((part) => part.id));
+    const favorite = favorites.filter((id) => mine.has(id));
+    return { favorite, recent: recent.filter((id) => mine.has(id) && !favorite.includes(id)).slice(0, 3) };
+  });
   const multi = isMulti(slot) && !from;
   const installed = isMulti(slot) ? build.parts[slot] : NONE;
   const current = getPart(isMulti(slot) ? from : build.parts[slot]);
@@ -82,25 +81,23 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
     if (window.matchMedia("(pointer: fine)").matches) search.current?.focus();
   }, []);
 
+  const grouped = !term && marks.favorite.length + marks.recent.length > 0;
+  const group = ({ id }: Part) => (!grouped ? "rest" : marks.favorite.includes(id) ? "favorite" : marks.recent.includes(id) ? "recent" : "rest");
+
   // Die Passform hängt nur am Build, nicht an Suche oder Filter.
   const ranked = useMemo(() => slotParts(slot).map((part) => ({ part, fit: previewFit(build, slot, part.id, from) })), [slot, build, from]);
   const rows = useMemo(() => {
-    // Beim Dazukaufen steht vorn, was schon im Build steckt, danach zählt die Anzahl der Einwände. Gebrauchtes kommt zuletzt.
-    const score = ({ part, fit }: { part: Part; fit: Fit }) =>
-      (fit.severity === "block" ? 100 : multi && installed.includes(part.id) ? -1 : (fit.warnings ?? 0) + (part.gone ? 50 : 0));
+    // Beim Dazukaufen steht vorn, was schon im Build steckt. Unpassendes kommt zuletzt.
+    const place = ({ part, fit }: { part: Part; fit: Fit }) => (fit.severity === "block" ? 1 : multi && installed.includes(part.id) ? -1 : fit.second ? 0.5 : 0);
+    const compare = compareParts(slot, sort);
+    const passes = facetTest(slot, facets);
+    const order = { favorite: 0, recent: 1, rest: 2 };
     return ranked
       .filter(({ part, fit }) =>
-        (!onlyFit || fit.severity !== "block") && (brand === "alle" || part.brand === brand) && passesFacets(part, slot, facets) &&
+        (!onlyFit || fit.severity !== "block") && (brand === "alle" || part.brand === brand) && passes(part) &&
         (!term || fuzzyAll(`${part.brand} ${part.name} ${part.modelNumber ?? ""} ${blurb(part)}`, term)))
-      .sort((a, b) => {
-        if (sort === "asc") return a.part.price - b.part.price;
-        if (sort === "desc") return b.part.price - a.part.price;
-        if (sort === "name") return a.part.name.localeCompare(b.part.name, "de");
-        if (sort === "watt") return partWatts(a.part) - partWatts(b.part);
-        if (sort === "power") return strength(b.part) - strength(a.part) || a.part.price - b.part.price;
-        return score(a) - score(b) || a.part.price - b.part.price;
-      });
-  }, [ranked, term, brand, onlyFit, sort, facets, slot, multi, installed]);
+      .sort((a, b) => order[group(a.part)] - order[group(b.part)] || place(a) - place(b) || compare(a.part, b.part));
+  }, [ranked, term, brand, onlyFit, sort, facets, slot, multi, installed, grouped, marks]);
   const brands = useMemo(() => [...new Set(slotParts(slot).map((part) => part.brand))].sort((a, b) => a.localeCompare(b, "de")), [slot]);
   const groups = facetGroups(slot);
   const active = Number(brand !== "alle") + Object.values(facets).filter((value) => value !== "alle").length;
@@ -112,6 +109,21 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
     else onClose();
   };
 
+  // Passt von dem, was die Liste zeigt, nach dem Einbau nichts mehr dazu, ist die Auswahl fertig.
+  const counted = useRef(installed.length);
+  useEffect(() => {
+    if (installed.length === counted.current) return;
+    counted.current = installed.length;
+    if (slot === "loop") {
+      const { gaps } = loopState(resolve(build));
+      if (!gaps.length) onClose();
+      else if (!gaps.some((gap) => gap.kind === facets.kind)) {
+        setFacets({ kind: gaps[0].kind });
+        setShown(PAGE);
+      }
+    } else if (multi && !rows.some(({ fit }) => fit.severity !== "block")) onClose();
+  }, [installed, rows, multi, onClose, slot, build, facets]);
+
   return (
     <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
       <div className="flex min-h-0 min-w-0 flex-col">
@@ -121,15 +133,16 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
             <input ref={search} type="search" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }} aria-label="Teile durchsuchen"
               placeholder="Name, Marke, Sockel, GB oder Watt" className="h-11 w-full min-w-0 bg-transparent outline-none" />
           </label>
-          <div className="flex gap-2">
+          {slot === "loop" && multi && <LoopKinds build={build} kind={facets.kind} onKind={(kind) => { setFacets({ kind }); setShown(PAGE); }} />}
+          <div className="flex flex-wrap gap-2">
             <button type="button" aria-pressed={onlyFit} className={cn("btn px-3", onlyFit && "border-fg")} onClick={() => setOnlyFit((value) => !value)}>
               <StatusIcon severity={onlyFit ? "ok" : "open"} />Nur passende
             </button>
             <button type="button" aria-expanded={filters} className="btn px-3" onClick={() => setFilters((value) => !value)}>
               <SlidersHorizontal className="size-4" />Filter{active ? ` (${active})` : ""}
             </button>
-            <select aria-label="Sortierung" value={sort} onChange={(event) => setSort(event.target.value as Sort)} className="field min-w-0 flex-1 px-2">
-              {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            <select aria-label="Sortierung" value={sort} onChange={(event) => { setSort(event.target.value); setShown(PAGE); }} className="field min-w-0 flex-1 basis-full px-2 sm:basis-0">
+              {sortsFor(slot).map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
             </select>
           </div>
           {filters && (
@@ -147,16 +160,21 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
               ))}
             </div>
           )}
-          <p role="status" className="text-xs text-muted">{added ? `${added}. ` : ""}{rows.length.toLocaleString("de")} von {ranked.length.toLocaleString("de")} Teilen</p>
+          <div className="flex items-center justify-between gap-3">
+            <p role="status" className="text-xs text-muted">{added ? `${added}. ` : ""}{rows.length.toLocaleString("de")} von {ranked.length.toLocaleString("de")} Teilen</p>
+            {added && <button type="button" className="btn btn-primary shrink-0 px-4" onClick={onClose}>Fertig</button>}
+          </div>
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {rows.slice(0, shown).map(({ part, fit }) => {
+          {rows.slice(0, shown).map(({ part, fit }, index) => {
             const open = picked?.part.id === part.id;
+            const first = grouped && (!index || group(rows[index - 1].part) !== group(part));
             return (
               <li key={part.id} className={cn("border-b border-line", open && "bg-surface")}>
-                <div className="flex items-center gap-1 pr-2">
-                  <button type="button" aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3 text-left hover:bg-surface"
-                    onClick={() => setFocusId(open && focusId ? undefined : part.id)}>
+                {first && <p className="border-b border-line bg-surface-2 px-3 py-1.5 text-xs text-muted">{GROUP[group(part)]}</p>}
+                <div className="relative flex items-center gap-1 pr-2 hover:bg-surface">
+                  <button type="button" aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3 text-left after:absolute after:inset-0"
+                    onClick={() => { setFocusId(open && focusId ? undefined : part.id); look(part.id); }}>
                     <PartPhoto part={part} className="size-16 shrink-0 rounded-md" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs text-muted">{part.brand}{part.id === current?.id || installed.includes(part.id) ? ", eingebaut" : ""}</span>
@@ -166,7 +184,8 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
                     </span>
                     <span className="self-start font-mono text-sm tabular-nums">{eur(part.price)}</span>
                   </button>
-                  <button type="button" className="btn w-11 shrink-0 px-0" aria-label={`${part.name} einbauen`} onClick={() => choose(part)}><Plus className="size-4" /></button>
+                  <FavoriteButton part={part} className="relative z-10 shrink-0" />
+                  <button type="button" className="btn relative z-10 w-11 shrink-0 px-0" aria-label={`${part.name} einbauen`} onClick={() => choose(part)}><Plus className="size-4" /></button>
                 </div>
                 {focusId === part.id && (
                   <div className="space-y-4 border-t border-line bg-canvas p-4 md:hidden">
@@ -202,6 +221,24 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
   );
 }
 
+/** Die sieben Sorten eines Kreislaufs. Der Haken sagt, was schon genug da ist. */
+function LoopKinds({ build, kind, onKind }: { build: ReturnType<typeof useActiveBuild>; kind?: string; onKind: (kind: string) => void }) {
+  const resolved = resolve(build);
+  const { gaps } = loopState(resolved);
+  return (
+    <div role="group" aria-label="Art" className="flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
+      {Object.entries(LOOP_KIND).map(([id, label]) => {
+        const done = resolved.loop.some((part) => part.kind === id) && !gaps.some((gap) => gap.kind === id);
+        return (
+          <button key={id} type="button" aria-pressed={kind === id} className={cn("btn shrink-0 px-3", kind === id && "border-fg")} onClick={() => onKind(id)}>
+            {done && <Check className="size-4 text-ok" aria-label="vorhanden" />}{label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function Details({ build, slot, part, from, current, fit, multi, onChoose }: {
   build: ReturnType<typeof useActiveBuild>; slot: SlotKey; part: Part; from?: string; current?: Part; fit: Fit; multi: boolean; onChoose: () => void;
 }) {
@@ -210,6 +247,7 @@ function Details({ build, slot, part, from, current, fit, multi, onChoose }: {
       <div><FitLine fit={fit} />{fit.detail && <p className="mt-1 text-sm text-muted">{fit.detail}</p>}</div>
       <SwapPreview build={build} slot={slot} part={part} from={from} />
       {part.id !== current?.id && <button type="button" className="btn btn-primary w-full" onClick={onChoose}>{multi ? "Hinzufügen" : current ? "Tauschen" : "Einbauen"}</button>}
+      <a className="btn w-full" href={geizhals(part)} target="_blank" rel="noreferrer"><ExternalLink className="size-4" />Bestand bei Geizhals prüfen</a>
       <SpecTable part={part} against={current} />
     </>
   );

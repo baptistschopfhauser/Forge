@@ -1,6 +1,6 @@
 import { NEW_BY } from "./catalog";
 import { checkBuild } from "./compatibility";
-import { fpsTable, workTable } from "./estimate";
+import { fpsTable, powerValues } from "./estimate";
 import { ALL, install, spare } from "./mutate";
 import { resolve } from "./resolve";
 import { CURRENT, front, PLATFORMS } from "./suggest";
@@ -19,7 +19,7 @@ export type Upgrade = {
 
 /** Geometrisches Mittel über alle Spiele, für Kreative über alle Arbeiten. */
 export function strength(build: Build): number {
-  const values = build.profile === "creator" ? workTable(build).map((row) => row.score) : fpsTable(build).rows.map((row) => row.fps);
+  const values = powerValues(build);
   return values.length ? Math.exp(values.reduce((sum, value) => sum + Math.log(value), 0) / values.length) : 0;
 }
 

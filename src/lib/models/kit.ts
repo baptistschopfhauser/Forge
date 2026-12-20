@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export type V3 = [number, number, number];
 
 /** Ein drehendes Lüfterrad. Die Achse ist z im eigenen Raum. */
-export type Rotor = { matrix: THREE.Matrix4; radius: number; depth: number; blades: number; ring: boolean; rpm: number; material: THREE.Material };
+export type Rotor = { matrix: THREE.Matrix4; radius: number; depth: number; blades: number; ring: boolean; sweep: number; rpm: number; material: THREE.Material; cap?: THREE.Material };
 export type Model = { meshes: { geometry: THREE.BufferGeometry; material: THREE.Material }[]; rotors: Rotor[]; bounds: THREE.Box3 };
 
 const browser = typeof document !== "undefined";
@@ -101,6 +101,52 @@ const perforation = once(() =>
   ),
 );
 
+/** Größere Stanzmuster: Dreiecke, Quadrate, Waben und senkrechte Schlitze. */
+const PIERCED = {
+  triangle: once(() => tile(canvasTexture(120, 208, (context, w, h) => {
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, w, h);
+    context.fillStyle = context.strokeStyle = "#000";
+    context.lineJoin = "round";
+    context.lineWidth = 12;
+    for (let row = 0; row < 2; row++) for (let index = -2; index < 5; index++) {
+      const [x, up] = [(index * w) / 2 + (row * w) / 2, index % 2 === 0];
+      const [cx, cy] = [x + w / 2, (row + (up ? 0.64 : 0.36)) * (h / 2)];
+      context.beginPath();
+      for (const [dx, dy] of up ? [[-30, 18], [30, 18], [0, -34]] : [[-30, -18], [30, -18], [0, 34]]) context.lineTo(cx + dx, cy + dy);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    }
+  }, false), 15, 26)),
+  square: once(() => tile(canvasTexture(128, 128, (context, w, h) => {
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, w, h);
+    context.fillStyle = "#000";
+    context.beginPath();
+    context.roundRect(w * 0.14, h * 0.14, w * 0.72, h * 0.72, w * 0.2);
+    context.fill();
+  }, false), 24)),
+  hex: once(() => tile(canvasTexture(128, 222, (context, w, h) => {
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, w, h);
+    context.fillStyle = "#000";
+    for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h], [w / 2, h / 2]]) {
+      context.beginPath();
+      for (let side = 0; side < 6; side++) context.lineTo(x + Math.cos((side + 0.5) * 1.0472) * w * 0.47, y + Math.sin((side + 0.5) * 1.0472) * w * 0.47);
+      context.fill();
+    }
+  }, false), 8, 13.86)),
+  slit: once(() => tile(canvasTexture(64, 256, (context, w, h) => {
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, w, h);
+    context.fillStyle = "#000";
+    context.beginPath();
+    context.roundRect(w * 0.24, h * 0.06, w * 0.52, h * 0.88, w * 0.26);
+    context.fill();
+  }, false), 9, 36)),
+};
+
 const weave = once(() =>
   tile(
     canvasTexture(32, 32, (context, w, h) => {
@@ -153,6 +199,32 @@ const spectrum = once(() =>
   ),
 );
 
+/** Fächert um die Mitte auf: der Regenbogen beleuchteter Lüfterräder. */
+const wheel = once(() =>
+  canvasTexture(256, 256, (context, w, h) => {
+    const colors = ["#ff5fa2", "#ffb347", "#f4f06a", "#5fe38a", "#3fd0ff", "#6f7dff", "#c86bff", "#ff5fa2"];
+    const gradient = context.createConicGradient(0, w / 2, h / 2);
+    colors.forEach((color, index) => gradient.addColorStop(index / (colors.length - 1), color));
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, w, h);
+  }),
+);
+
+/** Feine Rillen in Kreisen um die Nabe. */
+const ribs = once(() =>
+  canvasTexture(512, 512, (context, w, h) => {
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, w, h);
+    context.strokeStyle = "#5d6266";
+    context.lineWidth = 3.4;
+    for (let r = w * 0.19; r < w * 0.47; r += 9.5) {
+      context.beginPath();
+      context.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+      context.stroke();
+    }
+  }),
+);
+
 const oak = once(() =>
   tile(
     canvasTexture(256, 512, (context, w, h) => {
@@ -193,24 +265,42 @@ function shared<T extends THREE.Material>(key: string, make: () => T): T {
 
 export const M = {
   /** Pulverbeschichtetes Blech. */
-  paint: (color: string) => shared(`paint${color}`, () => new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.62, roughnessMap: grain() })),
-  plastic: (color: string) => shared(`plastic${color}`, () => new THREE.MeshStandardMaterial({ color, metalness: 0.02, roughness: 0.58, roughnessMap: grain() })),
+  paint: (color: string) => shared(`paint${color}`, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.3, roughness: 0.62, roughnessMap: grain(), specularIntensity: 0.5 })),
+  /** Matter Kunststoff. Der schwache Glanz hält Schwarz auch im hellen Studio schwarz. */
+  plastic: (color: string) => shared(`plastic${color}`, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness: 0.6, roughnessMap: grain(), specularIntensity: 0.4 })),
   gloss: (color: string) => shared(`gloss${color}`, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0.1, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.2 })),
   metal: (color: string, roughness = 0.34) => shared(`metal${color}${roughness}`, () => new THREE.MeshStandardMaterial({ color, metalness: 1, roughness })),
   brushed: (color: string) => shared(`brushed${color}`, () => new THREE.MeshStandardMaterial({ color, metalness: 0.95, roughness: 0.5, roughnessMap: brushed() })),
   rubber: () => shared("rubber", () => new THREE.MeshStandardMaterial({ color: "#101214", roughness: 0.92 })),
   sleeve: () => shared("sleeve", () => new THREE.MeshStandardMaterial({ color: "#1b1e21", roughness: 0.85, bumpMap: weave(), bumpScale: 1.4 })),
-  blade: (color: string) => shared(`blade${color}`, () => new THREE.MeshStandardMaterial({ color, metalness: 0.05, roughness: 0.42, side: THREE.DoubleSide })),
+  blade: (color: string) => shared(`blade${color}`, () => new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness: 0.46, specularIntensity: 0.6, side: THREE.DoubleSide })),
+  /** Blätter mit Rillen. */
+  ribbed: (color: string) => shared(`ribbed${color}`, () => new THREE.MeshPhysicalMaterial({ color, map: ribs(), roughness: 0.46, specularIntensity: 0.6, side: THREE.DoubleSide })),
+  /** Milchige Blätter, durch die der Regenbogen leuchtet. */
+  prism: () => shared("prism", () => new THREE.MeshStandardMaterial({ color: "#3a4046", emissive: "#ffffff", emissiveMap: wheel(), emissiveIntensity: 0.72, roughness: 0.4, side: THREE.DoubleSide })),
+  /** Durchscheinende Blätter mit Licht aus der Nabe. */
+  lit: (color: string) => shared(`lit${color}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3, roughness: 0.4, side: THREE.DoubleSide })),
   glow: (color: string, intensity = 1.6) =>
     shared(`glow${color}${intensity}`, () => new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.25), emissive: color, emissiveIntensity: intensity * 0.62, roughness: 0.4 })),
   /** Farbverlauf beleuchteter Streifen und Ringe. */
   rgb: () => shared("rgb", () => new THREE.MeshStandardMaterial({ color: "#1b2228", emissive: "#ffffff", emissiveMap: spectrum(), emissiveIntensity: 1.15, roughness: 0.35 })),
   perforated: (color: string) =>
     shared(`perforated${color}`, () => new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.55, alphaMap: perforation(), transparent: true, side: THREE.DoubleSide })),
+  pierced: (kind: keyof typeof PIERCED, color: string) =>
+    shared(`pierced${kind}${color}`, () => new THREE.MeshStandardMaterial({ color, metalness: 0.3, roughness: 0.6, alphaMap: PIERCED[kind](), transparent: true, side: THREE.DoubleSide })),
+  fabric: (color: string) => shared(`fabric${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 1, map: weave(), bumpMap: weave(), bumpScale: 2 })),
   /** Staubfilter hinter einer Lochfront: hält den Blick auf, lässt beleuchtete Lüfter durchscheinen. */
-  filter: () => shared("filter", () => new THREE.MeshStandardMaterial({ color: "#0b0d0f", roughness: 1, transparent: true, opacity: 0.9, depthWrite: false })),
-  lamella: () => shared("lamella", () => new THREE.MeshStandardMaterial({ color: "#ffffff", metalness: 0.6, roughness: 0.5, map: lamella() })),
-  wood: () => shared("wood", () => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.72, map: oak() })),
+  filter: () => shared("filter", () => new THREE.MeshStandardMaterial({ color: "#0b0d0f", roughness: 1, transparent: true, opacity: 0.66, depthWrite: false })),
+  lamella: (tint = "#ffffff") => shared(`lamella${tint}`, () => new THREE.MeshStandardMaterial({ color: tint, metalness: 0.6, roughness: 0.5, map: lamella() })),
+  /** Eiche, `tint` dunkelt sie zu Nussbaum ab. */
+  wood: (tint = "#ffffff") => shared(`wood${tint}`, () => new THREE.MeshStandardMaterial({ color: tint, roughness: 0.72, map: oak() })),
+  /** Klares Acryl: Deckel, Rohre und Behälter einer Wasserkühlung. */
+  acrylic: () => shared("acrylic", () => new THREE.MeshPhysicalMaterial({ color: "#dfe9ec", metalness: 0, roughness: 0.06, transparent: true, opacity: 0.2, envMapIntensity: 0.9, depthWrite: false })),
+  tubing: () => shared("tubing", () => new THREE.MeshPhysicalMaterial({ color: "#c9d6da", metalness: 0, roughness: 0.16, transparent: true, opacity: 0.2, envMapIntensity: 0.4, depthWrite: false })),
+  /** Kühlmittel. Klares bleibt fast durchsichtig, gefärbtes deckt. */
+  water: (tint?: string) => shared(`water${tint}`, () => new THREE.MeshPhysicalMaterial(tint
+    ? { color: tint, emissive: tint, emissiveIntensity: 0.14, metalness: 0, roughness: 0.18, transparent: true, opacity: 0.9 }
+    : { color: "#8fb3bf", metalness: 0, roughness: 0.2, transparent: true, opacity: 0.26, envMapIntensity: 0.4, depthWrite: false })),
   glass: () =>
     shared("glass", () => new THREE.MeshPhysicalMaterial({ color: "#39444a", metalness: 0, roughness: 0.03, transparent: true, opacity: 0.13, envMapIntensity: 0.45, depthWrite: false, side: THREE.DoubleSide })),
 };
@@ -230,7 +320,7 @@ export function decal(key: string, w: number, h: number, paint: Paint, options: 
   else {
     const map = canvasTexture(w, h, paint);
     material = new THREE.MeshStandardMaterial({
-      map, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2,
+      map, transparent: true, alphaTest: 0.02, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2,
       ...(options.glow ? { emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 1.3 } : {}),
     });
   }
@@ -357,10 +447,32 @@ export class Kit {
     this.add(material, new THREE.TubeGeometry(curve, segments, radius, sides, false));
   }
 
-  rotor(radius: number, depth: number, options: { blades?: number; ring?: boolean; rpm?: number; color?: string; pos?: V3 } = {}) {
+  /** Gerade Stücke, an jeder Ecke mit `bend` gebogen. */
+  pipe(material: THREE.Material, points: V3[], bend: number, radius: number) {
+    const corners = points.map((point) => new THREE.Vector3(...point));
+    const path = new THREE.CurvePath<THREE.Vector3>();
+    let from = corners[0];
+    for (let index = 1; index < corners.length - 1; index++) {
+      const [before, corner, after] = [corners[index - 1], corners[index], corners[index + 1]];
+      const reach = Math.min(bend, before.distanceTo(corner) / 2, corner.distanceTo(after) / 2);
+      const enter = corner.clone().lerp(before, reach / before.distanceTo(corner));
+      const leave = corner.clone().lerp(after, reach / corner.distanceTo(after));
+      path.add(new THREE.LineCurve3(from, enter));
+      path.add(new THREE.QuadraticBezierCurve3(enter, corner, leave));
+      from = leave;
+    }
+    path.add(new THREE.LineCurve3(from, corners.at(-1)!));
+    this.add(material, new THREE.TubeGeometry(path, points.length * 22, radius, 14, false));
+  }
+
+  /** `sweep`: wie weit sich die Blätter zur Spitze hin krümmen. `cap`: Aufdruck auf der Nabe. */
+  rotor(radius: number, depth: number, options: { blades?: number; ring?: boolean; sweep?: number; rpm?: number; color?: string; skin?: "blade" | "lit" | "ribbed" | "prism"; cap?: THREE.Material; pos?: V3 } = {}) {
     const matrix = this.frame.clone();
     if (options.pos) matrix.multiply(new THREE.Matrix4().makeTranslation(...options.pos));
-    this.rotors.push({ matrix, radius, depth, blades: options.blades ?? 9, ring: options.ring ?? false, rpm: options.rpm ?? 1200, material: M.blade(options.color ?? "#2b3136") });
+    this.rotors.push({
+      matrix, radius, depth, blades: options.blades ?? 9, ring: options.ring ?? false, sweep: options.sweep ?? 0.5, rpm: options.rpm ?? 1200,
+      material: M[options.skin ?? "blade"](options.color ?? "#1a1d20"), cap: options.cap,
+    });
   }
 
   build(): Model {
@@ -392,6 +504,68 @@ export function polygon(points: [number, number][]): THREE.Shape {
   return new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
 }
 
+export type Point = [number, number];
+export type Circle = [x: number, y: number, r: number];
+
+/** Nimmt einen Kreis aus einer Fläche. Innen liegende Kreise bleiben stehen und kommen als `inner` zurück. */
+function bite(points: Point[], [cx, cy, r]: Circle): { rest: Point[][]; inner: boolean } {
+  type Node = { p: Point; cut?: "in" | "out"; a: number };
+  const turn = (angle: number) => ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const nodes: Node[] = points.flatMap((p, index) => {
+    const q = points[(index + 1) % points.length];
+    const [dx, dy, fx, fy] = [q[0] - p[0], q[1] - p[1], p[0] - cx, p[1] - cy];
+    const [a, b, c] = [dx * dx + dy * dy, 2 * (fx * dx + fy * dy), fx * fx + fy * fy - r * r];
+    const root = b * b - 4 * a * c;
+    const cuts = a > 0 && root > 1e-9 ? ([[-1, "in"], [1, "out"]] as const).flatMap(([sign, cut]) => {
+      const t = (-b + sign * Math.sqrt(root)) / (2 * a);
+      const at: Point = [p[0] + dx * t, p[1] + dy * t];
+      return t > 0 && t < 1 ? [{ p: at, cut, a: Math.atan2(at[1] - cy, at[0] - cx) }] : [];
+    }) : [];
+    return [{ p, a: 0 }, ...cuts];
+  });
+  const outs = nodes.filter((node) => node.cut === "out");
+  if (!outs.length) {
+    const covered = Math.hypot(points[0][0] - cx, points[0][1] - cy) < r;
+    const around = points.reduce((sum, p, index) => {
+      const q = points[(index + 1) % points.length];
+      return p[1] > cy !== q[1] > cy && cx < ((q[0] - p[0]) * (cy - p[1])) / (q[1] - p[1]) + p[0] ? !sum : sum;
+    }, false);
+    return { rest: covered ? [] : [points], inner: !covered && around };
+  }
+  const rest: Point[][] = [];
+  const seen = new Set<Node>();
+  for (const start of outs) {
+    if (seen.has(start)) continue;
+    const loop: Point[] = [];
+    let node = start;
+    do {
+      seen.add(node);
+      loop.push(node.p);
+      let index = nodes.indexOf(node);
+      do loop.push(nodes[(index = (index + 1) % nodes.length)].p); while (nodes[index].cut !== "in");
+      // Am Kreis im Uhrzeigersinn weiter bis zur nächsten Austrittsstelle.
+      const enter = nodes[index].a;
+      node = outs.reduce((best, out) => (turn(enter - out.a) < turn(enter - best.a) ? out : best));
+      const arc = turn(enter - node.a);
+      const steps = Math.ceil(arc / 0.1);
+      for (let step = 1; step < steps; step++) loop.push([cx + Math.cos(enter - (arc * step) / steps) * r, cy + Math.sin(enter - (arc * step) / steps) * r]);
+    } while (node !== start && !seen.has(node));
+    rest.push(loop);
+  }
+  return { rest, inner: false };
+}
+
+/** Fläche ohne die Kreise, die sie überdecken oder anschneiden. Die Kreise dürfen sich nicht überlappen. */
+export function without(points: Point[], circles: Circle[]): THREE.Shape[] {
+  const clockwise = THREE.ShapeUtils.area(points.map(([x, y]) => new THREE.Vector2(x, y))) < 0;
+  let pieces = [{ points: clockwise ? [...points].reverse() : points, holes: [] as Circle[] }];
+  for (const circle of circles) pieces = pieces.flatMap((piece) => {
+    const { rest, inner } = bite(piece.points, circle);
+    return rest.map((left) => ({ points: left, holes: inner ? [...piece.holes, circle] : piece.holes }));
+  });
+  return pieces.map((piece) => piece.holes.reduce((shape, [x, y, r]) => hole(shape, x, y, r), polygon(piece.points)));
+}
+
 export function hole(shape: THREE.Shape, x: number, y: number, r: number) {
   const segments = Math.round(Math.min(64, Math.max(10, r * 1.6)));
   shape.holes.push(new THREE.Path(Array.from({ length: segments }, (_, index) => {
@@ -410,9 +584,12 @@ export function slot(shape: THREE.Shape, x: number, y: number, w: number, h: num
 
 const rotorCache = new Map<string, THREE.BufferGeometry>();
 
+/** Nabendeckel für den Aufdruck, im selben Raum wie das Lüfterrad. */
+export const CAP = new THREE.CircleGeometry(0.315, 40).translate(0, 0, 0.436);
+
 /** Lüfterrad mit Radius 1 und Tiefe 1: geschwungene, zur Spitze flacher gestellte Blätter. */
-export function rotorGeometry(blades: number, ring: boolean): THREE.BufferGeometry {
-  const key = `${blades}${ring}`;
+export function rotorGeometry({ blades, ring, sweep }: Pick<Rotor, "blades" | "ring" | "sweep">): THREE.BufferGeometry {
+  const key = `${blades}${ring}${sweep}`;
   const known = rotorCache.get(key);
   if (known) return known;
   const list: THREE.BufferGeometry[] = [];
@@ -428,7 +605,7 @@ export function rotorGeometry(blades: number, ring: boolean): THREE.BufferGeomet
       const t = position.getY(index) + 0.5;
       const r = hub + (tip - hub) * t;
       const chord = ((Math.PI * 2) / blades) * (0.9 - 0.16 * t);
-      const angle = (blade / blades) * Math.PI * 2 + s * chord + 0.5 * t * t;
+      const angle = (blade / blades) * Math.PI * 2 + s * chord + sweep * t * t;
       const pitch = 0.78 - 0.34 * t;
       position.setXYZ(index, Math.cos(angle) * r, Math.sin(angle) * r, s * pitch + 0.1 * Math.cos(s * Math.PI) - 0.05);
     }
@@ -442,6 +619,9 @@ export function rotorGeometry(blades: number, ring: boolean): THREE.BufferGeomet
     list.push(band);
   }
   const geometry = mergeGeometries(list)!;
+  // Aufsicht als UV, damit Rillen und Farbverlauf um die Nabe laufen.
+  const { position, uv } = geometry.attributes;
+  for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / 2 + 0.5, position.getY(index) / 2 + 0.5);
   rotorCache.set(key, geometry);
   return geometry;
 }

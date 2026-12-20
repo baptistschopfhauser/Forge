@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { measuredModel } from "@/lib/hardware/part-visuals";
 import type { Cabinet, RackUnit } from "@/lib/hardware/racks";
 import type { Part } from "@/lib/hardware/types";
 
@@ -36,13 +35,9 @@ export function PartImage({ part, className }: { part: Part | RackUnit | Cabinet
 }
 
 export function PartPhoto({ part, className }: { part: Part; className?: string }) {
-  const render = measuredModel(part)?.render;
-  const [broken, setBroken] = useState(false);
   return (
     <span className={cn("tile relative block overflow-hidden", className)} aria-hidden>
-      {render && !broken
-        ? <img src={render} loading="lazy" decoding="async" alt="" className="h-full w-full object-contain p-1" onError={() => setBroken(true)} />
-        : <PartImage part={part} className="h-full w-full object-contain p-1" />}
+      <PartImage part={part} className="h-full w-full object-contain p-1" />
     </span>
   );
 }

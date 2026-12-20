@@ -2,15 +2,15 @@ import { createContext, useContext, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { modelOf, type Spec } from "@/lib/models";
-import { rotorGeometry, type Rotor } from "@/lib/models/kit";
+import { CAP, rotorGeometry, type Rotor } from "@/lib/models/kit";
 
 /** Ob sich Lüfter drehen. */
 export const Spin = createContext(false);
 
 function RotorMesh({ rotor, offset }: { rotor: Rotor; offset: number }) {
-  const ref = useRef<THREE.Mesh>(null);
+  const ref = useRef<THREE.Group>(null);
   const spin = useContext(Spin);
-  const geometry = rotorGeometry(rotor.blades, rotor.ring);
+  const geometry = rotorGeometry(rotor);
   // shortcut: ein Sechstel der echten Drehzahl, sonst stehen die Blätter bei 60 Bildern scheinbar still.
   useFrame((_, delta) => {
     if (spin && ref.current) ref.current.rotation.z += Math.min(delta, 0.1) * (rotor.rpm / 60) * Math.PI * 2 * 0.16;
@@ -18,7 +18,10 @@ function RotorMesh({ rotor, offset }: { rotor: Rotor; offset: number }) {
   const matrix = useMemo(() => rotor.matrix.clone().scale(new THREE.Vector3(rotor.radius, rotor.radius, rotor.depth)), [rotor]);
   return (
     <group matrix={matrix} matrixAutoUpdate={false}>
-      <mesh ref={ref} geometry={geometry} material={rotor.material} rotation={[0, 0, offset]} castShadow dispose={null} />
+      <group ref={ref} rotation={[0, 0, rotor.cap ? 0 : offset]}>
+        <mesh geometry={geometry} material={rotor.material} castShadow dispose={null} />
+        {rotor.cap && <mesh geometry={CAP} material={rotor.cap} dispose={null} />}
+      </group>
     </group>
   );
 }
@@ -28,7 +31,11 @@ const TONE = {
   bad: new THREE.MeshBasicMaterial({ color: "#ff6b5a", transparent: true, opacity: 0.2, depthWrite: false }),
   pick: new THREE.MeshBasicMaterial({ color: "#c6f54e", transparent: true, opacity: 0.1, depthWrite: false }),
 };
-const LINE = { warn: new THREE.LineBasicMaterial({ color: "#e6b15a" }), bad: new THREE.LineBasicMaterial({ color: "#ff6b5a" }), pick: new THREE.LineBasicMaterial({ color: "#c6f54e" }) };
+const LINE = {
+  warn: new THREE.LineBasicMaterial({ color: "#e6b15a" }),
+  bad: new THREE.LineBasicMaterial({ color: "#ff6b5a" }), // Was angewählt ist, sieht man auch hinter Blech.
+  pick: new THREE.LineBasicMaterial({ color: "#c6f54e", depthTest: false, transparent: true }),
+};
 
 /** Markiert ein Teil mit Befund, ohne seine Oberfläche zu überdecken. */
 function Marker({ bounds, tone }: { bounds: THREE.Box3; tone: keyof typeof TONE }) {

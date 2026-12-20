@@ -10,7 +10,7 @@ let server;
 before(async () => {
   process.env.FORGE_LANG = "de";
   server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
-  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series"]) {
+  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
 });
@@ -18,7 +18,7 @@ after(() => server.close());
 
 const build = (parts, extra = {}) => ({
   id: "t", name: "Test", profile: "gaming", resolution: "1440", updatedAt: 0, ...extra,
-  parts: { memory: [], storage: [], fans: [], expansion: [], ...parts },
+  parts: { memory: [], storage: [], fans: [], loop: [], expansion: [], ...parts },
 });
 const find = (category, name) => {
   const part = lib.PARTS_BY[category].find((item) => item.name === name || item.id === name);
@@ -478,7 +478,7 @@ test("Nachgeschlagene Grafikkarten gibt es im Katalog, und ihre Dicke passt zu d
 test("Aufrüsten: nur neue Teile, die passen, samt allem, was mit muss", () => {
   const old = build({
     cpu: find("cpu", "Ryzen 5 3600"), motherboard: find("motherboard", "B450 Tomahawk Max"), gpu: find("gpu", "GeForce GTX 1660 Super"),
-    memory: [find("memory", "Ripjaws 16 GB DDR4-3200")], case: find("case", "fractal-terra"), psu: lib.PARTS_BY.psu.find((part) => part.form === "SFX" && part.watts === 450)?.id,
+    memory: [find("memory", "Ripjaws V 16 GB DDR4-3200")], case: find("case", "fractal-terra"), psu: lib.PARTS_BY.psu.find((part) => part.form === "SFX" && part.watts === 450)?.id,
   });
   const serious = (target) => ids(target).filter((id) => /^(block|warn)/.test(id));
   const plan = lib.upgradePlan(old);
@@ -573,6 +573,33 @@ test("Sandwich-Gehäuse: Dicke Karte nimmt dem Kühler die Höhe", () => {
   assert.equal(split(card(2.5, 3)), true);
 });
 
+test("Kein Teil steht doppelt im Katalog", () => {
+  // Wortfolge, Maßangaben und Beiwerk zählen nicht, die Technik dahinter schon.
+  const filler = /\bddr\d-\d+\b|\b(gaming|wifi|ax|pwm|limited|edition|kit)\b/g;
+  const facts = ["socket", "memoryType", "type", "capacityGb", "iface", "sizeGb", "sticks", "speed", "rgb", "ecc", "dimm", "vram", "chip", "pack", "size", "watts", "lanes", "nics"];
+  const key = (part) => [part.category, part.brand, part.name.split(" · ")[0].toLowerCase().replace(/(\d) ?w\b/g, "$1").replace(filler, "").split(/[^a-z0-9äöüß+]+/).filter(Boolean).sort().join(" "), ...facts.map((fact) => part[fact])].join("|");
+  const keys = lib.PARTS.map(key);
+  assert.deepEqual(keys.filter((name, index) => keys.indexOf(name) !== index), []);
+  // Alte Nummern öffnen weiter das Teil.
+  assert.equal(lib.getPart("drive-wd-sn850x-2-tb")?.retired, true);
+});
+
+test("Sortierung: jede Auswahl ordnet ihre Teileart, Gebrauchtes steht hinten", () => {
+  const top = (slot, id) => lib.PARTS_BY[slot === "fans" ? "fan" : slot].slice().sort(lib.compareParts(slot, id));
+  const best = Math.max(...lib.PARTS_BY.gpu.filter((part) => !part.gone).map((part) => part.tier));
+  assert.equal(top("gpu", "power")[0].tier, best);
+  for (const slot of ["cpu", "gpu", "memory", "storage", "psu", "cooler", "motherboard", "case", "fans", "loop", "expansion"]) {
+    const sorts = lib.sortsFor(slot);
+    assert.ok(sorts.some((sort) => sort.id === lib.firstSort(slot)));
+    for (const { id, rank } of sorts) if (id !== "name") {
+      const rows = top(slot, id);
+      assert.ok(rows.every((part) => Number.isFinite(rank?.(part) ?? 0)), `${slot} ${id}`);
+      const used = rows.findIndex((part) => part.gone);
+      assert.ok(used < 0 || rows.slice(used).every((part) => part.gone), `${slot} ${id}`);
+    }
+  }
+});
+
 test("3D: Board, Karte und Netzteil bleiben in jedem geschlossenen Gehäuse", () => {
   const outside = [];
   for (const box of lib.PARTS_BY.case) {
@@ -587,4 +614,148 @@ test("3D: Board, Karte und Netzteil bleiben in jedem geschlossenen Gehäuse", ()
     }
   }
   assert.deepEqual(outside, []);
+});
+
+test("3D: Der Radiator bleibt im Gehäuse und sitzt nie hinter einer Glasfront", () => {
+  const outside = [];
+  for (const box of lib.PARTS_BY.case) {
+    if (box.silhouette === "open") continue;
+    for (const mm of box.radiators) {
+      const { sides } = lib.radiatorSides(box, mm);
+      if (box.face === "glass") assert.ok(!sides.includes("front"), box.id);
+      const cooler = lib.PARTS_BY.cooler.find((part) => part.kind === "aio" && part.radiatorMm === mm);
+      if (!cooler) continue;
+      for (const radiatorSide of sides) {
+        const { items, outer } = lib.layoutRig(lib.resolve({ ...build({ case: box.id, cooler: cooler.id }), radiatorSide }), []);
+        const rad = items.find((item) => item.spec.kind === "radiator");
+        if (!rad) { outside.push(`${box.id} ${mm} ${radiatorSide} fehlt`); continue; }
+        const m = rad.matrix.elements;
+        const over = [0, 1, 2].map((axis) => Math.abs(m[12 + axis]) + Math.abs(m[axis]) * rad.spec.length / 2 + Math.abs(m[8 + axis]) * rad.spec.width / 2 - outer[axis] / 2);
+        if (Math.max(...over) > 1) outside.push(`${box.id} ${mm} ${radiatorSide} ${over.map(Math.round)} in ${outer}`);
+      }
+    }
+  }
+  assert.deepEqual(outside, []);
+});
+
+test("Zusatzkarten: WLAN nur für Intel, M.2-Adapter zählt mit, Threadripper ohne PRO passt nicht auf WRX90", () => {
+  const am5 = { cpu: "amd-r7-7800x3d", motherboard: lib.PARTS_BY.motherboard.find((part) => part.socket === "AM5" && part.form === "ATX" && part.pcie.includes(4) && part.m2 === 2)?.id };
+  assert.ok(am5.motherboard);
+  assert.ok(ids(build({ ...am5, expansion: ["card-asus-pce-be92bt"] })).includes("block:card-brand"));
+  assert.ok(!ids(build({ ...am5, expansion: ["card-tp-link-archer-tbe550e"] })).some((id) => id.startsWith("block")));
+  const three = Array(3).fill("ssd-samsung-990-pro-4000");
+  assert.ok(ids(build({ ...am5, storage: three })).includes("block:m2"));
+  assert.ok(!ids(build({ ...am5, storage: three, expansion: ["card-startech-pex4m2e1"] })).includes("block:m2"));
+  const wrx = lib.PARTS_BY.motherboard.find((part) => part.chipset === "WRX90").id;
+  const fits = (name) => !ids(build({ cpu: lib.PARTS_BY.cpu.find((part) => part.name === name).id, motherboard: wrx })).some((id) => id.startsWith("block"));
+  assert.ok(!fits("Ryzen Threadripper 9970X"));
+  assert.ok(fits("Ryzen Threadripper PRO 9975WX"));
+});
+
+test("Monitor: setzt die Auflösung, zählt zum Preis, bleibt im Link und meldet zu alte Karten", () => {
+  const four = lib.PARTS_BY.monitor.find((part) => part.px[1] === 2160 && part.hz === 240 && part.px[0] === 3840);
+  const before = build({ cpu: "amd-r7-7800x3d", gpu: "nvidia-rtx-5080-fe" });
+  const after = lib.install(before, "monitor", four.id);
+  assert.equal(after.resolution, "4k");
+  assert.equal(lib.totalPrice(after) - lib.totalPrice(before), four.price);
+  assert.equal(lib.decodeBuild(lib.encodeBuild(after)).parts.monitor, four.id);
+  const old = lib.PARTS_BY.gpu.find((part) => part.name.includes("GTX 1080"));
+  assert.ok(ids({ ...after, parts: { ...after.parts, gpu: old.id } }).includes("warn:monitor-signal"));
+  assert.ok(!ids(after).includes("warn:monitor-signal"));
+});
+
+test("Katalog: beliebte Teile gibt es neu zu kaufen, gemischt kommt reihum jede Art, Preis und Farbe filtern", () => {
+  for (const [category, ids] of Object.entries(lib.POPULAR)) {
+    assert.equal(new Set(ids).size, ids.length, category);
+    for (const id of ids) assert.ok(lib.getPart(id)?.category === category && !lib.getPart(id).gone, id);
+  }
+  const all = [...lib.PARTS].sort(lib.compareParts(undefined, "popular"));
+  assert.deepEqual(all.slice(0, lib.CATEGORY_ORDER.length).map((part) => part.id), lib.CATEGORY_ORDER.map((category) => lib.POPULAR[category][0]));
+  const white = lib.PARTS_BY.case.filter(lib.facetTest("case", { color: "white", price: "2" }));
+  assert.ok(white.length > 1 && white.every((part) => part.price <= 130 && lib.isWhite(part)));
+  // Kein Preisfilter läuft leer, sonst passen die Grenzen nicht mehr zum Katalog.
+  for (const category of lib.CATEGORY_ORDER) for (const price of ["1", "2", "3", "4"]) assert.ok(lib.PARTS_BY[category].some(lib.facetTest(category === "fan" ? "fans" : category, { price })), `${category} ${price}`);
+});
+
+test("Schätzung: Raytracing nur, wo es das Spiel kann, feste Grenzen gelten, Kerne zählen beim Kompilieren", () => {
+  const pc = (cpu, gpu) => build({ cpu, gpu });
+  const fps = (target, mode) => Object.fromEntries(lib.fpsTable(target, mode).rows.map((row) => [row.id, row]));
+  const best = pc("amd-r7-9800x3d", "nvidia-rtx-5090-fe");
+  assert.equal(fps(best).cs.fps, fps(best, { rt: true, upscale: "qual" }).cs.fps);
+  assert.ok(fps(best).cp.fps > fps(best, { rt: true }).cp.fps);
+  assert.deepEqual([fps(best).er.fps, fps(best).er.limit], [60, "cap"]);
+  const work = (target, id) => lib.workTable(target).find((row) => row.id === id)?.score;
+  assert.ok(work(pc("amd-r9-9950x3d", "rx-9070xt"), "code") > work(best, "code") * 1.5);
+  assert.equal(work(pc("amd-r5-5600", undefined), "ai"), undefined);
+});
+
+test("Geführter Build: jede Wahl führt zu einem vollständigen Rechner, die empfohlene bleibt im Budget", () => {
+  const picks = { cheap: (choices) => choices[0], advised: (choices) => choices.find((choice) => choice.advised) ?? choices[0], best: (choices) => choices.at(-1) };
+  for (const [profile, resolution, budget] of [["gaming", "1440", 2000], ["gaming", "1080", 1100], ["creator", "4k", 4000], ["sff", "1440", 2200], ["htpc", "1080", 1100]]) {
+    const plan = lib.planOf(lib.suggestBuild({ profile, resolution, budget }).parts);
+    for (const [name, pick] of Object.entries(picks)) {
+      let target = { ...build({}), profile, resolution, budget };
+      for (const slot of lib.guideSteps(target)) {
+        if (slot === "monitor") break;
+        const choices = lib.guideChoices(target, slot, plan);
+        assert.ok(choices.length, `${profile} ${budget} ${name}: nichts für ${slot}`);
+        target = lib.takeStep(target, slot, pick(choices).part.id);
+      }
+      assert.ok(!lib.auditBuild(target).some((check) => check.severity === "block" || check.severity === "open"), `${profile} ${budget} ${name}`);
+      if (name === "advised") assert.ok(lib.totalPrice(target) <= budget * 1.03, `${profile} ${budget}: ${lib.totalPrice(target)}`);
+    }
+  }
+  // Wer zurückgeht und die Plattform wechselt, verliert nur, was nicht mehr passt.
+  const am5 = build({ gpu: "rx-9070xt", cpu: "amd-r7-7800x3d", motherboard: "msi-b850-tomahawk", memory: ["ddr5-32-6000"], storage: ["samsung-990pro-2"] });
+  const am4 = lib.takeStep({ ...am5, parts: lib.takeStep(am5, "cpu", "amd-r5-5600").parts }, "motherboard", "msi-b550-tomahawk");
+  assert.deepEqual([am4.parts.motherboard, am4.parts.memory.length, am4.parts.storage.length], ["msi-b550-tomahawk", 0, 1]);
+});
+
+test("Eigene Wasserkühlung: prüft Sockel, Karte, Radiatoren und Anschlüsse, und lässt sich vorschlagen", () => {
+  const { parts } = lib.TEMPLATES.find(({ id }) => id === "waterloop");
+  const change = (swap) => build({ ...parts, ...swap }, { resolution: "4k" });
+  const loud = (target) => lib.checkBuild(target).filter(({ severity }) => severity !== "info").map(({ id }) => id);
+  const without = (kind) => parts.loop.filter((id) => lib.getPart(id).kind !== kind);
+  const radiator = "loop-alphacool-nexxxos-st30-360";
+  assert.deepEqual(loud(change({})), []);
+  assert.ok(loud(change({ cooler: "lf3-360" })).includes("loop-double"));
+  assert.ok(loud(change({ loop: [...without("cpublock"), find("loop", "Heatkiller IV Pro Threadripper")] })).includes("loop-socket"));
+  assert.ok(loud(change({ gpu: "nvidia-rtx-5080-fe" })).includes("loop-card"));
+  assert.ok(loud(change({ loop: [...parts.loop, radiator, radiator, radiator] })).includes("loop-radiator"));
+  assert.ok(loud(change({ loop: [...without("tube"), find("loop", "ZMT 16/10 3 m")] })).includes("loop-bore"));
+  assert.deepEqual(loud(change({ loop: without("fluid") })), ["missing:loop"]);
+  assert.deepEqual(loud(change({ fans: [] })), ["missing:fans"]);
+  // Der kleine Radiator passt an beide Seiten, der große nur oben. Also muss der kleine weichen.
+  const sides = { top: { rads: [240, 360] }, front: { rads: [240] } };
+  assert.deepEqual(lib.loopSides({ ...lib.getPart(parts.case), sides }, ["loop-alphacool-nexxxos-st30-240", radiator, radiator].map(lib.getPart)), ["front", "top", undefined]);
+  // Unter Wasser ist die Karte dünner.
+  assert.ok(lib.resolve(change({})).gpu.slots < lib.getPart(parts.gpu).slots);
+
+  for (const loop of [[], [find("loop", "Core 1 Black")]]) {
+    const next = lib.completeLoop(change({ loop, fans: [] }));
+    assert.deepEqual(loud(next), [], "Vorschlag ist vollständig");
+    assert.ok(loop.every((id) => next.parts.loop.includes(id)) && !next.parts.cooler);
+  }
+  assert.equal(lib.completeLoop(build(lib.TEMPLATES.find(({ id }) => id === "terra").parts)), undefined);
+  assert.deepEqual(lib.decodeBuild(lib.encodeBuild(change({}))).parts.loop, parts.loop);
+});
+
+test("Bauanleitung: jedes gekaufte Teil kommt genau einmal dran und ist danach im Modell zu sehen", () => {
+  for (const template of lib.TEMPLATES) {
+    const steps = lib.assemblySteps(template, lib.auditBuild(template));
+    const { items } = lib.layoutRig(lib.resolve(template), [], true);
+    const named = steps.flatMap((step) => step.parts.map((part) => part.id)).sort();
+    const bought = Object.entries(template.parts).filter(([slot]) => slot !== "case" && slot !== "monitor").flatMap(([, ids]) => [ids ?? []].flat()).sort();
+    assert.deepEqual(named, bought, template.name);
+    const last = steps.length - 2;
+    for (const item of items.filter(({ piece }) => !piece)) {
+      assert.ok(steps.filter((step) => step.fresh(item)).length <= 1, `${template.name}: ${item.name} doppelt`);
+      assert.ok(lib.shownAt(steps, last, item), `${template.name}: ${item.name ?? item.wire} fehlt am Ende`);
+    }
+    for (const [index, step] of steps.entries()) {
+      // Der Block kommt erst mit der Karte ins Bild, und Kühlmittel ist kein eigenes Teil im Modell.
+      if (step.parts.length && step.id !== "gpublock" && step.id !== "fill") assert.ok(items.some((item) => step.fresh(item) && lib.shownAt(steps, index, item)), `${template.name}: ${step.title} zeigt nichts`);
+      for (const { name, wire } of step.cables ?? []) if (wire) assert.ok(items.some((item) => item.wire === wire), `${template.name}: Kabel ${name} nicht im Modell`);
+    }
+  }
 });

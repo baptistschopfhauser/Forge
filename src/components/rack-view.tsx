@@ -8,10 +8,11 @@ import { arrange, auditRack, diskChoices, gaps, rackTotals, rackVerdict, resolve
 import { hasSides, SIDE_SPOTS, type Cabinet, type RackUnit } from "@/lib/hardware/racks";
 import { savedRacks, useRack } from "@/lib/hardware/rack-store";
 import { copyLink, encodeRack } from "@/lib/hardware/share";
-import { eur, tb } from "@/lib/hardware/specs";
+import { eur, geizhals, tb } from "@/lib/hardware/specs";
 import { useForge } from "@/lib/hardware/store";
 import type { Check } from "@/lib/hardware/types";
 import { cn } from "@/lib/cn";
+import { printPage } from "@/lib/print";
 import { Comparison } from "./check-panel";
 import { CabinetList, UnitPicker } from "./rack-picker";
 import { RackStart } from "./rack-start";
@@ -345,7 +346,7 @@ function Shopping({ name, rack, total, verdict, link }: { name: string; rack: Ra
     <li key={id} className="flex items-center gap-3 px-4 py-2 text-sm">
       <div className="min-w-0 flex-1 py-1"><p className="text-xs text-muted empty:hidden">{[brand, guess && "Preis geschätzt"].filter(Boolean).join(", ")}</p><p>{count > 1 ? `${count}× ` : ""}{label}</p></div>
       {!own && !extra && (
-        <a className="btn w-11 shrink-0 px-0" href={`https://geizhals.eu/?fs=${encodeURIComponent(`${brand} ${label}`)}`} target="_blank" rel="noreferrer" aria-label={`Preise für ${label} bei Geizhals suchen`} title="Preise bei Geizhals suchen"><ExternalLink className="size-4" /></a>
+        <a className="btn w-11 shrink-0 px-0" href={geizhals({ brand, name: label })} target="_blank" rel="noreferrer" aria-label={`Preise für ${label} bei Geizhals suchen`} title="Preise bei Geizhals suchen"><ExternalLink className="size-4" /></a>
       )}
       {own || extra ? <span className="w-28 shrink-0 text-right font-mono tabular-nums">{eur(price * count)}</span> : <PriceField id={id} name={label} price={price} count={count} />}
     </li>
@@ -368,7 +369,7 @@ function Shopping({ name, rack, total, verdict, link }: { name: string; rack: Ra
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-primary" onClick={() => void copy(() => copyLink("/rack", link()), "Link kopiert. Eigene Server sind darin enthalten.")}><Link2 className="size-4" />Link kopieren</button>
         <button type="button" className="btn" onClick={() => void copy(() => navigator.clipboard.writeText(text()), "Stückliste kopiert.")}><Copy className="size-4" />Stückliste kopieren</button>
-        <button type="button" className="btn" onClick={() => window.print()}><Printer className="size-4" />Drucken</button>
+        <button type="button" className="btn" onClick={() => printPage(name || "Rack")}><Printer className="size-4" />Drucken</button>
         {message}
       </div>
     </div>
