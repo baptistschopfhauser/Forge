@@ -129,6 +129,14 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Steht der Name genau so im Suchfeld? „RTX 2060“ meint nicht die 2060 Super. */
 export const isNamed = (part: Part, query: string) => plain(part.name).endsWith(plain(query));
 
+const SISTER = /^(ti|super|xt|xtx|gre|max|plus|white)$/;
+/** Je kleiner, desto eher ist dieses Teil gemeint: zählt gesuchte Wörter, die im Namen fehlen, und Zusätze, nach denen niemand gefragt hat. */
+export function distance(part: Part, query: string) {
+  if (isNamed(part, query)) return -1;
+  const name = fold(`${part.brand} ${part.name}`).split(/\s+/), asked = fold(query).split(/\s+/);
+  return asked.filter((word) => !name.includes(word)).length + name.filter((word) => SISTER.test(word) && !asked.includes(word)).length;
+}
+
 export function matchesArea(part: Part, area: Area) {
   switch (part.category) {
     case "case":

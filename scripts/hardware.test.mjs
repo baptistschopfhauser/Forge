@@ -589,6 +589,10 @@ test("Der genaue Name meint nicht das Schwestermodell", () => {
     const named = lib.PARTS_BY[kind].filter((part) => lib.isNamed(part, query)).map((part) => part.name);
     assert.ok(named.length && !named.includes(other), `${query}: ${named}`);
   }
+  for (const [query, wanted] of [["gtx 1070 strix", /1070 ROG Strix/], ["rx 6700 pulse", /6700 Pulse/], ["rtx 4070 gaming x", /4070 Gaming X/], ["gtx 1660 ventus", /1660 Ventus/]]) {
+    const first = lib.PARTS_BY.gpu.filter(lib.readSearch(query).test).sort((a, b) => lib.distance(a, query) - lib.distance(b, query))[0];
+    assert.match(first.name, wanted);
+  }
 });
 
 test("Gebrauchtteile werden nie vorgeschlagen", () => {

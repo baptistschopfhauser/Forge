@@ -1,6 +1,11 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.12.1",
+    date: "Dezember 2026",
+    notes: ["„Mein PC“: Die Suche zeigt zuerst das Modell, das deiner Eingabe am nächsten kommt. „GTX 1070 Strix“ trug vorher die 1070 Ti ein"],
+  },
+  {
     version: "1.12.0",
     date: "Dezember 2026",
     notes: [

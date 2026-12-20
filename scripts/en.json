@@ -1915,5 +1915,6 @@
  "Durch Teile sehen": "See through parts",
  "Über 13.000 Teile statt gut 2.300: Grafikkarten, Mainboards und Prozessoren ab etwa 2011, dazu viel mehr Arbeitsspeicher, Laufwerke, Kühler, Gehäuse und Netzteile": "Over 13,000 parts instead of about 2,300: graphics cards, motherboards and processors from around 2011 on, plus far more memory, drives, coolers, cases and power supplies",
  "Luftstrom für jeden Build: Forge rechnet bei jeder Änderung neu, wie viel Luft durchgeht und wie warm es innen wird. Ein Schalter unter dem 3D-Modell zeigt ihn, auch in der Bauanleitung und im Rack": "Airflow for every build: with each change, Forge works out again how much air gets through and how warm it gets inside. A switch below the 3D model shows it, also in the assembly guide and in the rack",
- "Luftstrom auf zwei Arten: durch alle Teile hindurch, oder nur das, was vor ihnen liegt": "Airflow in two ways: through all parts, or only what is in front of them"
+ "Luftstrom auf zwei Arten: durch alle Teile hindurch, oder nur das, was vor ihnen liegt": "Airflow in two ways: through all parts, or only what is in front of them",
+ "„Mein PC“: Die Suche zeigt zuerst das Modell, das deiner Eingabe am nächsten kommt. „GTX 1070 Strix“ trug vorher die 1070 Ti ein": "“My PC”: search now shows the model closest to what you typed first. “GTX 1070 Strix” used to add the 1070 Ti"
 }
