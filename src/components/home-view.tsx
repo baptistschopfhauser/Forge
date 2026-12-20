@@ -38,7 +38,7 @@ export function HomeView() {
           <h1 className="max-w-lg text-4xl leading-[1.08] font-medium tracking-tight sm:text-5xl">Erst prüfen, ob alles passt. Dann bestellen.</h1>
           <p className="mt-4 max-w-lg text-lg text-muted">Forge vergleicht Sockel, Maße, Strom und Anschlüsse deiner PC-Teile und zeigt dir den fertigen Rechner in 3D.</p>
           <StartForm />
-          <p className="mt-4 max-w-xl text-muted">Du hast schon einen PC? <Link to="/bauen" search={{ pc: "1" }} className="inline-block min-h-11 content-center text-fg underline underline-offset-4">Zeig, welche Aufrüstung am meisten bringt</Link></p>
+          <p className="mt-4 max-w-xl text-muted">Du hast schon einen PC? <Link to="/mein-pc" className="inline-block min-h-11 content-center text-fg underline underline-offset-4">Zeig, welche Aufrüstung am meisten bringt</Link></p>
         </div>
         <div className="min-w-0">
           <Chassis build={EXAMPLE} checks={checks} focus={focus} onFocus={setFocus} poster={EXAMPLE.id} />

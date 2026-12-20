@@ -1,6 +1,16 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.11.0",
+    date: "Dezember 2026",
+    notes: [
+      "Neue Seite „Mein PC“: Trag ein, was in deinem Rechner steckt. Er bleibt in deinem Browser gespeichert",
+      "Schieb den Regler auf dein Budget. Forge zeigt, welche Teile bleiben, welche neu kommen und wie viele Bilder pro Sekunde das in jedem Spiel bringt",
+      "Forge schlägt jetzt auch Grafikkarte und Prozessor zusammen vor, wenn erst beides den Rechner schneller macht",
+      "Die Suche versteht Größen mit Leerzeichen, zum Beispiel „SSD 2 TB“ oder „Netzteil 850 Watt“",
+    ],
+  },
+  {
     version: "1.10.0",
     date: "Dezember 2026",
     notes: [

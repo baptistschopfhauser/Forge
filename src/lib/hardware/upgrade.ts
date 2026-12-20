@@ -37,8 +37,8 @@ const put = ({ build, steps }: Draft, slot: SlotKey, part: Part, from?: string):
 const cost = (draft: Draft) => draft.steps.reduce((sum, step) => sum + step.part.price, 0);
 const cheap = <T extends Part>(parts: T[]) => [...parts].sort((a, b) => a.price - b.price);
 
-/** Was sich an diesem Rechner aufrüsten lässt, gemessen an dem, was schon drinsteckt. `reach` ist der größte Gewinn in Prozent, den ein neues Teil dieser Art allein brächte. */
-export function upgradePlan(build: Build): { before: number; limit?: "cpu" | "gpu"; options: Upgrade[]; extras: Upgrade[]; reach: Record<"cpu" | "gpu", number> } {
+/** Was sich an diesem Rechner aufrüsten lässt, gemessen an dem, was schon drinsteckt. `reach` ist der größte Gewinn in Prozent, den ein neues Teil dieser Art allein brächte. `skip` lässt eine Art aus, das spart die halbe Rechnung. */
+export function upgradePlan(build: Build, skip?: "cpu" | "gpu"): { before: number; limit?: "cpu" | "gpu"; options: Upgrade[]; extras: Upgrade[]; reach: Record<"cpu" | "gpu", number> } {
   const { cpu, board, gpu, memory, storage } = resolve(build);
   const known = new Set(serious(build).map((finding) => finding.id));
   const fresh = (next: Build): Finding[] => serious(next).filter((finding) => !known.has(finding.id));
@@ -72,17 +72,23 @@ export function upgradePlan(build: Build): { before: number; limit?: "cpu" | "gp
   };
 
   if (before) {
-    const cards = (NEW_BY.gpu as Gpu[]).filter((card) => CURRENT.test(card.name) && card.tier > (gpu?.tier ?? 0) && card.price <= budget);
+    const cards = skip === "gpu" ? [] : (NEW_BY.gpu as Gpu[]).filter((card) => CURRENT.test(card.name) && card.tier > (gpu?.tier ?? 0) && card.price <= budget);
     for (const tier of new Set(cards.map((card) => card.tier))) {
-      offer("gpu", cheapest(cards.filter((card) => card.tier === tier).map((card) => mend(put(base, "gpu", card), ["psu"]))));
+      let best: Draft | undefined;
+      for (const card of cheap(cards.filter((item) => item.tier === tier))) {
+        // Ab hier kostet schon die Karte allein mehr als das beste Angebot.
+        if (best && card.price >= cost(best)) break;
+        best = cheapest([best, mend(put(base, "gpu", card), ["psu"])]);
+      }
+      offer("gpu", best);
     }
-    if (cpu && board && !board.integrated) {
+    if (cpu && board && !board.integrated && skip !== "cpu") {
       for (const chip of front((NEW_BY.cpu as Cpu[]).filter((item) => item.socket === board.socket && !/Xeon|EPYC/.test(item.name)), (item) => item.score)) {
         if (chip.score > cpu.score) offer("cpu", mend(put(base, "cpu", chip), ["cooler", "psu"]));
       }
     }
     const kits = (NEW_BY.memory as Memory[]).filter((kit) => !kit.ecc && kit.sizeGb >= Math.max(32, memory?.sizeGb ?? 0));
-    for (const socket of PLATFORMS.filter((item) => item !== board?.socket)) {
+    for (const socket of PLATFORMS.filter((item) => item !== board?.socket && skip !== "cpu")) {
       const chips = front((NEW_BY.cpu as Cpu[]).filter((item) => item.socket === socket && item.cores >= 6 && !/Xeon|EPYC/.test(item.name)), (item) => item.score);
       const boards = cheap((NEW_BY.motherboard as Motherboard[]).filter((item) => item.socket === socket && !item.ipmi && (!board?.wifi || item.wifi)));
       for (const chip of chips.filter((item) => item.score > (cpu?.score ?? 0))) {
@@ -129,8 +135,51 @@ export function upgradePlan(build: Build): { before: number; limit?: "cpu" | "gp
   return { before, limit: rows.length ? (rows.filter((row) => row.limit === "cpu").length > rows.length / 2 ? "cpu" : "gpu") : undefined, options, extras, reach: { cpu: reach(["cpu", "platform"]), gpu: reach(["gpu"]) } };
 }
 
-/** Baut die Aufrüstung ein. Was schon drinsteckte, gilt danach als vorhanden. */
-export function applyUpgrade(build: Build, { steps }: Upgrade, held: string[]): Build {
-  const next = steps.reduce((cursor, step) => install(cursor, step.slot, step.part.id, step.from), build);
-  return { ...next, owned: build.owned?.length ? build.owned : [...new Set(held)] };
+/** Baut die neuen Teile ein. */
+export const applyUpgrade = (build: Build, { steps }: Pick<Upgrade, "steps">): Build => steps.reduce((cursor, step) => install(cursor, step.slot, step.part.id, step.from), build);
+
+/** Eine Stufe beim Aufrüsten: was sie kostet und was der Rechner danach schafft. */
+export type Stage = { steps: UpgradeStep[]; cost: number; after: number };
+
+/** Nur Stufen, die für mehr Geld auch spürbar mehr bringen. */
+function climb(stages: Stage[], before: number): Stage[] {
+  const gain = (stage: Stage) => (stage.after - before) / stage.cost;
+  const most = Math.max(...stages.map(gain));
+  let best = before;
+  return stages.filter((stage) => gain(stage) >= most * FAIR).sort((a, b) => a.cost - b.cost || b.after - a.after).filter((stage) => {
+    if (stage.after < best * (1 + WORTH / 100)) return false;
+    best = stage.after;
+    return true;
+  });
+}
+
+/**
+ * Aufrüststufen nach Preis. Zuerst kommen die einzelnen Käufe, danach mit jedem Durchgang auch Paare wie Grafikkarte und Prozessor.
+ * Als Generator, damit die Seite zwischen den Durchgängen Luft holt.
+ */
+export function* upgradeStages(build: Build, options: Upgrade[]): Generator<Stage[]> {
+  const before = strength(build);
+  const stages: Stage[] = options.map(({ steps, cost, after }) => ({ steps, cost, after: after! }));
+  yield climb(stages, before);
+  for (const { kind, steps } of options) {
+    for (const item of upgradePlan({ ...applyUpgrade(build, { steps }), budget: undefined }, kind === "gpu" ? "gpu" : "cpu").options) {
+      // Braucht auch der zweite Kauf ein Netzteil, zählt nur das größere von ihm.
+      const both = [...steps.filter(({ slot }) => !item.steps.some((step) => step.slot === slot)), ...item.steps];
+      stages.push({ steps: both, cost: both.reduce((sum, step) => sum + step.part.price, 0), after: item.after! });
+    }
+    yield climb(stages, before);
+  }
+}
+
+/** Was für dieses Geld in den Rechner kommt: die stärkste Stufe, vom Rest Speicher und SSD, solange alles passt. */
+export function spend(build: Build, stages: Stage[], extras: Upgrade[], budget: number): { build: Build; steps: UpgradeStep[]; cost: number } {
+  const known = new Set(serious(build).map((finding) => finding.id));
+  const stage = stages.filter((item) => item.cost <= budget).at(-1);
+  let plan = { build: stage ? applyUpgrade(build, stage) : build, steps: stage?.steps ?? [], cost: stage?.cost ?? 0 };
+  for (const { steps, cost } of extras) {
+    if (plan.cost + cost > budget || steps.some(({ slot }) => plan.steps.some((step) => step.slot === slot))) continue;
+    const next = applyUpgrade(plan.build, { steps });
+    if (serious(next).every((finding) => known.has(finding.id))) plan = { build: next, steps: [...plan.steps, ...steps], cost: plan.cost + cost };
+  }
+  return plan;
 }

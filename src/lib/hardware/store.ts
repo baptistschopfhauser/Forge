@@ -10,6 +10,9 @@ import type { Build, ProfileId, Resolution, Side, SlotKey } from "./types";
 
 type State = {
   builds: Build[];
+  /** Der Rechner, der schon dasteht. Getrennt von den Builds, damit ihn beim Planen nichts verändert. */
+  mine?: Build;
+  setMine: (mine: Build | undefined) => void;
   activeId: string;
   hydrated: boolean;
   history: Build[];
@@ -60,6 +63,7 @@ export const useForge = create<State>()(
   persist(
     (set, get) => ({
       builds: [emptyBuild(FIRST, "Neuer Build")],
+      setMine: (mine) => set({ mine }),
       activeId: FIRST,
       hydrated: false,
       history: [],
@@ -72,7 +76,7 @@ export const useForge = create<State>()(
       setPrices: (prices) => {
         applyOwnPrices(prices);
         // Neue Objekte, damit jede Ansicht ihre Summe neu rechnet.
-        set((state) => ({ prices, builds: state.builds.map((build) => ({ ...build })) }));
+        set((state) => ({ prices, builds: state.builds.map((build) => ({ ...build })), mine: state.mine && { ...state.mine } }));
       },
       setPrice: (id, price) => {
         const { [id]: _, ...rest } = get().prices;
@@ -159,7 +163,7 @@ export const useForge = create<State>()(
         const state = saved as Pick<State, "builds" | "activeId" | "energy">;
         return { ...state, builds: state.builds.map((build) => ({ ...build, parts: { ...blankParts(), ...build.parts, memory: [build.parts.memory ?? []].flat() } })) };
       },
-      partialize: (state) => ({ builds: state.builds, activeId: state.activeId, energy: state.energy, prices: state.prices, favorites: state.favorites, recent: state.recent }),
+      partialize: (state) => ({ builds: state.builds, mine: state.mine, activeId: state.activeId, energy: state.energy, prices: state.prices, favorites: state.favorites, recent: state.recent }),
       merge: (saved, current) => {
         const state = { ...current, ...(saved as Partial<State>) };
         // Vor dem ersten Bild, sonst rechnen die Summen noch mit den Richtpreisen.

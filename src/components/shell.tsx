@@ -8,7 +8,7 @@ import { Language } from "./language";
 import { Privacy } from "./privacy";
 import { WhatsNew } from "./whats-new";
 
-const item = "flex min-h-11 items-center rounded-md px-3";
+const item = "flex min-h-11 items-center rounded-md px-2 whitespace-nowrap sm:px-3";
 const REPO = "https://github.com/baptistschopfhauser/Forge";
 const footLink = "flex min-h-11 items-center text-muted hover:text-fg";
 
@@ -19,15 +19,16 @@ function Footer({ bar }: { bar: boolean }) {
         <div className="max-w-prose space-y-2 text-muted">
           <p className="font-medium text-fg">Forge prüft, ob deine Teile zusammenpassen.</p>
           <p>Richtpreise, Stand {PRICE_DATE}. Maße, Preise und Leistung sind ohne Gewähr, vor dem Kauf zählt das Datenblatt des Herstellers.</p>
-          <p>Deine Builds und Racks bleiben in diesem Browser gespeichert. Mit einer Datei nimmst du sie auf ein anderes Gerät mit.</p>
+          <p>Dein PC, deine Builds und Racks bleiben in diesem Browser gespeichert. Mit einer Datei nimmst du sie auf ein anderes Gerät mit.</p>
         </div>
-        <nav aria-label="Fußzeile" className="grid grid-cols-2 content-start gap-x-8">
+        <nav aria-label="Fußzeile" className="grid auto-cols-fr grid-flow-col grid-rows-4 content-start gap-x-8">
+          <Link to="/mein-pc" className={footLink}>Mein PC</Link>
           <Link to="/katalog" className={footLink}>Katalog</Link>
-          <a href={REPO} target="_blank" rel="noreferrer" className={footLink}>Quellcode</a>
           <Link to="/bauen" className={footLink}>Konfigurator</Link>
-          <Link to="/rack" className={cn(footLink, "order-last")}>Rackplaner</Link>
+          <Link to="/rack" className={footLink}>Rackplaner</Link>
+          <a href={REPO} target="_blank" rel="noreferrer" className={footLink}>Quellcode</a>
           <a href={`${REPO}/issues`} target="_blank" rel="noreferrer" className={footLink}>Fehler melden</a>
-          <Language className={cn(footLink, "order-last")} />
+          <Language className={footLink} />
         </nav>
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2"><WhatsNew /><Privacy /></div>
@@ -52,7 +53,7 @@ export function Shell({ title, children, bar = false }: { title?: string; childr
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="no-print sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[96rem] items-center gap-4 px-3 sm:px-5">
+        <div className="mx-auto flex h-16 max-w-[96rem] items-center gap-2 px-3 sm:gap-4 sm:px-5">
           <Link to="/" className="flex min-h-11 items-center gap-2.5" aria-label="Forge, Startseite">
             <svg viewBox="0 0 16 24" className="h-7 w-auto" aria-hidden>
               <rect width="16" height="24" rx="2.5" className="fill-line" />
@@ -61,7 +62,8 @@ export function Shell({ title, children, bar = false }: { title?: string; childr
             </svg>
             <span className="text-lg font-semibold tracking-tight">Forge</span>
           </Link>
-          <nav className="ml-auto flex items-center gap-1 text-sm">
+          <nav className="ml-auto flex items-center text-sm sm:gap-1">
+            <Link to="/mein-pc" className={item} activeProps={{ className: "bg-surface-2 text-fg" }} inactiveProps={{ className: "text-muted hover:text-fg" }}>Mein PC</Link>
             <Link to="/katalog" className={item} activeProps={{ className: "bg-surface-2 text-fg" }} inactiveProps={{ className: "text-muted hover:text-fg" }}>Katalog</Link>
             <Link to="/bauen" className={item} activeProps={{ className: "bg-surface-2 text-fg" }} inactiveProps={{ className: "text-muted hover:text-fg" }}>Konfigurator</Link>
             <Link to="/rack" className={item} activeProps={{ className: "bg-surface-2 text-fg" }} inactiveProps={{ className: "text-muted hover:text-fg" }}>Rack</Link>

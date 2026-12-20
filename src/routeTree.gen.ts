@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AufbauRouteImport } from './routes/aufbau'
 import { Route as BauenRouteImport } from './routes/bauen'
 import { Route as KatalogRouteImport } from './routes/katalog'
+import { Route as MeinPcRouteImport } from './routes/mein-pc'
 import { Route as RackRouteImport } from './routes/rack'
 import { Route as SchritteRouteImport } from './routes/schritte'
 import { Route as BauenVorlageRouteImport } from './routes/bauen.$vorlage'
@@ -36,6 +37,11 @@ const BauenRoute = BauenRouteImport.update({
 const KatalogRoute = KatalogRouteImport.update({
   id: '/katalog',
   path: '/katalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MeinPcRoute = MeinPcRouteImport.update({
+  id: '/mein-pc',
+  path: '/mein-pc',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RackRoute = RackRouteImport.update({
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/aufbau': typeof AufbauRoute
   '/bauen': typeof BauenRouteWithChildren
   '/katalog': typeof KatalogRouteWithChildren
+  '/mein-pc': typeof MeinPcRoute
   '/rack': typeof RackRoute
   '/schritte': typeof SchritteRoute
   '/bauen/$vorlage': typeof BauenVorlageRoute
@@ -74,6 +81,7 @@ export interface FileRoutesByTo {
   '/aufbau': typeof AufbauRoute
   '/bauen': typeof BauenRouteWithChildren
   '/katalog': typeof KatalogRouteWithChildren
+  '/mein-pc': typeof MeinPcRoute
   '/rack': typeof RackRoute
   '/schritte': typeof SchritteRoute
   '/bauen/$vorlage': typeof BauenVorlageRoute
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/aufbau': typeof AufbauRoute
   '/bauen': typeof BauenRouteWithChildren
   '/katalog': typeof KatalogRouteWithChildren
+  '/mein-pc': typeof MeinPcRoute
   '/rack': typeof RackRoute
   '/schritte': typeof SchritteRoute
   '/bauen/$vorlage': typeof BauenVorlageRoute
@@ -97,6 +106,7 @@ export interface FileRouteTypes {
     | '/aufbau'
     | '/bauen'
     | '/katalog'
+    | '/mein-pc'
     | '/rack'
     | '/schritte'
     | '/bauen/$vorlage'
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/aufbau'
     | '/bauen'
     | '/katalog'
+    | '/mein-pc'
     | '/rack'
     | '/schritte'
     | '/bauen/$vorlage'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/aufbau'
     | '/bauen'
     | '/katalog'
+    | '/mein-pc'
     | '/rack'
     | '/schritte'
     | '/bauen/$vorlage'
@@ -128,6 +140,7 @@ export interface RootRouteChildren {
   AufbauRoute: typeof AufbauRoute
   BauenRoute: typeof BauenRouteWithChildren
   KatalogRoute: typeof KatalogRouteWithChildren
+  MeinPcRoute: typeof MeinPcRoute
   RackRoute: typeof RackRoute
   SchritteRoute: typeof SchritteRoute
 }
@@ -160,6 +173,13 @@ declare module '@tanstack/react-router' {
       path: '/katalog'
       fullPath: '/katalog'
       preLoaderRoute: typeof KatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mein-pc': {
+      id: '/mein-pc'
+      path: '/mein-pc'
+      fullPath: '/mein-pc'
+      preLoaderRoute: typeof MeinPcRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rack': {
@@ -219,6 +239,7 @@ const rootRouteChildren: RootRouteChildren = {
   AufbauRoute: AufbauRoute,
   BauenRoute: BauenRouteWithChildren,
   KatalogRoute: KatalogRouteWithChildren,
+  MeinPcRoute: MeinPcRoute,
   RackRoute: RackRoute,
   SchritteRoute: SchritteRoute,
 }

@@ -24,24 +24,23 @@ import { ShareSheet } from "./share-sheet";
 import { ShoppingPanel } from "./shopping-panel";
 import { SlotList } from "./slot-list";
 import { Segmented, STATUS, TabList } from "./ui";
-import { UpgradePanel } from "./upgrade-panel";
 
-const TABS = [["teile", "Teile"], ["pruefung", "Prüfung"], ["strom", "Betrieb"], ["leistung", "Leistung"], ["upgrade", "Aufrüsten"], ["einkauf", "Einkauf"]] as const;
-export type Tab = (typeof TABS)[number][0];
+const TABS = [["teile", "Teile"], ["pruefung", "Prüfung"], ["strom", "Betrieb"], ["leistung", "Leistung"], ["einkauf", "Einkauf"]] as const;
+type Tab = (typeof TABS)[number][0];
 
 export const FOCUS: Record<SlotKey, RigFocus> = {
   cpu: "motherboard", memory: "motherboard", motherboard: "motherboard", gpu: "gpu", cooler: "cooler",
   psu: "psu", storage: "storage", case: "all", fans: "all", loop: "cooler", expansion: "motherboard", monitor: "all",
 };
 
-export function BuilderView({ start = "teile" }: { start?: Tab }) {
+export function BuilderView() {
   const build = useActiveBuild();
   const count = useForge((state) => state.builds.length);
   const canUndo = useForge((state) => state.history.length > 0);
   const navigate = useNavigate();
   const { setProfile, setResolution, rename, undo, setBudget } = useForge.getState();
   const [choice, setChoice] = useState<{ slot: SlotKey; from?: string }>();
-  const [tab, setTab] = useState<Tab>(start);
+  const [tab, setTab] = useState<Tab>("teile");
   const [focus, setFocus] = useState<RigFocus>("all");
   const [showBuilds, setShowBuilds] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -52,7 +51,7 @@ export function BuilderView({ start = "teile" }: { start?: Tab }) {
   const draw = useMemo(() => powerDraw(resolved), [resolved]);
   const price = totalPrice(build);
   const next = profileOf(build.profile).order.find((slot) => checks.some((check) => check.id === `missing:${slot}`));
-  const tabs = isHeadlessProfile(build.profile) ? TABS.filter(([id]) => id !== "upgrade").map(([id, label]) => [id, id === "leistung" ? "Speicher" : label] as const) : TABS;
+  const tabs = isHeadlessProfile(build.profile) ? TABS.map(([id, label]) => [id, id === "leistung" ? "Speicher" : label] as const) : TABS;
   const problems = result.counts.block + result.counts.warn;
 
   const pick = useCallback((slot: SlotKey, from?: string) => setChoice({ slot, from }), []);
@@ -134,7 +133,6 @@ export function BuilderView({ start = "teile" }: { start?: Tab }) {
             <Tabs.Content value="pruefung" className="pt-4 outline-none"><CheckPanel build={build} checks={checks} onPick={pick} onShow={show} /></Tabs.Content>
             <Tabs.Content value="strom" className="space-y-6 pt-4 outline-none"><PowerPanel build={build} /><NoisePanel build={build} /></Tabs.Content>
             <Tabs.Content value="leistung" className="pt-4 outline-none"><PerformancePanel build={build} onPick={pick} /></Tabs.Content>
-            <Tabs.Content value="upgrade" className="pt-4 outline-none"><UpgradePanel build={build} onPick={pick} /></Tabs.Content>
             <Tabs.Content value="einkauf" className="pt-4 outline-none"><ShoppingPanel build={build} checks={checks} /></Tabs.Content>
           </Tabs.Root>
         </div>

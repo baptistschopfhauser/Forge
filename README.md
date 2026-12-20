@@ -20,7 +20,7 @@ No account and no installation needed. After the first visit it also works witho
 - **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, quiet, white or small if you like and built around parts you already own, or pick one of 14 templates. The guided build goes part by part and offers up to three choices that fit. For a NAS or home server, enter how much space you need and how many drives may fail.
 - **Plans custom water cooling.** Choose blocks, radiators, pump, tubes and coolant, or let Forge put a whole loop together. It checks sockets, card models, radiator space, fittings and radiator area.
 - **Explains the assembly.** Every build gets its own guide with each step shown in the 3D model.
-- **Shows which upgrade is worth it.** Enter the PC you already have, including older parts. Forge lists the upgrades that fit, what each one costs and how much faster it gets.
+- **Shows which upgrade is worth it.** Enter the PC you already have under "My PC", including older parts. Set a budget, and Forge shows what stays, what to buy and how many frames per second you gain. Your PC is saved in the browser only.
 - **Covers more than gaming.** There are profiles for gaming, workstation, small form factor, home server, rack server, NAS, living room and open bench.
 - **Estimates power, noise and performance.** See power draw, load spikes, yearly electricity cost, loudness and approximate frame rates.
 - **Keeps your shopping list.** Mark parts you already own, enter the prices you really pay, compare builds and share one with a link or as an image.

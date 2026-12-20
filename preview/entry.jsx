@@ -6,6 +6,7 @@ import { Route as Catalog } from "@/routes/katalog";
 import { Route as Part } from "@/routes/katalog.$teil";
 import { Route as Builder } from "@/routes/bauen";
 import { Route as Template } from "@/routes/bauen.$vorlage";
+import { Route as MyPc } from "@/routes/mein-pc";
 import { Route as Rack } from "@/routes/rack";
 import { Route as Assembly } from "@/routes/aufbau";
 import { Route as Guide } from "@/routes/schritte";
@@ -24,6 +25,7 @@ const routeTree = root.addChildren([
   under(root, "/", Home),
   under(root, "/katalog", Catalog).addChildren([under(Catalog, "/$teil", Part)]),
   under(root, "/bauen", Builder).addChildren([under(Builder, "/$vorlage", Template)]),
+  under(root, "/mein-pc", MyPc),
   under(root, "/rack", Rack),
   under(root, "/schritte", Guide),
   under(root, "/aufbau", Assembly),

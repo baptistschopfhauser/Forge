@@ -51,6 +51,7 @@ export function staticPages(home: string): StaticPage[] {
       body: heading("Forge", "Katalog", "") + CATEGORY_ORDER.map((category) => list(CATEGORY_LABEL[category], [...PARTS_BY[category]].sort(best).slice(0, 12).map(link))).join(""),
     },
     { path: "bauen", title: "PC zusammenstellen und prüfen, ob alles passt", about: "Sockel, Maße, Strom und Anschlüsse im Vergleich, dazu Bilder pro Sekunde, Lautstärke und Stromkosten.", body: "" },
+    { path: "mein-pc", title: "PC aufrüsten: Was bringt am meisten?", about: "Trag ein, was in deinem PC steckt. Forge zeigt für dein Budget die neuen Teile, die passen, und wie viele Bilder pro Sekunde sie bringen.", body: "" },
     { path: "rack", title: "Rackplaner: Server, Switch, NAS und USV", about: "Füll ein Rack mit Geräten. Forge prüft Höheneinheiten, Einbautiefe, Gewicht, Steckdosen und ob die USV reicht.", body: "" },
     { path: "schritte", title: "PC Schritt für Schritt zusammenstellen", about: "Forge fragt ein Teil nach dem anderen ab und schlägt nur vor, was passt.", body: "" },
     { path: "aufbau", title: "Bauanleitung für deinen PC", about: "Jeder Handgriff mit 3D-Bild.", body: "", hidden: true },

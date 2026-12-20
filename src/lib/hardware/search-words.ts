@@ -104,7 +104,8 @@ export function partText(part: Part) {
 
 /** Liest eine Suche wie „white case“ oder „32 GB DDR5 CL30“. `words` ist, was nach den bekannten Wörtern übrig bleibt. */
 export function readSearch(query: string): { words: string; fits: (part: Part) => boolean; test: (part: Part) => boolean } {
-  let rest = ` ${fold(query)} `;
+  // „2 TB“ als ein Wort, sonst passt die 2 auch auf 12 und 20 TB.
+  let rest = ` ${fold(query).replace(/\b(\d+) ?watts?\b/g, "$1w").replace(/\b(\d+) (tb|gb|w|mhz|hz|mm)\b/g, "$1$2")} `;
   const take = (find: RegExp) => {
     const hit = find.exec(rest);
     // Gleich viele Leerzeichen, damit die Reihenfolge der Wörter ablesbar bleibt.

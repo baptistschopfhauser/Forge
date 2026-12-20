@@ -10,7 +10,7 @@ let server;
 before(async () => {
   process.env.FORGE_LANG = "de";
   server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
-  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop", "search-words", "pages"]) {
+  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop", "search-words", "pages", "detect"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
 });
@@ -521,7 +521,7 @@ test("Aufrüsten: nur neue Teile, die passen, samt allem, was mit muss", () => {
   const plan = lib.upgradePlan(old);
   assert.ok(plan.options.length >= 3);
   for (const item of [...plan.options, ...plan.extras]) {
-    const next = lib.applyUpgrade(old, item, lib.partIds(old));
+    const next = { ...lib.applyUpgrade(old, item), owned: lib.partIds(old) };
     assert.deepEqual(serious(next).filter((id) => !serious(old).includes(id)), [], item.steps.map((step) => step.part.name).join(" + "));
     assert.ok(item.steps.every((step) => !step.part.gone));
     // Bezahlt wird nur, was dazukommt. Ein zweites gleiches Speicherkit trägt dieselbe Kennung wie das vorhandene.
@@ -535,6 +535,53 @@ test("Aufrüsten: nur neue Teile, die passen, samt allem, was mit muss", () => {
   assert.equal(next.limit, "cpu");
   assert.ok(next.reach.cpu > next.reach.gpu && next.options[0].kind !== "gpu");
   assert.equal(lib.upgradePlan(build({})).options.length, 0);
+});
+
+test("Mein PC: Für jedes Budget passt, was vorgeschlagen wird, und mehr Geld macht nie langsamer", () => {
+  const old = build({
+    cpu: find("cpu", "Core i5-8400"), motherboard: find("motherboard", "B360M DS3H"), gpu: find("gpu", "GeForce GTX 1060 6 GB"), storage: [lib.PARTS_BY.storage.find((part) => part.kind === "HDD").id],
+    memory: [find("memory", "Ripjaws V 16 GB DDR4-3200")], case: find("case", "corsair-4000d"), psu: find("psu", "Focus GX-550"),
+  }, { resolution: "1080" });
+  const serious = (target) => ids(target).filter((id) => /^(block|warn)/.test(id));
+  const { options, extras, before } = lib.upgradePlan(old);
+  const stages = [...lib.upgradeStages(old, options)].at(-1);
+  // Bei diesem Rechner lohnt es sich irgendwann, Karte und Prozessor zusammen zu tauschen.
+  assert.ok(stages.some(({ steps }) => ["gpu", "cpu"].every((slot) => steps.some((step) => step.slot === slot))));
+  let last = before;
+  for (let budget = 0; budget <= stages.at(-1).cost + 500; budget += 50) {
+    const plan = lib.spend(old, stages, extras, budget);
+    assert.ok(plan.cost <= budget, `${budget}`);
+    assert.equal(plan.cost, plan.steps.reduce((sum, step) => sum + step.part.price, 0));
+    assert.equal(new Set(plan.steps.map((step) => step.slot)).size, plan.steps.length, "ein Steckplatz doppelt");
+    assert.deepEqual(serious(plan.build).filter((id) => !serious(old).includes(id)), [], `${budget}`);
+    const now = lib.strength(plan.build);
+    assert.ok(now >= last * 0.999, `${budget}: ${last} -> ${now}`);
+    last = now;
+  }
+  assert.ok(lib.spend(old, stages, extras, 1e5).steps.some((step) => step.slot === "storage"), "SSD kommt dazu");
+});
+
+test("Mein PC überlebt Sicherung und Wiederherstellung, ein vorhandener wird nicht überschrieben", () => {
+  const { setMine } = lib.useForge.getState();
+  const mine = { ...build({ cpu: find("cpu", "Ryzen 5 3600"), gpu: find("gpu", "GeForce RTX 2060") }), id: "mine", name: "Mein PC" };
+  setMine(mine);
+  const file = lib.backupText();
+  setMine(undefined);
+  lib.restore(file);
+  assert.deepEqual(lib.partIds(lib.useForge.getState().mine), lib.partIds(mine));
+  setMine({ ...mine, parts: { ...mine.parts, gpu: undefined } });
+  lib.restore(file);
+  assert.equal(lib.useForge.getState().mine.parts.gpu, undefined);
+  setMine(undefined);
+});
+
+test("Grafikkarte aus dem Namen, den der Browser nennt", () => {
+  const read = (name) => lib.gpuFromRenderer(name)?.chip;
+  assert.equal(read("ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti SUPER (0x00002705) Direct3D11 vs_5_0 ps_5_0, D3D11)"), "RTX 4070 Ti Super");
+  assert.equal(read("ANGLE (NVIDIA, NVIDIA GeForce GTX 1060 6GB (0x00001C03) Direct3D11 vs_5_0 ps_5_0, D3D11)"), "GTX 1060");
+  assert.equal(read("ANGLE (AMD, AMD Radeon RX 6700 XT (0x000073DF) Direct3D11 vs_5_0 ps_5_0, D3D11)"), "RX 6700 XT");
+  assert.equal(read("ANGLE (Intel, Intel(R) Arc(TM) B580 Graphics (0x0000E20B) Direct3D11 vs_5_0 ps_5_0, D3D11)"), "Arc B580");
+  for (const name of ["NVIDIA GeForce RTX 3060 Laptop GPU", "AMD Radeon RX 5600M", "Intel(R) UHD Graphics 770", "Apple M1", "NVIDIA GeForce GTX 980, or similar", "AMD Radeon(TM) Graphics", ""]) assert.equal(read(name), undefined, name);
 });
 
 test("Gebrauchtteile werden nie vorgeschlagen", () => {

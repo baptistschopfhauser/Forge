@@ -14,13 +14,13 @@ export function landRack({ name, cabinet, refs, items }: SharedRack): RackPlan {
 
 /** Alles, was dieser Browser gespeichert hat, als Text für eine Datei. */
 export function backupText() {
-  const { builds, prices, favorites } = useForge.getState();
-  return JSON.stringify({ forge: 1, saved: new Date().toISOString(), builds: builds.filter((build) => partIds(build).length).map(slimBuild), racks: savedRacks(useRack.getState()).map((rack) => slimRack(rack, builds)), prices, favorites }, null, 1);
+  const { builds, mine, prices, favorites } = useForge.getState();
+  return JSON.stringify({ forge: 1, saved: new Date().toISOString(), mine: mine && slimBuild(mine), builds: builds.filter((build) => partIds(build).length).map(slimBuild), racks: savedRacks(useRack.getState()).map((rack) => slimRack(rack, builds)), prices, favorites }, null, 1);
 }
 
 /** Liest eine Sicherung und legt ihren Inhalt dazu. Vorhandenes bleibt, Gleiches kommt nicht doppelt. `undefined`: keine Sicherung von Forge. */
 export function restore(text: string): { builds: number; racks: number } | undefined {
-  let data: { forge?: unknown; builds?: unknown; racks?: unknown; prices?: unknown; favorites?: unknown };
+  let data: { forge?: unknown; mine?: unknown; builds?: unknown; racks?: unknown; prices?: unknown; favorites?: unknown };
   try {
     data = JSON.parse(text);
   } catch {
@@ -30,6 +30,8 @@ export function restore(text: string): { builds: number; racks: number } | undef
   const before = useForge.getState().builds.length;
   // Rückwärts, weil jeder neue Build vorn eingefügt wird.
   for (const raw of [data.builds].flat().reverse()) { const build = readBuild(raw); if (build) useForge.getState().adopt(build); }
+  const mine = readBuild(data.mine);
+  if (mine && !useForge.getState().mine) useForge.getState().setMine({ ...mine, id: "mine", updatedAt: Date.now() });
   let racks = 0;
   for (const raw of [data.racks].flat()) { const rack = readRack(raw); if (rack && useRack.getState().adopt(landRack(rack))) racks += 1; }
   useForge.getState().setPrices({ ...readPrices(data.prices), ...useForge.getState().prices });
