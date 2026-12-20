@@ -28,6 +28,8 @@ const TABS = [["geraete", "Geräte"], ["aufbau", "Aufbau"], ["pruefung", "Prüfu
 type Tab = (typeof TABS)[number][0];
 const RANK = ["block", "warn", "open", "info"] as const;
 
+const loading = <p role="status" className="stage grid h-96 place-items-center text-sm text-muted sm:h-[36rem]">3D-Ansicht lädt</p>;
+
 class StageBoundary extends Component<{ children: ReactNode }, { bad: boolean }> {
   state = { bad: false };
   static getDerivedStateFromError() { return { bad: true }; }
@@ -137,8 +139,8 @@ export function RackView() {
             <button type="button" className="btn shrink-0" onClick={() => setSwapping(true)}>Rack wechseln</button>
           </figcaption>
           <StageBoundary>
-            <Suspense fallback={<p role="status" className="stage grid h-96 place-items-center text-sm text-muted sm:h-[36rem]">3D-Ansicht lädt</p>}>
-              <Stage rack={rack} checks={checks} selected={selected} onSelect={select} onMove={(key, pos) => patch(key, { pos })} onRemove={remove} />
+            <Suspense fallback={loading}>
+              <Stage loading={loading} rack={rack} checks={checks} selected={selected} onSelect={select} onMove={(key, pos) => patch(key, { pos })} onRemove={remove} />
             </Suspense>
           </StageBoundary>
         </figure>

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import { Expand, Focus, Pause, Play, Replace, Shrink, Square, SquareDashed, Wind, X } from "lucide-react";
@@ -14,7 +14,7 @@ import { modelOf } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
 import { RIG_POSES } from "@/lib/models/pose";
 import { airBalance, Airflow, airSpots } from "./airflow";
-import { KitModel, Spin } from "./kit-model";
+import { KitModel, Spin, useBuilt } from "./kit-model";
 import { CARD_BUTTON, StageCard, StageFrame, useStill, type Tool } from "./stage-frame";
 
 const FOCUS: [RigFocus, string][] = [["all", "Gesamt"], ["motherboard", "Mainboard"], ["gpu", "Grafikkarte"], ["cooler", "Kühlung"], ["psu", "Netzteil"], ["storage", "Laufwerke"]];
@@ -58,7 +58,14 @@ export function Item({ item, explode = false, from, picked, onHover, onPick }: {
 }
 
 /** Der geöffnete Rechner. Ein Klick auf ein Teil wählt es an und bietet den Tausch an. */
-export default function ChassisStage({ resolved, findings, focus, onFocus, onSwap }: { resolved: Resolved; findings: Finding[]; focus: RigFocus; onFocus: (focus: RigFocus) => void; onSwap?: (slot: SlotKey, from?: string) => void }) {
+export default function ChassisStage({ resolved, findings, loading, ...rest }: { resolved: Resolved; findings: Finding[]; loading: ReactNode } & RigProps) {
+  const layout = useMemo(() => layoutRig(resolved, findings), [resolved, findings]);
+  return useBuilt(layout.items) ? <Rig layout={layout} {...rest} /> : loading;
+}
+
+type RigProps = { focus: RigFocus; onFocus: (focus: RigFocus) => void; onSwap?: (slot: SlotKey, from?: string) => void };
+
+function Rig({ layout, focus, onFocus, onSwap }: { layout: ReturnType<typeof layoutRig> } & RigProps) {
   const [hover, setHover] = useState<string>();
   const [picked, setPicked] = useState<string>();
   const [touched, setTouched] = useState(false);
@@ -69,7 +76,6 @@ export default function ChassisStage({ resolved, findings, focus, onFocus, onSwa
   const [nonce, setNonce] = useState(0);
   const still = useStill();
 
-  const layout = useMemo(() => layoutRig(resolved, findings), [resolved, findings]);
   const options = FOCUS.filter(([id]) => id === "all" || layout.items.some((item) => item.slot === id && !item.ghost));
   const active = options.some(([id]) => id === focus) ? focus : "all";
   const whole = active === "all";

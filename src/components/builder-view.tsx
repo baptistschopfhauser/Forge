@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FolderOpen, Plus, Undo2, Wrench } from "lucide-react";
+import { FolderOpen, Plus, Share2, Undo2, Wrench } from "lucide-react";
 import { auditBuild, verdict } from "@/lib/hardware/compatibility";
 import { totalPrice } from "@/lib/hardware/estimate";
 import { isHeadlessProfile, PROFILES, profileOf, SLOT_LABEL } from "@/lib/hardware/profiles";
@@ -20,6 +20,7 @@ import { PerformancePanel, RESOLUTIONS } from "./performance-panel";
 import { Picker } from "./picker";
 import { PowerPanel } from "./power-panel";
 import { RackDock } from "./rack-dock";
+import { ShareSheet } from "./share-sheet";
 import { ShoppingPanel } from "./shopping-panel";
 import { SlotList } from "./slot-list";
 import { Segmented, STATUS, TabList } from "./ui";
@@ -43,6 +44,7 @@ export function BuilderView({ start = "teile" }: { start?: Tab }) {
   const [tab, setTab] = useState<Tab>(start);
   const [focus, setFocus] = useState<RigFocus>("all");
   const [showBuilds, setShowBuilds] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const checks = useMemo(() => auditBuild(build), [build]);
   const result = useMemo(() => verdict(checks), [checks]);
@@ -79,6 +81,7 @@ export function BuilderView({ start = "teile" }: { start?: Tab }) {
         <div className="flex gap-2">
           <button type="button" className="btn px-3" onClick={undo} disabled={!canUndo}><Undo2 className="size-4" />Rückgängig</button>
           <button type="button" className="btn px-3" onClick={() => setShowBuilds(true)}><FolderOpen className="size-4" />Builds ({count})</button>
+          <button type="button" className="btn px-3" disabled={price === 0 && !build.owned?.length} onClick={() => setSharing(true)}><Share2 className="size-4" />Teilen</button>
         </div>
       </div>
 
@@ -146,6 +149,7 @@ export function BuilderView({ start = "teile" }: { start?: Tab }) {
       </button>
 
       <Picker slot={choice?.slot} from={choice?.from} onClose={() => setChoice(undefined)} />
+      <ShareSheet build={build} result={result} open={sharing} onClose={() => setSharing(false)} />
       <BuildsSheet open={showBuilds} onClose={() => setShowBuilds(false)} />
     </main>
   );

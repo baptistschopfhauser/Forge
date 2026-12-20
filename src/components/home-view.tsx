@@ -8,18 +8,22 @@ import { isHeadlessProfile, isProfile, profileOf, PROFILES } from "@/lib/hardwar
 import type { RigFocus } from "@/lib/hardware/rig-layout";
 import { encodeBuild } from "@/lib/hardware/share";
 import { eur } from "@/lib/hardware/specs";
+import { cn } from "@/lib/cn";
 import { suggestBuild, suggestStorage, STORAGE_FIRST, SUGGESTABLE, type Loss } from "@/lib/hardware/suggest";
 import { TEMPLATES, type Template } from "@/lib/hardware/templates";
 import type { Build, ProfileId, Resolution } from "@/lib/hardware/types";
 import { BuildImage } from "./build-image";
 import { Chassis } from "./chassis";
+import { OwnedParts } from "./owned-parts";
 import { RESOLUTIONS } from "./performance-panel";
 import { RackTemplates } from "./rack-start";
-import { Segmented, StatusIcon } from "./ui";
+import { CARDS, Segmented, StatusIcon } from "./ui";
 
 const asBuild = (template: Template): Build => ({ ...template, updatedAt: 0 });
 const EXAMPLE = asBuild(TEMPLATES[0]);
 const LOSSES = [{ id: "0", label: "Keine" }, { id: "1", label: "Eine" }, { id: "2", label: "Zwei" }] as const;
+/** Klein ist bei den kompakten Rechnern schon Teil des Zwecks. */
+const WISHES = [{ id: "quiet", label: "Leise" }, { id: "white", label: "Weiß" }, { id: "small", label: "Klein" }] as const;
 /** Vergleiche, an denen die meisten Fehlkäufe hängen. */
 const SHOWN = ["Sockel", "Länge der Grafikkarte", "Kühlerhöhe", "Platz über dem RAM", "Dauerlast", "Lastspitzen", "PCIe-Stromstecker", "Kühlleistung"];
 
@@ -37,10 +41,10 @@ export function HomeView() {
           <p className="mt-4 max-w-xl text-muted">Du hast schon einen PC? <Link to="/bauen" search={{ pc: "1" }} className="inline-block min-h-11 content-center text-fg underline underline-offset-4">Zeig, welche Aufrüstung am meisten bringt</Link></p>
         </div>
         <div className="min-w-0">
-          <Chassis build={EXAMPLE} checks={checks} focus={focus} onFocus={setFocus} />
+          <Chassis build={EXAMPLE} checks={checks} focus={focus} onFocus={setFocus} poster={EXAMPLE.id} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-1 text-sm">
             <span className="flex items-center gap-2"><StatusIcon severity={result.severity} />{EXAMPLE.name}: {result.counts.ok + result.counts.info} Prüfungen bestanden</span>
-            <Link to="/bauen" search={{ vorlage: EXAMPLE.id }} className="min-h-11 content-center underline underline-offset-4">Diesen Rechner anpassen</Link>
+            <Link to="/bauen/$vorlage" params={{ vorlage: EXAMPLE.id }} className="min-h-11 content-center underline underline-offset-4">Diesen Rechner anpassen</Link>
           </div>
         </div>
       </section>
@@ -68,10 +72,10 @@ export function HomeView() {
           <h2 className="text-2xl font-medium">Fertige Vorlagen</h2>
           <p className="text-sm text-muted">Richtpreise, Stand {PRICE_DATE}</p>
         </div>
-        <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <ul className={`${CARDS} 2xl:grid-cols-4`}>
           {TEMPLATES.map((template) => (
             <li key={template.id}>
-              <Link to="/bauen" search={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">
+              <Link to="/bauen/$vorlage" params={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">
                 <BuildImage id={template.id} />
                 <span className="flex flex-1 flex-col p-4">
                   <span className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium">{template.name}</span><span className="font-mono text-sm">{eur(totalPrice(asBuild(template)))}</span></span>
@@ -105,6 +109,8 @@ function StartForm() {
   const [budget, setBudget] = useState("2000");
   const [space, setSpace] = useState("12");
   const [loss, setLoss] = useState<(typeof LOSSES)[number]["id"]>("1");
+  const [wishes, setWishes] = useState<Partial<Record<(typeof WISHES)[number]["id"], boolean>>>({});
+  const [owned, setOwned] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const amount = Number(budget.replace(/\D/g, ""));
   const storage = STORAGE_FIRST.includes(profile);
@@ -125,7 +131,8 @@ function StartForm() {
       return;
     }
     if (!amount) return setMessage("Trag ein Budget ein, dann baut Forge einen Vorschlag.");
-    const build = suggestBuild({ profile, resolution, budget: amount });
+    const build = suggestBuild({ profile, resolution, budget: amount, ...wishes, owned });
+    if (!build && (owned.length || Object.values(wishes).some(Boolean))) return setMessage(`Mit diesen Wünschen findet Forge für ${eur(amount)} keinen passenden Rechner. Lass einen davon weg oder erhöhe das Budget.`);
     if (!build) return setMessage(`Für ${eur(amount)} gibt es derzeit keinen vollständigen Rechner mit neuen Teilen. Erhöhe das Budget oder stell ihn selbst zusammen und markiere, was du schon hast.`);
     void navigate({ to: "/bauen", search: { b: encodeBuild({ ...build, id: "", updatedAt: 0 }) } });
   };
@@ -154,6 +161,19 @@ function StartForm() {
       </div>
       {!isHeadlessProfile(profile) && (
         <div className="text-sm text-muted">Auflösung deines Monitors<div className="mt-1"><Segmented label="Auflösung" value={resolution} onChange={setResolution} options={RESOLUTIONS} className="flex" /></div></div>
+      )}
+      {guided && !storage && (
+        <>
+          <div className="text-sm text-muted">
+            Wünsche
+            <div role="group" aria-label="Wünsche" className="mt-1 flex flex-wrap gap-2">
+              {WISHES.filter(({ id }) => id !== "small" || (profile !== "sff" && profile !== "htpc")).map(({ id, label }) => (
+                <button key={id} type="button" aria-pressed={!!wishes[id]} className={cn("min-h-11 flex-1 rounded-md border px-3 transition-colors", wishes[id] ? "border-fg bg-fg font-medium text-canvas" : "border-line hover:border-muted hover:text-fg")} onClick={() => { setWishes((state) => ({ ...state, [id]: !state[id] })); setMessage(""); }}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <OwnedParts ids={owned} onChange={(ids) => { setOwned(ids); setMessage(""); }} />
+        </>
       )}
       {storage && <div className="text-sm text-muted">Festplatten, die ausfallen dürfen<div className="mt-1"><Segmented label="Festplatten, die ausfallen dürfen" value={loss} onChange={setLoss} options={LOSSES} className="flex" /></div></div>}
       <p className="text-sm text-muted">{storage ? "Forge vergleicht Plattengrößen, Board und Gehäuse und nimmt, was samt Strom für drei Jahre am wenigsten kostet." : profileOf(profile).text}</p>

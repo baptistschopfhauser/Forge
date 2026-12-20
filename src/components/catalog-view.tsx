@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Link2, Scale, Search, Star, X } from "lucide-react";
 import { CATEGORY_LABEL, CATEGORY_ORDER, getPart, PARTS, PARTS_BY } from "@/lib/hardware/catalog";
@@ -9,7 +9,8 @@ import { PRICE_DATE } from "@/lib/hardware/market";
 import { ALL, isMulti } from "@/lib/hardware/mutate";
 import { resolve } from "@/lib/hardware/resolve";
 import { searchHardware } from "@/lib/hardware/search";
-import { fuzzyAll, numbersMatch } from "@/lib/hardware/search-text";
+import { numbersMatch } from "@/lib/hardware/search-text";
+import { matchesArea, partText, readSearch, type Area } from "@/lib/hardware/search-words";
 import { compareParts, sortsFor } from "@/lib/hardware/sorting";
 import { blurb, eur } from "@/lib/hardware/specs";
 import { useActiveBuild, useForge } from "@/lib/hardware/store";
@@ -27,7 +28,6 @@ const PAGE = 36;
 const MOST = 4;
 
 const AREAS = [["alle", "Alle Einsatzbereiche"], ["homeserver", "Homeserver"], ["nas", "NAS"], ["server", "Rackserver"], ["workstation", "Workstation"]] as const;
-type Area = (typeof AREAS)[number][0];
 
 export function CatalogView({ selectedId }: { selectedId?: string }) {
   const build = useActiveBuild();
@@ -35,7 +35,7 @@ export function CatalogView({ selectedId }: { selectedId?: string }) {
   const [category, setCategory] = useState<Category | "alle">("alle");
   const [query, setQuery] = useState("");
   const [brand, setBrand] = useState("alle");
-  const [area, setArea] = useState<Area>("alle");
+  const [area, setArea] = useState<Area | "alle">("alle");
   const [sort, setSort] = useState("popular");
   const [facets, setFacets] = useState<Record<string, string>>({});
   const [onlyFit, setOnlyFit] = useState(false);
@@ -48,11 +48,12 @@ export function CatalogView({ selectedId }: { selectedId?: string }) {
   const look = useForge((state) => state.look);
   const [remote, setRemote] = useState<{ query: string; ids: Set<string> }>();
   const runSearch = useServerFn(searchHardware);
-  const term = useDeferredValue(query.trim().toLowerCase());
+  const term = useDeferredValue(query.trim());
+  const asked = useMemo(() => readSearch(term), [term]);
   const slot = category === "alle" ? undefined : slotFor(category);
   const selected = getPart(selectedId);
 
-  const open = (id?: string) => void navigate({ to: "/katalog", search: { teil: id }, resetScroll: false });
+  const open = (id?: string) => void navigate({ ...(id ? { to: "/katalog/$teil", params: { teil: id } } : { to: "/katalog" }), resetScroll: false });
   const compare = (part: Part) => setCompared((ids) => {
     if (ids.includes(part.id)) return ids.filter((id) => id !== part.id);
     // Verglichen wird nur innerhalb einer Teileart, ein fremdes Teil fängt neu an.
@@ -65,21 +66,20 @@ export function CatalogView({ selectedId }: { selectedId?: string }) {
   }, [selected, look]);
 
   useEffect(() => {
-    if (!term) return;
+    if (!asked.words) return;
     let stop = false;
-    runSearch({ data: { q: term } }).then((ids) => { if (!stop) setRemote({ query: term, ids: new Set(ids) }); }, () => undefined);
+    runSearch({ data: { q: asked.words } }).then((ids) => { if (!stop) setRemote({ query: asked.words, ids: new Set(ids) }); }, () => undefined);
     return () => { stop = true; };
-  }, [term, runSearch]);
+  }, [asked, runSearch]);
 
   const matched = useMemo(() => {
-    const hits = remote?.query === term && remote.ids.size ? remote.ids : undefined;
-    const text = (part: Part) => `${part.brand} ${part.name} ${part.modelNumber ?? ""} ${blurb(part)}`;
+    const hits = asked.words && remote?.query === asked.words && remote.ids.size ? remote.ids : undefined;
     const passes = facetTest(slot, facets);
     const pool = (category === "alle" ? PARTS : PARTS_BY[category]).filter((part) =>
-      (!term || (hits ? hits.has(part.id) && numbersMatch(text(part), term) : fuzzyAll(text(part), term))) &&
+      (hits ? hits.has(part.id) && asked.fits(part) && numbersMatch(partText(part), asked.words) : asked.test(part)) &&
       (area === "alle" || matchesArea(part, area)) && (brand === "alle" || part.brand === brand) && passes(part) && (!onlyFavorites || favorites.includes(part.id)));
     return pool.sort(compareParts(slot, sort));
-  }, [category, term, remote, brand, slot, facets, sort, area, onlyFavorites, favorites]);
+  }, [category, asked, remote, brand, slot, facets, sort, area, onlyFavorites, favorites]);
 
   const { rows, more } = useMemo(() => {
     const found: { part: Part; fit: ReturnType<typeof previewFit> }[] = [];
@@ -125,7 +125,7 @@ export function CatalogView({ selectedId }: { selectedId?: string }) {
         ))}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        <select aria-label="Einsatzbereich" value={area} onChange={(event) => { setArea(event.target.value as Area); setShown(PAGE); }} className="field min-w-0 px-3">
+        <select aria-label="Einsatzbereich" value={area} onChange={(event) => { setArea(event.target.value as Area | "alle"); setShown(PAGE); }} className="field min-w-0 px-3">
           {AREAS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
         <select aria-label="Marke" value={brand} onChange={(event) => { setBrand(event.target.value); setShown(PAGE); }} className="field min-w-0 px-3">
@@ -151,7 +151,7 @@ export function CatalogView({ selectedId }: { selectedId?: string }) {
       <ul className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 2xl:grid-cols-6">
         {rows.map(({ part, fit }) => (
           <li key={part.id} className="relative">
-            <button type="button" className="panel flex h-full w-full flex-col overflow-hidden text-left transition-colors hover:border-muted" onClick={() => open(part.id)}>
+            <Link to="/katalog/$teil" params={{ teil: part.id }} resetScroll={false} className="panel flex h-full w-full flex-col overflow-hidden text-left transition-colors hover:border-muted">
               <PartPhoto part={part} className="aspect-[4/3] w-full" />
               <span className="flex flex-1 flex-col p-3">
                 <span className="text-xs text-muted">{part.brand}</span>
@@ -160,7 +160,7 @@ export function CatalogView({ selectedId }: { selectedId?: string }) {
                 <span className="mt-auto pt-2"><FitLine fit={fit} /></span>
                 <span className="mt-2 font-mono">{eur(part.price)}</span>
               </span>
-            </button>
+            </Link>
             <button type="button" aria-pressed={compared.includes(part.id)} aria-label={`${part.name} vergleichen`} title="Vergleichen" className="mark absolute top-1 left-1" onClick={() => compare(part)}>
               {compared.includes(part.id) ? <Check className="size-5 text-accent" /> : <Scale className="size-5" />}
             </button>
@@ -224,44 +224,4 @@ function PartSheet({ part, build }: { part: Part; build: Build }) {
       </div>
     </div>
   );
-}
-
-function matchesArea(part: Part, area: Exclude<Area, "alle">) {
-  switch (part.category) {
-    case "case":
-      return area === "server" ? part.style === "rack" :
-        area === "nas" ? part.style === "nas" || part.drive35 >= 6 :
-        area === "homeserver" ? ["nas", "silent", "sff"].includes(part.style) :
-        part.style === "workstation" || part.forms.includes("EATX");
-    case "motherboard":
-      return area === "workstation" ? part.ecc !== "none" || part.form === "EATX" :
-        area === "server" ? part.ipmi : part.ipmi || !!part.integrated || part.sata >= 4;
-    case "cpu":
-      return area === "homeserver" ? part.tdp <= 80 :
-        area === "nas" ? part.tdp <= 105 && part.ecc :
-        area === "server" ? /EPYC|Xeon/.test(part.name) :
-        part.cores >= 12 || /Xeon W/i.test(part.name);
-    case "memory":
-      return area === "server" ? part.ecc : area === "workstation" ? part.sizeGb >= 64 : part.ecc || part.dimm === "SO-DIMM";
-    case "storage":
-      return area === "nas" ? part.kind === "HDD" && part.form === "3.5" :
-        area === "server" ? part.kind === "HDD" || part.form === "2.5" :
-        area === "workstation" ? part.kind === "SSD" && part.capacityGb >= 2000 : part.iface === "NVMe" || part.kind === "HDD";
-    case "psu":
-      return area === "server" ? !/^(ATX|SFX)/.test(part.form) : area === "workstation" ? part.watts >= 750 : part.watts <= 650;
-    case "cooler":
-      return area === "server" ? part.sockets.some((socket) => /^(SP|LGA4)/.test(socket)) :
-        area === "workstation" ? part.tdpRating >= 180 : part.kind === "air";
-    case "loop":
-      return false;
-    case "expansion":
-      return area === "workstation" || !["capture", "sound", "wifi"].includes(part.kind);
-    case "monitor":
-      return area === "workstation" && (part.px[1] >= 2160 || part.px[0] > 3000);
-    case "gpu":
-      return area === "workstation" ? /Ada|RTX Pro|Quadro|Radeon Pro/i.test(part.name) || part.vram >= 20 :
-        area === "homeserver" && (/low profile/i.test(part.name) || part.tdp <= 75);
-    case "fan":
-      return !part.rgb;
-  }
 }

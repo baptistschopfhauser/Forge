@@ -15,14 +15,14 @@ import { printPage } from "@/lib/print";
 import { PriceField } from "./price-field";
 import { useCopy } from "./ui";
 
-const CATEGORY_SLOT: Record<Category, keyof typeof SLOT_LABEL> = {
+export const CATEGORY_SLOT: Record<Category, keyof typeof SLOT_LABEL> = {
   cpu: "cpu", motherboard: "motherboard", memory: "memory", gpu: "gpu", storage: "storage",
   cooler: "cooler", case: "case", psu: "psu", fan: "fans", loop: "loop", expansion: "expansion", monitor: "monitor",
 };
 
 type Line = { part: Part; count: number; owned: boolean };
 
-function shoppingList(build: Build): Line[] {
+export function shoppingList(build: Build): Line[] {
   const lines = new Map<string, Line>();
   for (const id of partIds(build)) {
     const part = getPart(id);

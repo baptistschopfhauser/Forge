@@ -85,8 +85,11 @@ export const m2Slots = (board: Pick<Motherboard, "m2"> | undefined, cards: Expan
 /** Zielauflösung, der die Pixelzahl eines Monitors am nächsten kommt. */
 export const resolutionOf = ({ px: [w, h] }: Pick<Monitor, "px">): Resolution => (w * h < 3e6 ? "1080" : w * h < 6e6 ? "1440" : "4k");
 
+/** Grafikkarten, die Ende 2026 noch regulär im Handel sind. */
+export const CURRENT = /RTX 50\d\d|RX 90\d\d|Arc B\d/i;
+
 export const WHITE = /weiß|white|\bwht\b|snow|\bice\b/i;
-export const isWhite = ({ name }: Pick<Part, "name">) => WHITE.test(name) || /edge ti\b|\d-W$/i.test(name);
+export const isWhite = ({ name }: Pick<Part, "name">) => WHITE.test(name) || /edge ti\b|\d-W$|strix \w+-a\b|\bRX .*\bpure$/i.test(name);
 
 export const sataOnly = (card: Expansion) => card.kind === "hba" && !/SAS/i.test(card.ports);
 

@@ -9,6 +9,8 @@ export type SharedBuild = Pick<Build, "name" | "profile" | "resolution" | "parts
 /** Ein Rack zum Weitergeben. `refs` sind Geräte oder ganze selbst gebaute Server, `items` verweisen darauf. */
 export type SharedRack = { name: string; cabinet: string; refs: (string | SharedBuild)[]; items: { ref: number; pos: number; disks?: { id: string; count: number } }[] };
 
+/** Ordner der gebauten Seite, etwa „/Forge/de/“. Der Entwicklungsserver hat keinen. */
+const HOME = import.meta.env.VITE_HOME as string | undefined;
 const SIDES = new Set<Side>(["front", "top", "side", "bottom", "rear"]);
 const RES = new Set<Resolution>(["1080", "1440", "4k"]);
 /** Mehr hat kein Rack, ein längerer Link ist kaputt oder böswillig. */
@@ -94,10 +96,10 @@ export const decodeBuild = (token: string) => unpack(token, readBuild);
 export const encodeRack = (plan: RackPlan, builds: Build[]) => pack(slimRack(plan, builds));
 export const decodeRack = (token: string) => unpack(token, readRack);
 
-/** Legt die Adresse einer Seite in die Zwischenablage. */
-export async function copyLink(page: string, query: string) {
-  await navigator.clipboard.writeText(new URL(page + query, window.location.href).toString());
-}
+/** Volle Adresse zum Verschicken. Hinter # ist Platz für lange Builds, und der Server bekommt sie nicht zu sehen. */
+export const linkTo = (page: string, query: string) => new URL(HOME ? `${HOME}#${page}${query}` : page + query, window.location.href).toString();
+
+export const copyLink = (page: string, query: string) => navigator.clipboard.writeText(linkTo(page, query));
 
 function label(value: unknown, otherwise: string) {
   return typeof value === "string" && value.trim() ? value.slice(0, 60) : otherwise;

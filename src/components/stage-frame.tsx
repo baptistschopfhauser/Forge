@@ -112,6 +112,18 @@ function CameraRig({ box, pose, view, still, sway, moving, ref }: { box: THREE.B
   return null;
 }
 
+/** Lässt die Grafikkarte erst im Hintergrund alles vorbereiten. Sonst steht die Seite beim ersten Bild still. */
+function Prepare({ onReady }: { onReady: () => void }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let off = false;
+    void gl.compileAsync(scene, camera).catch(() => {}).then(() => { if (!off) onReady(); });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- einmal beim Öffnen.
+  }, []);
+  return null;
+}
+
 /** Rahmen für jede 3D-Ansicht: Kamera, Licht, Werkzeuge, Vollbild und die Leiste mit Blickwinkeln. */
 export function StageFrame({ label, height, box, pose, view, far = 9, below = Math.PI, turn, touched, onTouch, tools = [], bar, size, hint, card, onMiss, children }: {
   label: string;
@@ -140,6 +152,7 @@ export function StageFrame({ label, height, box, pose, view, far = 9, below = Ma
   const rig = useRef<Rig>(null);
   const moving = useRef(false);
   const [full, setFull] = useState(false);
+  const [ready, setReady] = useState(false);
   const still = useStill();
   const radius = useMemo(() => box.getBoundingSphere(new THREE.Sphere()).radius, [box]);
 
@@ -164,7 +177,7 @@ export function StageFrame({ label, height, box, pose, view, far = 9, below = Ma
   return (
     <div ref={frame} popover={full ? "manual" : undefined} className={cn("stage min-w-0 text-fg", full ? "inset-0 flex h-full max-h-none w-full max-w-none flex-col" : "w-full")}>
       <div className={cn("relative w-full", full ? "min-h-0 flex-1" : height)} role="group" aria-label={label}>
-        <Canvas className="block h-full w-full touch-none" shadows="percentage" dpr={[1, 1.75]} camera={{ fov: 28, near: 5, far: 40000, position: [600, 400, 1200] }}
+        <Canvas frameloop={ready ? "always" : "never"} className="block h-full w-full touch-none" shadows="percentage" dpr={[1, 1.75]} camera={{ fov: 28, near: 5, far: 40000, position: [600, 400, 1200] }}
           gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }} onPointerMissed={onMiss}
           fallback={<p className="p-3 text-sm text-muted">Für die 3D-Ansicht braucht der Browser WebGL.</p>}>
           <StudioLight size={radius} />
@@ -172,6 +185,7 @@ export function StageFrame({ label, height, box, pose, view, far = 9, below = Ma
           <OrbitControls makeDefault enablePan={false} enableDamping dampingFactor={0.08} minDistance={radius * 0.5} maxDistance={radius * far} maxPolarAngle={below}
             onStart={() => { moving.current = false; onTouch(); }} />
           <CameraRig ref={rig} box={box} pose={pose} view={view} still={still} sway={!!turn && !touched && !still} moving={moving} />
+          <Prepare onReady={() => setReady(true)} />
         </Canvas>
         <div className="no-print pointer-events-none absolute inset-y-2 right-2 flex flex-col flex-wrap-reverse content-start gap-1.5">
           {all.map(({ label: name, icon: Icon, on, pressed, mouse }) => (

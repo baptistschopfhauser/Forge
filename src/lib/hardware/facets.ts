@@ -14,6 +14,8 @@ const PRICES: Record<SlotKey | "alle", [number, number, number]> = {
   cpu: [150, 300, 500], motherboard: [150, 250, 400], memory: [300, 600, 1000], gpu: [350, 700, 1200], storage: [150, 300, 600], cooler: [40, 80, 150],
   case: [80, 130, 200], psu: [90, 130, 200], fans: [15, 30, 60], loop: [40, 100, 200], expansion: [50, 100, 250], monitor: [200, 400, 800], alle: [50, 150, 500],
 };
+/** Bis zu diesem Preis gilt ein Teil seiner Art als günstig. */
+export const cheapUpTo = (category: Part["category"]) => PRICES[category === "fan" ? "fans" : category][0];
 const COLORED: (SlotKey | undefined)[] = [undefined, "motherboard", "memory", "gpu", "cooler", "case", "psu", "fans", "monitor"];
 
 /** Filter zur Teileart, dazu Preis und Farbe. Ohne Teileart bleibt, was für alle gilt. */

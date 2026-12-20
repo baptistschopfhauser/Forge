@@ -1,7 +1,7 @@
 import { diskLine } from "./facts";
 import type { Load } from "./power";
 import { activeCpu, type Resolved } from "./resolve";
-import type { Storage } from "./types";
+import type { Gpu, Part, Storage } from "./types";
 
 /**
  * Schalldruck in 1 m Abstand, dB(A). Alles geschätzt, kein Hersteller misst einen ganzen Rechner.
@@ -22,6 +22,18 @@ const fan = (size: number, rpm: number) => Math.max(0, 23 + 55 * Math.log10(rpm 
 const blower = (size: number, load: Load) => (size <= 60 ? { idle: 45, game: 50, full: 59 } : size <= 92 ? { idle: 34, game: 39, full: 49 } : { idle: 22, game: 26, full: 33 })[load];
 const disk = (drive: Storage, load: Load) => (load === "idle" ? 28 : 32) - (/red plus|\bblue\b|barracuda/i.test(drive.name) && drive.capacityGb <= 8000 ? 4 : 0) - (diskLine(drive).label === "Rechenzentrum" ? 0 : 1);
 
+/** Grafikkarte unter Volllast. Dünne Karten mit viel Abwärme drehen höher. */
+const card = (gpu: Gpu) => 30 + 9 * Math.log10(gpu.tdp / 100) + (gpu.slots < 2.5 && gpu.tdp > 220 ? 4 : 0);
+
+/** Für die Suche nach „leise“: langsame Lüfter, gedämmte Gehäuse, Kühler mit Reserve, Karten mit wenig Abwärme. */
+export function isQuiet(part: Part) {
+  if (/silent|quiet/i.test(part.name)) return true;
+  if (part.category === "fan") return fan(part.size, part.rpm * 0.8) < 17;
+  if (part.category === "case") return part.style === "silent";
+  if (part.category === "cooler") return part.tdpRating >= 240;
+  return part.category === "gpu" && card(part) < 34;
+}
+
 export function noise(resolved: Resolved) {
   const { cooler, gpu, psu, box, fans, storage } = resolved;
   const rows: NoiseRow[] = [];
@@ -41,7 +53,7 @@ export function noise(resolved: Resolved) {
   // Im Leerlauf stehen die Lüfter aktueller Karten still.
   const pumps = resolved.loop.filter((part) => part.kind === "pump").length;
   if (pumps) add("Wasserpumpe", pumps, (load) => (load === "idle" ? 17 : 22));
-  if (gpu && !gpu.block) add("Grafikkarte", 1, (load) => (load === "idle" ? 0 : 29 + 9 * Math.log10(gpu.tdp / 100) + (gpu.slots < 2.5 && gpu.tdp > 220 ? 4 : 0) - (load === "game" ? 0 : -1)));
+  if (gpu && !gpu.block) add("Grafikkarte", 1, (load) => (load === "idle" ? 0 : card(gpu) - (load === "game" ? 1 : 0)));
   const speed = { idle: 0.4, game: 0.6, full: 0.8 };
   const single = fans.reduce((sum, item) => sum + item.pack, 0);
   if (single) add("Gehäuselüfter", 1, (load) => addLevels(fans.map((item) => fan(item.size, item.rpm * speed[load]) + 10 * Math.log10(item.pack))));

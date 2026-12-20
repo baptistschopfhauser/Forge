@@ -11,6 +11,7 @@ import { MORE_LOOP } from "./more-loop";
 import { MORE_PLATFORMS } from "./more-platforms";
 import { OLD_PARTS } from "./old-parts";
 import { SERVER_PARTS } from "./server-parts";
+import { whiteParts } from "./white-parts";
 import type {
   CasePart,
   Cooler,
@@ -367,6 +368,8 @@ for (const part of [...CORE, ...ENTERPRISE_STORAGE, ...LIBRARY, ...SERVER_PARTS,
   if (!part.retired && !double) names.add(sameName(part));
   map.set(part.id, { ...full, ...marketPrice(full), ...(double && { retired: true }) });
 }
+
+for (const part of whiteParts((id) => map.get(id))) map.set(part.id, part);
 
 export const PARTS: Part[] = [...map.values()].filter((part) => !part.retired);
 

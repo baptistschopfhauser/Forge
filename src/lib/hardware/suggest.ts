@@ -1,14 +1,16 @@
-import { NEW_BY } from "./catalog";
+import { getPart, NEW_BY } from "./catalog";
 import { auditBuild, checkBuild, previewFit, verdict } from "./compatibility";
-import { powerValues, totalPrice } from "./estimate";
+import { powerValues, squeezePlan, totalPrice } from "./estimate";
+import { CURRENT, isWhite } from "./facts";
 import { loopState } from "./loop";
 import { blankParts, install } from "./mutate";
+import { isQuiet, noise } from "./noise";
 import { powerDraw, SERVER_ENERGY, yearlyCost } from "./power";
 import { diskChoices } from "./rack-plan";
-import { resolve } from "./resolve";
+import { activeCpu, resolve } from "./resolve";
 import type { SharedBuild } from "./share";
 import { tb } from "./specs";
-import type { Build, CasePart, Cooler, Cpu, Fan, FormFactor, Gpu, LoopPart, Motherboard, Part, ProfileId, Resolution, SlotKey, Socket, Storage } from "./types";
+import type { Build, CasePart, Cooler, Cpu, Fan, FormFactor, Gpu, LoopPart, Motherboard, Part, ProfileId, Psu, Resolution, SlotKey, Socket, Storage } from "./types";
 
 /** Profile, für die sich aus Budget und Auflösung ein Rechner ableiten lässt. */
 export const SUGGESTABLE: ProfileId[] = ["gaming", "creator", "sff", "htpc"];
@@ -19,8 +21,6 @@ export const STORAGE_FIRST: ProfileId[] = ["nas", "homeserver"];
 export type Loss = 0 | 1 | 2;
 
 export const PLATFORMS: Socket[] = ["AM5", "AM4", "LGA1851", "LGA1700"];
-/** Baureihen, die Ende 2026 noch regulär im Handel sind. */
-export const CURRENT = /RTX 50\d\d|RX 90\d\d|Arc B\d/i;
 export const FORMS: Partial<Record<ProfileId, FormFactor[]>> = { sff: ["ITX"], htpc: ["ITX"] };
 export const STYLES: Partial<Record<ProfileId, CasePart["style"][]>> = { sff: ["sff"], htpc: ["htpc", "sff"], creator: ["silent", "workstation", "gaming"] };
 
@@ -40,53 +40,111 @@ function near(build: Build, slot: SlotKey, parts: Part[], target: number): Build
   return part && install(build, slot, part.id);
 }
 
+/** Was jemand über Zweck und Budget hinaus will. `owned` sind vorhandene Teile, sie kosten nichts und bleiben drin. */
+export type Wishes = { quiet?: boolean; white?: boolean; small?: boolean; owned?: string[] };
+
+/** Auf diesen Plattformen erscheint nichts Neues mehr. Sie müssen deutlich mehr leisten, um vor AM5 und LGA1851 zu stehen. */
+const DEAD_END: Socket[] = ["AM4", "LGA1700"];
+const DEAD_END_PENALTY = Math.log(1.06);
+const GOLD: Psu["efficiency"][] = ["Gold", "Platinum", "Titanium"];
+/** „Leise“ nach dem Wortlaut in der Geräuschschätzung. */
+const QUIET_DB = 34;
+
 /** Stärkster vollständiger Rechner ohne Konflikt und ohne Einschränkung im Budget. */
-export function suggestBuild({ profile, resolution, budget }: { profile: ProfileId; resolution: Resolution; budget: number }): SharedBuild | undefined {
-  const forms = FORMS[profile] ?? ["ATX", "mATX"];
-  const styles = STYLES[profile] ?? ["gaming"];
+export function suggestBuild({ profile, resolution, budget, quiet, white, small, owned = [] }: { profile: ProfileId; resolution: Resolution; budget: number } & Wishes): SharedBuild | undefined {
+  const forms = small ? ["ITX"] : FORMS[profile] ?? ["ATX", "mATX"];
+  const styles = small ? ["sff"] : quiet && !FORMS[profile] ? ["silent"] : STYLES[profile] ?? ["gaming"];
   const ram = profile === "creator" ? 64 : budget < 900 ? 16 : 32;
   const disk = budget < 1200 ? 1000 : 2000;
-  // Ab hier bringt mehr Geld für Board, Netzteil und Gehäuse nichts mehr.
+  // Ab hier bringt mehr Geld für Board und Gehäuse nichts mehr.
   const side = Math.min(budget, 4000);
+  const has = (category: Part["category"]) => owned.map(getPart).find((part) => part?.category === category);
+  const mine = { cpu: has("cpu") as Cpu | undefined, gpu: has("gpu") as Gpu | undefined, board: has("motherboard") as Motherboard | undefined };
+  const start = owned.map(getPart).reduce<Build>((build, part) => (part ? install(build, part.category === "fan" ? "fans" : part.category, part.id) : build), { id: "", name: "", profile, resolution, parts: blankParts(), owned, updatedAt: 0 });
+  // Mit alten Teilen bleibt fast immer ein Hinweis übrig. Dann reicht es, dass nichts klemmt.
+  const fine = (build: Build) => { const { severity } = verdict(auditBuild(build)); return severity === "ok" || (owned.length > 0 && severity === "warn"); };
+  const affordable = (build: Build | undefined): build is Build => !!build && totalPrice(build) <= budget;
+  /** Baut ein, was dem Zielpreis am nächsten kommt, auf Wunsch zuerst Weißes. Vorhandenes bleibt. */
+  const pick = (build: Build | undefined, slot: SlotKey, parts: Part[], target = 0) =>
+    build && (has(slot === "fans" ? "fan" : slot) ? build : (white ? near(build, slot, parts.filter(isWhite), target) : undefined) ?? near(build, slot, parts, target));
   // Kühler und Netzteil kosten mindestens so viel. Was damit schon zu teuer ist, braucht keine Kühlersuche mehr.
   const rest = Math.min(...NEW_BY.cooler.map((part) => part.price)) + Math.min(...NEW_BY.psu.map((part) => part.price));
-  const strength = (build: Build) => powerValues(build).reduce((sum, value) => sum + Math.log(value), 0);
+  const strength = (build: Build) => { const values = powerValues(build); return values.reduce((sum, value) => sum + Math.log(value), 0) / values.length; };
+  const sockets = mine.cpu ? [mine.cpu.socket] : mine.board ? PLATFORMS.filter((socket) => socket === mine.board?.socket) : PLATFORMS;
+  const cards = (mine.gpu ? [mine.gpu] : NEW_BY.gpu as Gpu[]).filter((gpu) => !!mine.gpu || !quiet || isQuiet(gpu));
 
   // Erst aktuelle Grafikkarten und gut ausgestattete Nebenteile, dann sparsamer, zuletzt auch ältere Karten.
-  for (const [thrift, current] of [[1, true], [0.6, true], [0.3, true], [0.3, false]] as const) {
-    const gpus = front((NEW_BY.gpu as Gpu[]).filter((gpu) => !current || CURRENT.test(gpu.name)), (gpu) => gpu.tier);
+  const rounds = [[1, true], [0.6, true], [0.3, true], [0.3, false]] as const;
+  for (const [thrift, current, snow] of white ? [...rounds.map(([a, b]) => [a, b, true] as const), ...rounds.map(([a, b]) => [a, b, false] as const)] : rounds.map(([a, b]) => [a, b, false] as const)) {
+    const pool = cards.filter((gpu) => gpu === mine.gpu || ((!current || CURRENT.test(gpu.name)) && (!snow || isWhite(gpu))));
+    // In kleine Gehäuse passt oft nur die kürzere Karte mit demselben Chip.
+    const compact = forms.length === 1 ? pool.filter((gpu) => gpu.lengthMm <= 305 && gpu.slots <= 2.5) : [];
+    const gpus = [...new Set([...front(pool, (gpu) => gpu.tier), ...front(compact, (gpu) => gpu.tier)])];
     const pairs: { build: Build; score: number }[] = [];
-    for (const socket of PLATFORMS) {
-      const cpus = front((NEW_BY.cpu as Cpu[]).filter((cpu) => cpu.socket === socket && cpu.cores >= 6), (cpu) => cpu.score);
+    for (const socket of gpus.length ? sockets : []) {
+      const cpus = mine.cpu ? [mine.cpu] : front((NEW_BY.cpu as Cpu[]).filter((cpu) => cpu.socket === socket && cpu.cores >= 6), (cpu) => cpu.score);
       for (const cpu of cpus) {
-        let build: Build | undefined = { id: "", name: "", profile, resolution, parts: blankParts(), updatedAt: 0 };
-        build = install(build, "cpu", cpu.id);
-        build = near(build, "motherboard", NEW_BY.motherboard.filter((part) => part.category === "motherboard" && part.socket === socket && !part.ipmi && forms.includes(part.form)), side * 0.08 * thrift);
-        build = build && near(build, "memory", NEW_BY.memory.filter((part) => part.category === "memory" && part.sizeGb === ram && !part.ecc), side * 0.08 * thrift);
+        let build: Build | undefined = install(start, "cpu", cpu.id);
+        build = pick(build, "motherboard", NEW_BY.motherboard.filter((part) => part.category === "motherboard" && part.socket === socket && !part.ipmi && forms.includes(part.form)), side * 0.08 * thrift);
+        build = pick(build, "memory", NEW_BY.memory.filter((part) => part.category === "memory" && part.sizeGb === ram && !part.ecc && (budget < 2500 || part.type === "DDR4" || part.speed >= 6000)));
         if (!build || totalPrice(build) > budget * 0.75) continue;
         for (const gpu of gpus) {
           const pair = install(build, "gpu", gpu.id);
-          if (totalPrice(pair) < budget * 0.9) pairs.push({ build: pair, score: strength(pair) });
+          if (totalPrice(pair) < budget * 0.9) pairs.push({ build: pair, score: strength(pair) - (DEAD_END.includes(socket) && !mine.cpu && !mine.board ? DEAD_END_PENALTY : 0) });
         }
       }
     }
     pairs.sort((a, b) => b.score - a.score);
     // shortcut: höchstens 150 Paare, bei viel größerem Katalog Nebenteile vorab je Gehäuseklasse bestimmen.
     for (const pair of pairs.slice(0, 150)) {
-      let build: Build | undefined = near(pair.build, "storage", NEW_BY.storage.filter((part) => part.category === "storage" && part.iface === "NVMe" && part.capacityGb === disk), 0);
-      if (!build || totalPrice(build) > budget) continue;
-      build = near(build, "case", NEW_BY.case.filter((part) => part.category === "case" && styles.includes(part.style)), side * 0.06 * thrift);
-      if (!build || totalPrice(build) + rest > budget) continue;
-      const open: Build = build;
-      build = near(open, "cooler", front(NEW_BY.cooler as Cooler[], (part) => part.tdpRating, (part) => previewFit(open, "cooler", part.id).severity === "ok"), side * 0.04 * thrift);
-      build = build && near(build, "psu", NEW_BY.psu, side * 0.06 * thrift);
-      if (!build || totalPrice(build) > budget) continue;
-      const cooled = verdict(auditBuild(build)).severity === "ok" ? build : near(build, "fans", NEW_BY.fan, 0);
-      if (!cooled || totalPrice(cooled) > budget || verdict(auditBuild(cooled)).severity !== "ok") continue;
-      return { name: `Vorschlag bis ${budget.toLocaleString("de")} €`, profile, resolution, budget, parts: cooled.parts };
+      let build = pick(pair.build, "storage", NEW_BY.storage.filter((part) => part.category === "storage" && part.iface === "NVMe" && part.capacityGb === disk && (budget < 2000 || (part.seqRead ?? 0) >= 6000)));
+      if (!affordable(build)) continue;
+      build = pick(build, "case", NEW_BY.case.filter((part) => part.category === "case" && styles.includes(part.style)), side * 0.06 * thrift);
+      if (!build || totalPrice(build) + (owned.length ? 0 : rest) > budget) continue;
+      // Ein Kühler mit Reserve dreht langsamer. Passt keiner davon, reicht auch der kleinere.
+      const heat = activeCpu(resolve(build))?.maxW ?? 0;
+      // Flache Kühler sind für flache Gehäuse.
+      const tower = (resolve(build).box?.maxCoolerMm ?? 0) >= 150;
+      const coolers = (NEW_BY.cooler as Cooler[]).filter((part) => !tower || (part.heightMm ?? 999) >= 100);
+      build = pick(build, "cooler", coolers.filter((part) => part.tdpRating >= heat * (quiet ? 1.6 : 1.2))) ?? pick(build, "cooler", front(coolers, (part) => part.tdpRating), Infinity);
+      build = (budget >= 1400 ? pick(build, "psu", NEW_BY.psu.filter((part) => part.category === "psu" && GOLD.includes(part.efficiency))) : undefined) ?? pick(build, "psu", NEW_BY.psu);
+      if (!affordable(build)) continue;
+      if (!fine(build)) build = near(build, "fans", (quiet ? NEW_BY.fan.filter(isQuiet) : NEW_BY.fan), 0);
+      if (!affordable(build) || !fine(build) || (quiet && noise(resolve(build)).game >= QUIET_DB)) continue;
+      return { name: `Vorschlag bis ${budget.toLocaleString("de")} €`, profile, resolution, budget, ...(owned.length ? { owned } : {}), parts: spendRest(build, budget, white).parts };
     }
   }
   return undefined;
+}
+
+/** Was übrig bleibt, geht erst in das gleiche Board für weniger Geld, dann in schnelleren Speicher und bei großem Budget in mehr davon. */
+function spendRest(build: Build, budget: number, white?: boolean): Build {
+  let next = build;
+  for (const { slot, from, to } of squeezePlan(build, ["motherboard"]).swaps) if (!white || isWhite(to) || !isWhite(from)) next = install(next, slot, to.id, from.id);
+  const { memory, storage } = resolve(next);
+  const drive = storage[0];
+  const swap = (slot: "memory" | "storage", from: Part, parts: Part[]) => {
+    if (build.owned?.includes(from.id)) return;
+    const test = (part: Part) => totalPrice(install(next, slot, part.id, from.id)) <= budget && previewFit(next, slot, part.id, from.id).severity === "ok";
+    const sorted = [...parts].sort((a, b) => a.price - b.price);
+    const better = (white && sorted.filter(isWhite).find(test)) || sorted.find(test);
+    if (better) next = install(next, slot, better.id, from.id);
+  };
+  const kits = (sizeGb: number) => NEW_BY.memory.filter((part) => part.category === "memory" && part.type === "DDR5" && !part.ecc && part.sizeGb === sizeGb && part.sticks === 2 && part.speed >= 6000 && part.cas <= 32);
+  const disks = (capacityGb: number) => NEW_BY.storage.filter((part) => part.category === "storage" && part.iface === "NVMe" && part.form === "M.2" && part.capacityGb === capacityGb && (part.seqRead ?? 0) >= 7000);
+  const held = () => getPart(next.parts.memory[0]);
+  if (memory?.type === "DDR5" && next.parts.memory.length === 1) {
+    const kit = held();
+    if (kit && memory.speed < 6000) swap("memory", kit, kits(memory.sizeGb));
+  }
+  if (drive && drive.capacityGb >= 2000 && (drive.seqRead ?? 0) < 7000) swap("storage", drive, disks(drive.capacityGb));
+  if (budget >= 3500) {
+    const kit = held();
+    if (kit && memory?.type === "DDR5" && memory.sizeGb <= 64 && next.parts.memory.length === 1) swap("memory", kit, kits(memory.sizeGb === 32 ? 64 : 96));
+    const now = getPart(next.parts.storage[0]);
+    if (now?.category === "storage" && now.capacityGb === 2000) swap("storage", now, disks(4000));
+  }
+  return next;
 }
 
 /** Mehr 3,5-Zoll-Schächte hat kein NAS-Gehäuse im Katalog. */

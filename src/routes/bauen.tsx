@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { BuilderView, type Tab } from "@/components/builder-view";
 import { useForgeReady } from "@/components/hydrate";
@@ -33,7 +33,8 @@ export const Route = createFileRoute("/bauen")({
 
 function Page() {
   const ready = useForgeReady();
-  const { b, vorlage, profil, ziel, budget, demo, neu, pc } = Route.useSearch();
+  const { b, vorlage: old, profil, ziel, budget, demo, neu, pc } = Route.useSearch();
+  const { vorlage = old } = useParams({ strict: false });
   const navigate = useNavigate();
   const [broken, setBroken] = useState(false);
   const [start, setStart] = useState<Tab>("teile");

@@ -1,6 +1,19 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.10.0",
+    date: "Dezember 2026",
+    notes: [
+      "Suche versteht normale Wörter, zum Beispiel „weißes Gehäuse“, „AM5 Board“ oder „27 Zoll 1440p“",
+      "Vorschläge passen besser zum Budget und kennen jetzt Wünsche: leise, weiß, klein und Teile, die du schon hast",
+      "Build als Bild teilen: 3D-Ansicht, Teileliste und Summe in einem Bild",
+      "Jedes Teil und jede Vorlage hat eine eigene Adresse. Alte Links funktionieren weiter",
+      "24 weiße Ausführungen von Grafikkarten, Mainboards, Kühlern, Netzteilen und Lüftern",
+      "Auf dem Handy sind Startseite und Rackplaner weniger als halb so lang, und die Seite reagiert schon beim Laden",
+      "Eigene Seiten für Fehler und falsche Adressen, mit einem Weg zurück",
+    ],
+  },
+  {
     version: "1.9.1",
     date: "Dezember 2026",
     notes: ["Absturz behoben, wenn man die Bauanleitung oder den geführten Build in einem neuen Browser verlässt"],

@@ -15,11 +15,15 @@ function near(word: string, token: string, limit: number) {
   return prev[token.length] <= limit;
 }
 
-function fuzzyToken(hay: string, token: string) {
+/** Klein geschrieben und ohne Umlautpunkte, damit „gehause“ und „Gehäuse“ dasselbe sind. */
+export const fold = (text: string) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/** Steht ein Wort im Text? `loose` verzeiht Tippfehler. */
+export function holds(hay: string, token: string, loose = true) {
+  // Modellnummern verzeihen keinen Tippfehler: 5070 ist nicht 5050. "rx9070" findet trotzdem "RX 9070", und "2tb" nicht "12 TB".
+  if (/\d/.test(token)) return new RegExp(`${/^\d/.test(token) ? "(?<![\\d.,])" : ""}${[...token].filter((char) => /[a-z0-9]/.test(char)).join("[^a-z0-9]*")}`).test(hay);
   if (hay.includes(token)) return true;
-  // Modellnummern verzeihen keinen Tippfehler: 5070 ist nicht 5050. "rx9070" findet trotzdem "RX 9070".
-  if (/\d/.test(token)) return hay.replace(/[^a-z0-9]/g, "").includes(token.replace(/[^a-z0-9]/g, ""));
-  if (token.length < 4) return false;
+  if (!loose || token.length < 4) return false;
   const limit = token.length >= 5 ? 2 : 1;
   return hay.split(/[^a-z0-9]+/).some((word) => word.length >= 3 && near(word, token, limit));
 }
@@ -30,8 +34,6 @@ export function numbersMatch(hay: string, query: string) {
 }
 
 export function fuzzyAll(hay: string, query: string) {
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return true;
-  const text = hay.toLowerCase();
-  return tokens.every((token) => fuzzyToken(text, token));
+  const text = fold(hay);
+  return fold(query).split(/\s+/).filter(Boolean).every((token) => holds(text, token));
 }

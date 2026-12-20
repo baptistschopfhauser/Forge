@@ -92,7 +92,7 @@ export function gpuSpec(gpu: Gpu, tint?: string): GpuSpec {
   const plugs = gpuPlugs(gpu);
   const design: GpuDesign = pro ? (gpu.brand === "Intel" ? "arcpro" : gpu.brand === "AMD" ? "radeonpro" : /PRO 6000 Blackwell$/.test(gpu.name) ? "fe50" : "blower") : low ? "plain" : GPU_DESIGN.find(([pattern]) => pattern.test(`${gpu.brand} ${gpu.name}`))?.[1] ?? "plain";
   return {
-    kind: "gpu", size, design, low: (low && !pro) || undefined, white: WHITE.test(gpu.name) || undefined,
+    kind: "gpu", size, design, low: (low && !pro) || undefined, white: isWhite(gpu) || undefined,
     fans: low ? (gpu.lengthMm > 165 && gpu.slots > 1 ? 3 : 1) : gpu.lengthMm > 280 || (gpu.lengthMm > 260 && design === "windforce") ? 3 : gpu.lengthMm > 190 ? 2 : 1,
     chip: /radeon|\brx\b/i.test(gpu.name) ? "RADEON" : /\barc\b/i.test(gpu.name) ? "INTEL ARC" : /geforce|\brtx \d{4}|gtx/i.test(gpu.name) ? "GEFORCE RTX" : "RTX",
     model: /\b(?:RTX|GTX|RX)\s?\d{3,4}(?:\s(?:Ti|Super|XTX?|GRE)\b)*/i.exec(gpu.name)?.[0] ?? gpu.name,

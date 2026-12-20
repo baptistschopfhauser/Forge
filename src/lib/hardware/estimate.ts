@@ -1,7 +1,8 @@
 import { NEW_BY, getPart } from "./catalog";
 import { checkBuild, resolve } from "./compatibility";
-import { resolutionOf } from "./facts";
+import { CURRENT, isWhite, resolutionOf } from "./facts";
 import { install } from "./mutate";
+import { GRADES } from "./specs";
 import type { Build, Cpu, Part, Resolution, SlotKey } from "./types";
 
 type Game = {
@@ -121,12 +122,12 @@ export function workTable(build: Build): { id: string; name: string; score: numb
 export const powerValues = (build: Build) => (build.profile === "creator" ? workTable(build).filter((row) => row.id !== "ai").map((row) => row.score) : fpsTable(build).rows.map((row) => row.fps));
 
 function sameClass(current: Part, next: Part) {
-  if (current.category !== next.category) return false;
-  if (current.category === "gpu" && next.category === "gpu") return next.tier >= current.tier;
+  if (current.category !== next.category || (isWhite(current) && !isWhite(next))) return false;
+  if (current.category === "gpu" && next.category === "gpu") return next.tier >= current.tier && (CURRENT.test(next.name) || !CURRENT.test(current.name));
   if (current.category === "cpu" && next.category === "cpu") return next.score >= current.score && (!/EPYC|Xeon/.test(current.name) || next.cores >= current.cores);
   if (current.category === "memory" && next.category === "memory") return next.sizeGb >= current.sizeGb && next.speed >= current.speed * 0.9 && (next.ecc || !current.ecc);
-  if (current.category === "psu" && next.category === "psu") return next.watts >= current.watts * 0.85;
-  if (current.category === "cooler" && next.category === "cooler") return next.tdpRating >= current.tdpRating * 0.9;
+  if (current.category === "psu" && next.category === "psu") return next.watts >= current.watts * 0.85 && GRADES.indexOf(next.efficiency) >= Math.min(GRADES.indexOf("Gold"), GRADES.indexOf(current.efficiency)) && (next.atx3 || !current.atx3);
+  if (current.category === "cooler" && next.category === "cooler") return next.kind === current.kind && next.tdpRating >= current.tdpRating * 0.9;
   if (current.category === "storage" && next.category === "storage") return next.capacityGb >= current.capacityGb && next.iface === current.iface;
   if (current.category === "motherboard" && next.category === "motherboard") {
     return next.form === current.form && next.chipset === current.chipset && next.m2 >= current.m2 && (next.wifi || !current.wifi) && (next.ipmi || !current.ipmi) && next.vrm === current.vrm;
@@ -158,10 +159,10 @@ function cheaperSwap(build: Build, slot: SlotKey, current: Part): Part | undefin
 
 export type Swap = { slot: SlotKey; from: Part; to: Part; count: number };
 
-export function squeezePlan(build: Build): { swaps: Swap[]; saved: number } {
+export function squeezePlan(build: Build, slots = SQUEEZE): { swaps: Swap[]; saved: number } {
   let cursor = build;
   const swaps: Swap[] = [];
-  for (const slot of SQUEEZE) {
+  for (const slot of slots) {
     const held = [build.parts[slot] ?? []].flat();
     for (const id of new Set(held)) {
       const from = getPart(id);

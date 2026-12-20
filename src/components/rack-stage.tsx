@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ContactShadows } from "@react-three/drei";
 import { ArrowDown, ArrowLeftRight, ArrowUp, DoorClosed, DoorOpen, Focus, Square, SquareDashed, Trash2, X } from "lucide-react";
 import * as THREE from "three";
@@ -7,7 +7,7 @@ import { shiftSlot, type Rack } from "@/lib/hardware/rack-plan";
 import type { Check } from "@/lib/hardware/types";
 import { modelOf } from "@/lib/models";
 import type { V3 } from "@/lib/models/kit";
-import { KitModel } from "./kit-model";
+import { KitModel, useBuilt } from "./kit-model";
 import { levels } from "./rack-text";
 import { CARD_BUTTON, StageCard, StageFrame, type Tool } from "./stage-frame";
 
@@ -17,14 +17,21 @@ const CLOSE = "Gerät";
 const ICON = `${CARD_BUTTON} w-11 px-0`;
 
 /** Das Rack mit allen Geräten. Ein Klick auf ein Gerät wählt es in der Liste aus. */
-export default function RackStage({ rack, checks, selected, onSelect, onMove, onRemove }: {
+export default function RackStage({ loading, ...props }: { loading: ReactNode } & RackProps) {
+  const { pieces } = useMemo(() => layoutRackPlan(props.rack, props.checks, true), [props.rack, props.checks]);
+  return useBuilt(pieces) ? <OpenRack {...props} /> : loading;
+}
+
+type RackProps = {
   rack: Rack;
   checks: Check[];
   selected?: string;
   onSelect: (key?: string) => void;
   onMove: (key: string, pos: number) => void;
   onRemove: (key: string) => void;
-}) {
+};
+
+function OpenRack({ rack, checks, selected, onSelect, onMove, onRemove }: RackProps) {
   const [hover, setHover] = useState<string>();
   const [{ angle, nonce }, setAngle] = useState({ angle: "Schräg", nonce: 0 });
   const [touched, setTouched] = useState(false);

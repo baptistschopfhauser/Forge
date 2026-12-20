@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Rotate3d } from "lucide-react";
 import { rigGrams } from "@/lib/hardware/facts";
 import { rackGrid } from "@/lib/hardware/rack";
 import { resolve } from "@/lib/hardware/resolve";
@@ -13,13 +14,23 @@ const PartStage = lazy(() => import("@/components/part-stage"));
 
 type View = "inside" | "outside" | "room" | "bays";
 const HEIGHT = "h-80 sm:h-[30rem]";
+/** Solange noch kein 3D da ist: gleich hoch samt der Leiste darunter, damit die Seite nicht springt. */
+const WAITING = `stage relative box-content pb-[57px] ${HEIGHT}`;
 
-/** Der zusammengebaute Rechner: innen, außen, Platzreserven und Laufwerksschächte. */
-export function Chassis({ build, checks, focus, onFocus, onSwap }: { build: Build; checks: Check[]; focus: RigFocus; onFocus: (focus: RigFocus) => void; onSwap?: (slot: SlotKey, from?: string) => void }) {
+/**
+ * Der zusammengebaute Rechner: innen, außen, Platzreserven und Laufwerksschächte.
+ * `poster`: fertiges Bild dieser Vorlage. Es steht sofort da, das Handy lädt das 3D-Modell erst auf Wunsch.
+ */
+export function Chassis({ build, checks, focus, onFocus, onSwap, poster }: { poster?: string; build: Build; checks: Check[]; focus: RigFocus; onFocus: (focus: RigFocus) => void; onSwap?: (slot: SlotKey, from?: string) => void }) {
   const [view, setView] = useState<View>("inside");
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  useEffect(() => { if (focus !== "all") setView("inside"); }, [focus]);
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!poster) return setLive(true);
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    const timer = window.setTimeout(() => setLive(true), 300);
+    return () => window.clearTimeout(timer);
+  }, [poster]);
+  useEffect(() => { if (focus !== "all") { setView("inside"); setLive(true); } }, [focus]);
   const resolved = useMemo(() => resolve(build), [build]);
   const findings = useMemo(() => checks.filter((check): check is Finding => check.severity !== "ok"), [checks]);
   const { box } = resolved;
@@ -29,7 +40,8 @@ export function Chassis({ build, checks, focus, onFocus, onSwap }: { build: Buil
     ...(box && box.drive35 + box.drive25 > 0 ? [{ id: "bays" as const, label: "Schächte" }] : []),
   ];
   const active = views.some((item) => item.id === view) ? view : "inside";
-  const loading = <p role="status" className={cn("stage grid place-items-center text-sm text-muted", HEIGHT)}>3D-Modell lädt</p>;
+  const picture = poster && active === "inside" && <img src={`${import.meta.env.BASE_URL}hardware/builds/${poster}.webp`} alt="" width={640} height={400} className="absolute inset-x-0 top-0 h-[calc(100%-57px)] w-full object-contain" />;
+  const loading = <div role="status" className={cn("grid place-items-center text-sm text-muted", WAITING)}>{picture}<p className={cn(picture && "absolute bottom-2 left-3 text-xs")}>3D-Modell lädt</p></div>;
   const broken = <p className={cn("stage grid place-items-center p-6 text-center text-sm text-muted", HEIGHT)}>Dein Browser kann die 3D-Ansicht nicht zeigen. Prüfung und Liste funktionieren trotzdem.</p>;
 
   return (
@@ -39,12 +51,17 @@ export function Chassis({ build, checks, focus, onFocus, onSwap }: { build: Buil
           <p className="truncate">{box ? `${box.brand} ${box.name}` : "Noch ohne Gehäuse"}</p>
           {box && <p className="text-sm text-muted">{box.volumeL.toLocaleString("de")} Liter, etwa {Math.round(rigGrams(resolved) / 1000)} kg</p>}
         </div>
-        {views.length > 1 && <Segmented label="Ansicht" value={active} options={views} onChange={setView} />}
+        {views.length > 1 && <Segmented label="Ansicht" value={active} options={views} onChange={(id) => { setView(id); setLive(true); }} />}
       </figcaption>
-      {active === "bays" && box ? <DriveBays resolved={resolved} /> : active === "room" ? <Room checks={checks} /> : !mounted ? loading : (
+      {active === "bays" && box ? <DriveBays resolved={resolved} /> : active === "room" ? <Room checks={checks} /> : !live ? !poster ? loading : (
+        <div className={WAITING}>
+          {picture}
+          <button type="button" className="btn absolute bottom-3 left-1/2 -translate-x-1/2 pointer-fine:hidden" onClick={() => setLive(true)}><Rotate3d className="size-4" />In 3D ansehen</button>
+        </div>
+      ) : (
         <StageBoundary key={active} fallback={broken}>
           <Suspense fallback={loading}>
-            {active === "outside" && box ? <PartStage key={box.id} part={box} className={HEIGHT} /> : <Stage resolved={resolved} findings={findings} focus={focus} onFocus={onFocus} onSwap={onSwap} />}
+            {active === "outside" && box ? <PartStage key={box.id} part={box} className={HEIGHT} /> : <Stage loading={loading} resolved={resolved} findings={findings} focus={focus} onFocus={onFocus} onSwap={onSwap} />}
           </Suspense>
         </StageBoundary>
       )}

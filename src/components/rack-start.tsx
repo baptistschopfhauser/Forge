@@ -6,6 +6,7 @@ import { eur } from "@/lib/hardware/specs";
 import { BuildImage } from "./build-image";
 import { PartImage } from "./part-photo";
 import { number } from "./rack-text";
+import { CARDS } from "./ui";
 
 const PLACES: { title: string; text: string; styles: Cabinet["style"][] }[] = [
   { title: "Schrank mit Tür", text: "Abschließbar, trägt am meisten und nimmt tiefe Server auf.", styles: ["floor"] },
@@ -69,7 +70,7 @@ export function RackStart({ previous, saved, onBack, onSaved, onPick }: { previo
 
 export function RackTemplates() {
   return (
-    <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className={CARDS}>
       {RACK_TEMPLATES.map((template) => (
         <li key={template.id}>
           <Link to="/rack" search={{ vorlage: template.id }} className="panel group flex h-full flex-col overflow-hidden transition-colors hover:border-muted">

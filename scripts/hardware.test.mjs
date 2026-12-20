@@ -10,7 +10,7 @@ let server;
 before(async () => {
   process.env.FORGE_LANG = "de";
   server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom", logLevel: "error" });
-  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop"]) {
+  for (const name of ["compatibility", "templates", "search-text", "rig-layout", "catalog", "power", "share", "estimate", "suggest", "mutate", "racks", "rack-plan", "facts", "own-prices", "rack-store", "store", "backup", "noise", "gpu-models", "upgrade", "series", "sorting", "popular", "guide", "assembly", "facets", "cases", "loop", "search-words", "pages"]) {
     Object.assign(lib, await server.ssrLoadModule(`/src/lib/hardware/${name}.ts`));
   }
 });
@@ -165,6 +165,28 @@ test("Modellnummern werden genau gesucht", () => {
   assert.equal(lib.numbersMatch("GeForce RTX 5050", "gefroce 5070"), false);
 });
 
+test("Suche versteht Wörter wie „white case“, „am5 board“ und „27 inch 1440p“", () => {
+  const all = (query, test) => {
+    const hits = lib.PARTS.filter(lib.readSearch(query).test);
+    assert.ok(hits.length >= 3, `${query}: nur ${hits.length}`);
+    assert.deepEqual(hits.filter((part) => !test(part)).map((part) => part.name), [], query);
+  };
+  for (const query of ["white case", "weißes Gehäuse", "weisses gehause"]) all(query, (part) => part.category === "case" && lib.isWhite(part));
+  for (const query of ["am5 board", "AM5 Mainboard"]) all(query, (part) => part.category === "motherboard" && part.socket === "AM5");
+  for (const query of ["graphics card", "gpu", "Grafikkarte"]) assert.equal(lib.PARTS.filter(lib.readSearch(query).test).length, lib.PARTS_BY.gpu.length, query);
+  all("ddr5 6000 cl30", (part) => part.category === "memory" && part.speed === 6000 && part.cas === 30);
+  all("gen5 ssd", (part) => part.category === "storage" && part.seqRead > 7600);
+  all("27 inch 1440p", (part) => part.category === "monitor" && part.px[1] === 1440);
+  all("b850 matx", (part) => part.category === "motherboard" && part.form === "mATX");
+  all("2tb ssd", (part) => part.category === "storage" && part.capacityGb === 2000);
+  all("be quiet", (part) => part.brand === "be quiet!");
+  all("wd black", (part) => part.brand === "WD" && /black/i.test(part.name));
+  all("gaming", (part) => /gaming/i.test(lib.partText(part)));
+  assert.ok(lib.PARTS.some(lib.readSearch("noctau").test), "Tippfehler");
+  assert.equal(lib.PARTS.filter(lib.readSearch("laptop").test).length, 0);
+  assert.equal(lib.PARTS.filter(lib.readSearch("").test).length, lib.PARTS.length);
+});
+
 test("Budgetvorschlag ist vollständig, konfliktfrei und bezahlbar", () => {
   for (const profile of lib.SUGGESTABLE) for (const budget of [1500, 2500, 5000]) {
     const suggestion = lib.suggestBuild({ profile, resolution: "1440", budget });
@@ -177,6 +199,21 @@ test("Budgetvorschlag ist vollständig, konfliktfrei und bezahlbar", () => {
     assert.equal(better?.name, undefined, `${profile} ${budget}: ${cooler.name}`);
   }
   assert.equal(lib.suggestBuild({ profile: "gaming", resolution: "1080", budget: 200 }), undefined);
+});
+
+test("Vorschlag: kein Widerspruch zum Sparen-Reiter, große Budgets bringen mehr, Wünsche zählen", () => {
+  const ask = (want) => ({ id: "t", updatedAt: 0, ...lib.suggestBuild({ profile: "gaming", resolution: "1440", ...want }) });
+  for (const budget of [1300, 2200, 3000, 4500]) assert.ok(lib.squeezePlan(ask({ budget })).saved <= 250, `${budget}`);
+  const [mid, high] = [ask({ budget: 4500 }), ask({ budget: 7000 })];
+  assert.ok(lib.getPart(high.parts.storage[0]).capacityGb > lib.getPart(mid.parts.storage[0]).capacityGb);
+  assert.ok(lib.getPart(high.parts.memory[0]).speed >= 6000);
+  const quiet = ask({ budget: 2200, quiet: true });
+  assert.ok(lib.noise(lib.resolve(quiet)).game < 34);
+  assert.ok(lib.isWhite(lib.getPart(ask({ budget: 2200, white: true }).parts.case)));
+  assert.equal(lib.getPart(ask({ budget: 2200, small: true }).parts.motherboard).form, "ITX");
+  const owned = ask({ budget: 1300, owned: ["rx-9070xt"] });
+  assert.equal(owned.parts.gpu, "rx-9070xt");
+  assert.ok(lib.totalPrice(owned) <= 1300);
 });
 
 test("Lösungsvorschläge bringen keinen neuen Konflikt mit", () => {
@@ -757,6 +794,32 @@ test("Bauanleitung: jedes gekaufte Teil kommt genau einmal dran und ist danach i
       if (step.parts.length && step.id !== "gpublock" && step.id !== "fill") assert.ok(items.some((item) => step.fresh(item) && lib.shownAt(steps, index, item)), `${template.name}: ${step.title} zeigt nichts`);
       for (const { name, wire } of step.cables ?? []) if (wire) assert.ok(items.some((item) => item.wire === wire), `${template.name}: Kabel ${name} nicht im Modell`);
     }
+  }
+});
+
+test("Seiten mit eigener Adresse: jedes Teil und jede Vorlage genau einmal, und kein Link führt ins Leere", () => {
+  const home = "/Forge/de/";
+  const pages = lib.staticPages(home);
+  const paths = new Set(pages.map(({ path }) => path));
+  assert.equal(paths.size, pages.length, "doppelte Adresse");
+  for (const { id } of lib.PARTS) assert.ok(paths.has(`katalog/${id}`), id);
+  for (const { id } of lib.TEMPLATES) assert.ok(paths.has(`bauen/${id}`), id);
+  for (const { path, title, about, body } of pages) {
+    // Die Adresse wird zum Dateinamen.
+    assert.match(path, /^[A-Za-z0-9/-]*$/);
+    assert.ok(title && about && !/undefined|NaN/.test(title + about + body), path);
+    for (const [, target] of body.matchAll(/href="([^"]*)"/g)) assert.ok(target.startsWith(home) && paths.has(target.slice(home.length)), `${path} -> ${target}`);
+  }
+});
+
+test("Weiße Ausführungen: erkannt als weiß, sonst wie das dunkle Teil", () => {
+  const white = lib.PARTS.filter(({ id }) => id.endsWith("-white") && lib.getPart(id.slice(0, -6)));
+  assert.ok(white.length >= 24);
+  for (const part of white) {
+    const dark = lib.getPart(part.id.slice(0, -6));
+    assert.ok(lib.isWhite(part) && !lib.isWhite(dark), part.id);
+    assert.equal(part.category, dark.category);
+    assert.notEqual(part.name, dark.name);
   }
 });
 

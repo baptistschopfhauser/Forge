@@ -1,14 +1,14 @@
 import { NEW_BY, getPart } from "./catalog";
 import { auditBuild, checkBuild, previewFit } from "./compatibility";
 import { coreScore, totalPrice, typicalFps } from "./estimate";
-import { resolutionOf } from "./facts";
+import { CURRENT, resolutionOf } from "./facts";
 import { ALL, clearSlot, install, isMulti } from "./mutate";
 import { POPULAR } from "./popular";
 import { powerDraw } from "./power";
 import { resolve } from "./resolve";
 import { sortsFor } from "./sorting";
 import { GRADES, tb } from "./specs";
-import { CURRENT, FORMS, front, PLATFORMS, STYLES } from "./suggest";
+import { FORMS, front, PLATFORMS, STYLES } from "./suggest";
 import type { Build, BuildParts, Cpu, Memory, Part, SlotKey } from "./types";
 
 const DESKTOP: SlotKey[] = ["gpu", "cpu", "motherboard", "memory", "storage", "cooler", "case", "psu"];

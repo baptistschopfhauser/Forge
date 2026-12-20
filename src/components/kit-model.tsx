@@ -1,8 +1,31 @@
-import { createContext, useContext, useMemo, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { modelOf, type Spec } from "@/lib/models";
 import { CAP, rotorGeometry, type Rotor } from "@/lib/models/kit";
+
+/** Baut die Modelle in kleinen Häppchen vor, damit die Seite dabei bedienbar bleibt. Danach liefert `modelOf` sie sofort. */
+export function useBuilt(items: { spec: Spec }[]) {
+  const [built, setBuilt] = useState(false);
+  useEffect(() => {
+    let off = false;
+    const run = async () => {
+      let since = performance.now();
+      for (const { spec } of items) {
+        modelOf(spec);
+        if (performance.now() - since < 12) continue;
+        await new Promise((next) => { setTimeout(next); });
+        if (off) return;
+        since = performance.now();
+      }
+    };
+    // Scheitert ein Modell, meldet es sich beim Zeichnen noch einmal und die Fehleranzeige greift.
+    void run().catch(() => {}).then(() => { if (!off) setBuilt(true); });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Öffnen, spätere Änderungen bringen einzelne Teile.
+  }, []);
+  return built;
+}
 
 /** Ob sich Lüfter drehen. */
 export const Spin = createContext(false);

@@ -1,6 +1,6 @@
 # What is left to do
 
-State of version 1.9.1, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
+State of version 1.10.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
 
 ## Before showing Forge to many people
 
@@ -9,6 +9,7 @@ State of version 1.9.1, December 2026. Everything from the first concept (checks
 | Imprint (Impressum) with real name and address. A public page from Austria or Germany usually needs one | Owner |
 | Open Forge on a real iPhone and in Firefox. So far it was only tested in Chrome, on desktop and at phone size | Owner, or after installing the test browsers |
 | Let two or three people try it with [testing.md](testing.md) | Owner |
+| Submit `https://baptistschopfhauser.github.io/Forge/sitemap.xml` in Google Search Console, so the part pages are found | Owner |
 | Have a native speaker read the English page | Owner |
 
 ## Data that is still weak

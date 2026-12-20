@@ -21,6 +21,7 @@ const GROUPS: { id: string; label: string; kinds: UnitKind[] }[] = [
   { id: "strom", label: "Strom", kinds: ["ups", "pdu"] },
   { id: "rest", label: "Zubehör", kinds: ["shelf", "panel"] },
 ];
+const PAGE = 16;
 const groupOf = (kind: UnitKind) => GROUPS.findIndex((group) => group.kinds.includes(kind));
 const SERVERS = TEMPLATES.filter((template) => template.profile === "server").map((template) => `template:${template.id}`);
 /** Wörter, nach denen man sucht, die aber in keinem Produktnamen stehen. */
@@ -35,6 +36,7 @@ export function UnitPicker({ rack, checks, range, onAdd, onEdit }: { rack: Rack;
   const items = useRack((state) => state.plan.items);
   const [group, setGroup] = useState("alle");
   const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
   const term = useDeferredValue(query.trim().toLowerCase());
   const all = useMemo(() => [...builds.map((build) => `build:${build.id}`), ...SERVERS, ...RACK_UNITS.map((unit) => unit.id)]
     .flatMap((ref) => { const unit = unitByRef(ref, builds); return unit ? [{ ref, unit }] : []; })
@@ -51,9 +53,9 @@ export function UnitPicker({ rack, checks, range, onAdd, onEdit }: { rack: Rack;
       <div className="space-y-2 border-b border-line p-3">
         <label className="field flex items-center gap-2 px-3">
           <Search className="size-4 shrink-0 text-muted" />
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Geräte durchsuchen" placeholder="Name, Marke oder Anschluss" className="h-11 w-full min-w-0 bg-transparent outline-none" />
+          <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }} aria-label="Geräte durchsuchen" placeholder="Name, Marke oder Anschluss" className="h-11 w-full min-w-0 bg-transparent outline-none" />
         </label>
-        {!(range && range[1] < 1) && <Segmented label="Art des Geräts" value={group} onChange={setGroup} options={[{ id: "alle", label: "Alle" }, ...GROUPS]} className="flex" />}
+        {!(range && range[1] < 1) && <Segmented label="Art des Geräts" value={group} onChange={(id) => { setGroup(id); setShown(PAGE); }} options={[{ id: "alle", label: "Alle" }, ...GROUPS]} className="flex" />}
       </div>
       <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain">
         {!term && !(range && range[1] < 1) && (group === "alle" || group === "server") && (
@@ -62,7 +64,7 @@ export function UnitPicker({ rack, checks, range, onAdd, onEdit }: { rack: Rack;
             <Link to="/bauen" search={{ neu: "1", profil: "server" }} className="btn">Eigenen Server bauen</Link>
           </li>
         )}
-        {rows.map(({ ref, unit, fit, spots }) => {
+        {rows.slice(0, shown).map(({ ref, unit, fit, spots }) => {
           const count = items.filter((item) => item.ref === ref).length;
           const tight = !spots.length || fit.severity !== "ok";
           return (
@@ -90,6 +92,7 @@ export function UnitPicker({ rack, checks, range, onAdd, onEdit }: { rack: Rack;
             </li>
           );
         })}
+        {rows.length > shown && <li className="p-3"><button type="button" className="btn w-full" onClick={() => setShown((value) => value + PAGE)}>Weitere {Math.min(PAGE, rows.length - shown)} anzeigen</button></li>}
         {rows.length === 0 && <li className="p-6 text-sm text-muted">Für diese Auswahl gibt es nichts.</li>}
       </ul>
     </>

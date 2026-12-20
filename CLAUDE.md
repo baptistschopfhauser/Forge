@@ -10,7 +10,7 @@ PC configurator with compatibility checks and a 3D view. The source texts are Ge
 
 ## Rules
 
-- `scripts/build-preview.mjs` patches one line of `share.ts` by exact text. If that line changes, update the patch too.
+- `src/lib/hardware/pages.ts` lists every page with its own address on the live site. `scripts/build-preview.mjs` writes one file per entry, plus `sitemap.xml` and `404.html`. A new route must also be added to `preview/entry.jsx`.
 - `src/lib/hardware/forge-query-wasm.ts` is the compiled form of `crates/forge-query`. Do not edit it by hand.
 - Templates must pass every compatibility check without warnings. `npm test` enforces this.
 - Write interface texts in German and add the English text to `scripts/en.json`. `npm test` lists what is missing or unused. The key is the German text with `{0}` for values, `file.tsx|Text` wins when one word needs two translations.

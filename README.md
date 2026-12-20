@@ -4,7 +4,7 @@
 
 Forge is a PC configurator with a 3D view. Pick your parts, and Forge compares sockets, dimensions, power and connectors, then shows you the finished computer before you spend any money.
 
-**[Open the live demo](https://baptistschopfhauser.github.io/Forge/)** · [See a build with conflicts](https://baptistschopfhauser.github.io/Forge/#/bauen?demo=clash)
+**[Open the live demo](https://baptistschopfhauser.github.io/Forge/)** · [See a build with conflicts](https://baptistschopfhauser.github.io/Forge/bauen?demo=clash)
 
 No account and no installation needed. After the first visit it also works without internet, and you can install it like an app. The page is in English, with a switch to German at the top and in the footer.
 
@@ -17,16 +17,16 @@ No account and no installation needed. After the first visit it also works witho
 - **Plans a whole rack.** Pick a cabinet first, then choose servers, switches, storage and a UPS and how many of each. Forge shows how many more fit, fills the rack up on request and lets you edit your own servers in place. It checks rack units, depth, weight, sockets, UPS load, heat and noise. Save several racks, share them with a link or print the parts list.
 - **Shows the problem in 3D.** Parts that collide are highlighted inside the case. Click a part to swap it or look at it up close, show the airflow, or go full screen.
 - **Helps you fix it.** Forge suggests replacement parts and shows what a swap changes. You can undo every step.
-- **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, or pick one of 14 templates. The guided build goes part by part and offers up to three choices that fit. For a NAS or home server, enter how much space you need and how many drives may fail.
+- **Suggests a build.** Enter a budget and your monitor resolution to get a complete starting point, quiet, white or small if you like and built around parts you already own, or pick one of 14 templates. The guided build goes part by part and offers up to three choices that fit. For a NAS or home server, enter how much space you need and how many drives may fail.
 - **Plans custom water cooling.** Choose blocks, radiators, pump, tubes and coolant, or let Forge put a whole loop together. It checks sockets, card models, radiator space, fittings and radiator area.
 - **Explains the assembly.** Every build gets its own guide with each step shown in the 3D model.
 - **Shows which upgrade is worth it.** Enter the PC you already have, including older parts. Forge lists the upgrades that fit, what each one costs and how much faster it gets.
 - **Covers more than gaming.** There are profiles for gaming, workstation, small form factor, home server, rack server, NAS, living room and open bench.
 - **Estimates power, noise and performance.** See power draw, load spikes, yearly electricity cost, loudness and approximate frame rates.
-- **Keeps your shopping list.** Mark parts you already own, enter the prices you really pay, compare builds and share one with a link.
+- **Keeps your shopping list.** Mark parts you already own, enter the prices you really pay, compare builds and share one with a link or as an image.
 - **Backs up to a file.** Save all builds, racks and prices to a file and load them in another browser.
 
-The catalog holds 2,275 parts, from processors and cases to monitors and water cooling, plus 75 rack devices and 12 racks. That includes server hardware: EPYC, Xeon and Threadripper processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
+The catalog holds 2,299 parts, from processors and cases to monitors and water cooling, plus 75 rack devices and 12 racks. That includes server hardware: EPYC, Xeon and Threadripper processors, server boards, rack cases from 1U to 4U, redundant power supplies and ECC memory.
 
 ![A build with five conflicts, with the cooler sticking out of the case](docs/screenshots/conflicts.png)
 
@@ -45,7 +45,7 @@ Then open http://localhost:8080. Set `FORGE_LANG=de` to see the German version t
 
 | Command | What it does |
 | --- | --- |
-| `npm run build:standalone` | Builds the live page as plain files into `preview/site`, English at the top and German in `de/` |
+| `npm run build:standalone` | Builds the live page as plain files into `preview/site`, one per part and template, English at the top and German in `de/` |
 | `node preview/serve.mjs` | Serves that folder at http://127.0.0.1:4175 |
 | `npm test` | Tests the catalog, the compatibility rules and the translation |
 | `npm run typecheck` | Checks the types |

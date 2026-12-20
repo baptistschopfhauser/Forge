@@ -15,6 +15,8 @@ import { Route as BauenRouteImport } from './routes/bauen'
 import { Route as KatalogRouteImport } from './routes/katalog'
 import { Route as RackRouteImport } from './routes/rack'
 import { Route as SchritteRouteImport } from './routes/schritte'
+import { Route as BauenVorlageRouteImport } from './routes/bauen.$vorlage'
+import { Route as KatalogTeilRouteImport } from './routes/katalog.$teil'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,46 +48,86 @@ const SchritteRoute = SchritteRouteImport.update({
   path: '/schritte',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BauenVorlageRoute = BauenVorlageRouteImport.update({
+  id: '/$vorlage',
+  path: '/$vorlage',
+  getParentRoute: () => BauenRoute,
+} as any)
+const KatalogTeilRoute = KatalogTeilRouteImport.update({
+  id: '/$teil',
+  path: '/$teil',
+  getParentRoute: () => KatalogRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/aufbau': typeof AufbauRoute
-  '/bauen': typeof BauenRoute
-  '/katalog': typeof KatalogRoute
+  '/bauen': typeof BauenRouteWithChildren
+  '/katalog': typeof KatalogRouteWithChildren
   '/rack': typeof RackRoute
   '/schritte': typeof SchritteRoute
+  '/bauen/$vorlage': typeof BauenVorlageRoute
+  '/katalog/$teil': typeof KatalogTeilRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/aufbau': typeof AufbauRoute
-  '/bauen': typeof BauenRoute
-  '/katalog': typeof KatalogRoute
+  '/bauen': typeof BauenRouteWithChildren
+  '/katalog': typeof KatalogRouteWithChildren
   '/rack': typeof RackRoute
   '/schritte': typeof SchritteRoute
+  '/bauen/$vorlage': typeof BauenVorlageRoute
+  '/katalog/$teil': typeof KatalogTeilRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/aufbau': typeof AufbauRoute
-  '/bauen': typeof BauenRoute
-  '/katalog': typeof KatalogRoute
+  '/bauen': typeof BauenRouteWithChildren
+  '/katalog': typeof KatalogRouteWithChildren
   '/rack': typeof RackRoute
   '/schritte': typeof SchritteRoute
+  '/bauen/$vorlage': typeof BauenVorlageRoute
+  '/katalog/$teil': typeof KatalogTeilRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/aufbau' | '/bauen' | '/katalog' | '/rack' | '/schritte'
+  fullPaths:
+    | '/'
+    | '/aufbau'
+    | '/bauen'
+    | '/katalog'
+    | '/rack'
+    | '/schritte'
+    | '/bauen/$vorlage'
+    | '/katalog/$teil'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/aufbau' | '/bauen' | '/katalog' | '/rack' | '/schritte'
+  to:
+    | '/'
+    | '/aufbau'
+    | '/bauen'
+    | '/katalog'
+    | '/rack'
+    | '/schritte'
+    | '/bauen/$vorlage'
+    | '/katalog/$teil'
   id:
-    '__root__' | '/' | '/aufbau' | '/bauen' | '/katalog' | '/rack' | '/schritte'
+    | '__root__'
+    | '/'
+    | '/aufbau'
+    | '/bauen'
+    | '/katalog'
+    | '/rack'
+    | '/schritte'
+    | '/bauen/$vorlage'
+    | '/katalog/$teil'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AufbauRoute: typeof AufbauRoute
-  BauenRoute: typeof BauenRoute
-  KatalogRoute: typeof KatalogRoute
+  BauenRoute: typeof BauenRouteWithChildren
+  KatalogRoute: typeof KatalogRouteWithChildren
   RackRoute: typeof RackRoute
   SchritteRoute: typeof SchritteRoute
 }
@@ -134,14 +176,49 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SchritteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bauen/$vorlage': {
+      id: '/bauen/$vorlage'
+      path: '/$vorlage'
+      fullPath: '/bauen/$vorlage'
+      preLoaderRoute: typeof BauenVorlageRouteImport
+      parentRoute: typeof BauenRoute
+    }
+    '/katalog/$teil': {
+      id: '/katalog/$teil'
+      path: '/$teil'
+      fullPath: '/katalog/$teil'
+      preLoaderRoute: typeof KatalogTeilRouteImport
+      parentRoute: typeof KatalogRoute
+    }
   }
 }
+
+interface BauenRouteChildren {
+  BauenVorlageRoute: typeof BauenVorlageRoute
+}
+
+const BauenRouteChildren: BauenRouteChildren = {
+  BauenVorlageRoute: BauenVorlageRoute,
+}
+
+const BauenRouteWithChildren = BauenRoute._addFileChildren(BauenRouteChildren)
+
+interface KatalogRouteChildren {
+  KatalogTeilRoute: typeof KatalogTeilRoute
+}
+
+const KatalogRouteChildren: KatalogRouteChildren = {
+  KatalogTeilRoute: KatalogTeilRoute,
+}
+
+const KatalogRouteWithChildren =
+  KatalogRoute._addFileChildren(KatalogRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AufbauRoute: AufbauRoute,
-  BauenRoute: BauenRoute,
-  KatalogRoute: KatalogRoute,
+  BauenRoute: BauenRouteWithChildren,
+  KatalogRoute: KatalogRouteWithChildren,
   RackRoute: RackRoute,
   SchritteRoute: SchritteRoute,
 }

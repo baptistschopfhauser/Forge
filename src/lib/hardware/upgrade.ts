@@ -1,9 +1,10 @@
 import { NEW_BY } from "./catalog";
 import { checkBuild } from "./compatibility";
 import { fpsTable, powerValues } from "./estimate";
+import { CURRENT } from "./facts";
 import { ALL, install, spare } from "./mutate";
 import { resolve } from "./resolve";
-import { CURRENT, front, PLATFORMS } from "./suggest";
+import { front, PLATFORMS } from "./suggest";
 import type { Build, Cpu, Finding, Gpu, Memory, Motherboard, Part, SlotKey, Storage } from "./types";
 
 export type UpgradeStep = { slot: SlotKey; part: Part; from?: string };

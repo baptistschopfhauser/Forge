@@ -6,7 +6,7 @@ import { facetGroups, facetTest } from "@/lib/hardware/facets";
 import { loopState } from "@/lib/hardware/loop";
 import { isMulti } from "@/lib/hardware/mutate";
 import { SLOT_LABEL } from "@/lib/hardware/profiles";
-import { fuzzyAll } from "@/lib/hardware/search-text";
+import { readSearch } from "@/lib/hardware/search-words";
 import { resolve } from "@/lib/hardware/resolve";
 import { compareParts, firstSort, sortsFor } from "@/lib/hardware/sorting";
 import { blurb, eur, geizhals, LOOP_KIND } from "@/lib/hardware/specs";
@@ -74,7 +74,7 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
   const multi = isMulti(slot) && !from;
   const installed = isMulti(slot) ? build.parts[slot] : NONE;
   const current = getPart(isMulti(slot) ? from : build.parts[slot]);
-  const term = useDeferredValue(query.trim().toLowerCase());
+  const term = useDeferredValue(query.trim());
 
   useEffect(() => {
     // Auf dem Handy würde die Tastatur sofort die Liste verdecken.
@@ -91,11 +91,11 @@ function Choice({ slot, from, onClose }: { slot: SlotKey; from?: string; onClose
     const place = ({ part, fit }: { part: Part; fit: Fit }) => (fit.severity === "block" ? 1 : multi && installed.includes(part.id) ? -1 : fit.second ? 0.5 : 0);
     const compare = compareParts(slot, sort);
     const passes = facetTest(slot, facets);
+    const asked = readSearch(term);
     const order = { favorite: 0, recent: 1, rest: 2 };
     return ranked
       .filter(({ part, fit }) =>
-        (!onlyFit || fit.severity !== "block") && (brand === "alle" || part.brand === brand) && passes(part) &&
-        (!term || fuzzyAll(`${part.brand} ${part.name} ${part.modelNumber ?? ""} ${blurb(part)}`, term)))
+        (!onlyFit || fit.severity !== "block") && (brand === "alle" || part.brand === brand) && passes(part) && asked.test(part))
       .sort((a, b) => order[group(a.part)] - order[group(b.part)] || place(a) - place(b) || compare(a.part, b.part));
   }, [ranked, term, brand, onlyFit, sort, facets, slot, multi, installed, grouped, marks]);
   const brands = useMemo(() => [...new Set(slotParts(slot).map((part) => part.brand))].sort((a, b) => a.localeCompare(b, "de")), [slot]);

@@ -8,6 +8,8 @@ import type { Check as Finding } from "@/lib/hardware/types";
 
 export type Severity = Finding["severity"];
 
+/** Karten: auf dem Handy eine Reihe zum Wischen, sonst ein Raster. */
+export const CARDS = "scroll-x -mx-3 mt-5 flex snap-x scroll-px-3 gap-3 px-3 *:w-[78%] *:shrink-0 *:snap-start sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:*:w-auto lg:grid-cols-3";
 export const STATUS: Record<Severity, { label: string; text: string; icon: typeof Check }> = {
   ok: { label: "Geprüft", text: "text-ok", icon: Check },
   info: { label: "Hinweis", text: "text-open", icon: Info },
