@@ -79,7 +79,8 @@ function Steps({ build, plan, onRestart }: { build: Build; plan: Plan; onRestart
   const [focus, setFocus] = useState<RigFocus>("all");
   const [all, setAll] = useState(false);
   const top = useRef<HTMLDivElement>(null);
-  useEffect(() => top.current?.scrollIntoView({ block: "start" }), []);
+  // Neuere Browser geben hier ein Promise zurück, und React hielte es für die Aufräumfunktion.
+  useEffect(() => void top.current?.scrollIntoView({ block: "start" }), []);
   const checks = useMemo(() => auditBuild(build), [build]);
   const screen = getPart(build.parts.monitor)?.price ?? 0;
   const price = totalPrice(build) - screen;

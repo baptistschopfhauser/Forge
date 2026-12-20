@@ -1,6 +1,11 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.9.1",
+    date: "Dezember 2026",
+    notes: ["Absturz behoben, wenn man die Bauanleitung oder den geführten Build in einem neuen Browser verlässt"],
+  },
+  {
     version: "1.9.0",
     date: "Dezember 2026",
     notes: [

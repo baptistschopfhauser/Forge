@@ -24,7 +24,8 @@ export function AssemblyView({ at: wanted, onStep }: { at: number; onStep: (at: 
   const at = Math.min(wanted, steps.length - 1);
   const step = steps[at];
   const go = (next: number) => { setWire(undefined); onStep(next); top.current?.scrollIntoView({ block: "start" }); };
-  useEffect(() => top.current?.scrollIntoView({ block: "start" }), []);
+  // Neuere Browser geben hier ein Promise zurück, und React hielte es für die Aufräumfunktion.
+  useEffect(() => void top.current?.scrollIntoView({ block: "start" }), []);
 
   const loading = <p role="status" className="stage grid h-72 place-items-center text-sm text-muted sm:h-[34rem]">3D-Modell lädt</p>;
   const broken = <p className="stage grid h-72 place-items-center p-6 text-center text-sm text-muted sm:h-[34rem]">Dein Browser kann die 3D-Ansicht nicht zeigen. Die Anleitung daneben funktioniert trotzdem.</p>;

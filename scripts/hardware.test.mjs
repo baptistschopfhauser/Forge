@@ -759,3 +759,11 @@ test("Bauanleitung: jedes gekaufte Teil kommt genau einmal dran und ist danach i
     }
   }
 });
+
+test("Effekte geben nichts zurück, was React beim Verlassen der Seite aufrufen würde", () => {
+  for (const name of readdirSync("src/components").filter((file) => file.endsWith(".tsx"))) {
+    // Erlaubt sind { … }, void, eine Aufräumfunktion und das Setzen eines Zustands.
+    const loose = readFileSync(`src/components/${name}`, "utf8").match(/use(?:Layout)?Effect\(\(\) => (?!\{|void |\(\) =>|set[A-Z]).*/);
+    assert.equal(loose?.[0], undefined, name);
+  }
+});
