@@ -12,6 +12,8 @@ import type { CaseLook, Fill, Inlet } from "./case-looks";
  *   Schächte 5,25 Zoll · Buchsen  f vorn, b seitlich, sonst oben · Rest  x ohne Netzteilabdeckung, a kantig, r rund
  */
 const TABLE = `
+HP|M-ss2f:Z8 G4 Tower
+Lenovo|M-ss2f:ThinkStation P520 Tower
 ASUS|M-pgx:Prime AP201;M-mg:ProArt PA602,A21,A21 Plus,A31,A31 Plus;M-mga:TUF Gaming GT301,TUF Gaming GT302,ROG Hyperion GR701;S-pga:TUF Gaming GT501;O-pga:TUF Gaming GT502,TUF Gaming GT502 Plus,TUF Gaming GT502 Horizon;Gtb-pgf:ROG Strix Helios;G-pga:ROG Strix Helios II;O-sg:ROG Z11;O-mg:A23,Prime AP202,Prime AP303,ROG Cronox;T-mgf:ProArt PA401 Wood
 Aerocool|S-swa:Aero 300;S-sga:Cylon 4,Cylon,Bolt,Streak;M-mgfxa:Aero One Frost,Aero One;S-mwa:Aero 500;S-mw2fa:Aero 800;S-sw2xa:SI-5100;M-mga:Project 7 C0,Glider Cosmo,Atomic Lite,P500A,P7-C1;S-ms:DS 200,Dead Silence;S-msf:DS Cube;M-mw1xa:XPredator;M-pgfa:Ore Saturn;G-mg:Quartz,Graphite;G-mga:P500C
 Antec|O-mgf:C8,C3,C5;M-mg:Flux,Flux Pro,P20C,Performance 1 FT,NX410;D-ps1:P5,P10 FLUX,P10C,P101 Silent;S-ss:P6;S-ms:P7 Silent;G-sg:P8;M-ms:P20CE;L-msb:P82 Silent;L-mgb:P82 Flow;D-ms2:P110 Silent,Performance One P100;O-mgfx:P120 Crystal;D-ms3:P280;D-ss3:P183,P193;S-mga:DF500;M-mga:DF600 FLUX,DF700 FLUX,DF800 FLUX,DP505,NX200M,NX292,NX400,NX800,NX200;S-pga:DP501;M-mg1a:DP502 FLUX;M-mw1a:GX202;M-swa:GX300;M-ss3x:Three Hundred;M-sw3x:Three Hundred Two;M-mw3xa:Nine Hundred,Nine Hundred Two V3,Twelve Hundred V3,Eleven Hundred,Dark Fleet DF-85;M-ss2x:One Hundred;O-mg:CX200M,CX500M,CX700;D-mg2:P110 Luce;B-mg:Torque;G-mg:Cannon

@@ -1015,9 +1015,10 @@ function fanPlaces(spec: GpuSpec, b: number, t: number): Circle[] {
 
 /** Walzenlüfter, die Luft geht hinten hinaus. */
 const RADIAL = new Set<GpuDesign>(["blower", "radeonpro", "arcpro", "fe10"]);
+export const blowsOut = (spec: GpuSpec) => RADIAL.has(spec.design);
 
 /** Lange Karten lassen hinter dem letzten Lüfter Luft durch die Rückplatte. */
-const flowThrough = ({ size: [L], design, low }: GpuSpec) => L > 255 && !low && !RADIAL.has(design);
+export const flowThrough = ({ size: [L], design, low }: GpuSpec) => L > 255 && !low && !RADIAL.has(design);
 
 /** Mitte der Stromstecker entlang der Karte. */
 export const plugPlace = (spec: GpuSpec) => (spec.low ? spec.size[0] / 2 - 20 : spec.size[0] * (flowThrough(spec) ? 0.1 : 0.24));

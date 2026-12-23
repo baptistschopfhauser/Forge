@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { caseInlets } from "@/lib/models/case";
+import { blowsOut } from "@/lib/models/gpu";
 import { AIR_WATT } from "./power";
 import type { RigItem } from "./rig-layout";
 
@@ -26,8 +27,9 @@ const SLITS = 0.6;
 /**
  * Luft und Wärme eines Aufbaus, grob geschätzt aus Lüftergröße und Drehzahl. Keine Strömungsrechnung.
  * Mehr Luft rein als raus ergibt Überdruck. `front` nennt, wo die Luft bei geschlossener Front hereinkommt.
+ * `card`: ob die Grafikkarte ihre Wärme ins Gehäuse gibt oder hinten hinausbläst. Dann zählen von `gpu` Watt nur rund 20 %.
  */
-export function airflow(items: RigItem[], watts: number) {
+export function airflow(items: RigItem[], watts: number, gpu = 0) {
   const spots = airSpots(items);
   const shell = items.find((item) => item.piece === "body")?.spec;
   const inlets = shell?.kind === "case" ? caseInlets(shell) : [];
@@ -38,5 +40,7 @@ export function airflow(items: RigItem[], watts: number) {
   const flow = Math.max(input, output) + DRAFT;
   const balance: "over" | "under" | "even" | "none" = !spots.length ? "none" : input > output * 1.15 ? "over" : output > input * 1.15 ? "under" : "even";
   const out = spots.filter((spot) => spot.out).length;
-  return { in: spots.length - out, out, flow, rise: watts / (AIR_WATT * flow), balance, front, open };
+  const chip = items.find((item) => item.slot === "gpu" && !item.ghost)?.spec;
+  const card = chip?.kind !== "gpu" || chip.block ? undefined : blowsOut(chip) ? ("out" as const) : ("in" as const);
+  return { in: spots.length - out, out, flow, rise: (watts - (card === "out" ? gpu * 0.8 : 0)) / (AIR_WATT * flow), balance, front, open, card };
 }

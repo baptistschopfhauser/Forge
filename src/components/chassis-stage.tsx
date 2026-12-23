@@ -25,6 +25,7 @@ import { Switch } from "./ui";
 const FOCUS: [RigFocus, string][] = [["all", "Gesamt"], ["motherboard", "Mainboard"], ["gpu", "Grafikkarte"], ["cooler", "Kühlung"], ["psu", "Netzteil"], ["storage", "Laufwerke"]];
 const BALANCE = { over: "Überdruck, hält Staub draußen", under: "Unterdruck, zieht Staub durch Ritzen", even: "Druck ausgeglichen", none: "Ohne Lüfter zieht nur wenig Luft durch die Gitter" };
 
+const CARD = { in: "Grafikkarte gibt ihre Wärme ins Gehäuse ab", out: "Grafikkarte bläst ihre Wärme hinten hinaus" };
 const WAYS = { face: "vorn", sides: "an beiden Rändern", right: "am rechten Rand", bottom: "unten", top: "oben" };
 
 /** Luftstrom dieses Aufbaus: neu gerechnet, sobald sich ein Teil ändert, gezeigt nur mit eingeschaltetem Schalter. */
@@ -32,7 +33,10 @@ export function useAirflow(resolved: Resolved, layout: RigLayout) {
   const on = useForge((state) => state.airflow);
   const setOn = useForge((state) => state.setAirflow);
   const still = useStill();
-  const air = useMemo(() => airflow(layout.items, powerDraw(resolved).game), [layout, resolved]);
+  const air = useMemo(() => {
+    const draw = powerDraw(resolved);
+    return airflow(layout.items, draw.game, draw.rows.find((row) => row.slot === "gpu")?.game);
+  }, [layout, resolved]);
   const paths = useMemo(() => (on ? airPaths(layout.items, layout.outer) : []), [on, layout]);
   const note = (
     <AirNote lines={[
@@ -41,6 +45,7 @@ export function useAirflow(resolved: Resolved, layout: RigLayout) {
         `Etwa ${(Math.round(air.flow / 5) * 5).toLocaleString("de")} m³ Luft pro Stunde`,
         air.rise > 25 ? "Unter Last innen über 25 °C wärmer als im Zimmer" : `Unter Last innen etwa ${Math.max(1, Math.round(air.rise))} °C wärmer als im Zimmer`,
         BALANCE[air.balance],
+        ...(air.card ? [CARD[air.card]] : []),
         ...(!air.front ? [] : [air.front === "glass" ? "Vorn ist Glas, dort kommt keine Luft herein" : `Front geschlossen, Luft kommt nur ${air.front.map((way) => WAYS[way]).join(" und ")} herein`]),
       ]),
     ]} />

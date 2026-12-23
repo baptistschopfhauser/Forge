@@ -1,9 +1,9 @@
-export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA1150" | "LGA1155" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "LGA2066" | "LGA2011-3" | "AM3+" | "TR4" | "sTRX4" | "sTR5";
-/** "zen1" = Ryzen 1000 und 2000, "cfl" = Core 8000 und 9000, "skl" = 6000 und 7000, "hsw" = 4000, "snb" = 2000 und 3000, "hsx" = Core i7 für X99, "epyc7" = 7003, "epyc9" = 9004, "xeon" = Scalable der 4. Generation, "xeon-e" = E-2400 und 6300, "tr…" = Threadripper, "trp…" = Threadripper PRO, "skx" = Core X. */
+export type Socket = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA1150" | "LGA1155" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "LGA3647" | "LGA2066" | "LGA2011-3" | "AM3+" | "TR4" | "sTRX4" | "sTR5";
+/** "zen1" = Ryzen 1000 und 2000, "cfl" = Core 8000 und 9000, "skl" = 6000 und 7000, "hsw" = 4000, "snb" = 2000 und 3000, "hsx" = Core i7 für X99, "epyc7" = 7003, "epyc9" = 9004, "xeon" = Scalable der 4. Generation, "xeon-e" = E-2400 und 6300, "tr…" = Threadripper, "trp…" = Threadripper PRO, "skx" = Core X, "skw" = Xeon W für LGA2066, "xeon-sp" = Scalable der 1. und 2. Generation. */
 export type CpuFamily =
   | "zen3" | "zen4" | "zen5" | "intel14" | "arl" | "cml" | "rkl" | "cfl" | "zen1" | "zen2"
   | "epyc7" | "epyc8004" | "epyc8005" | "epyc9" | "epyc9005" | "xeon" | "xeon5" | "xeon6" | "xeon-w" | "xeon-e"
-  | "tr1" | "tr3" | "tr7" | "tr9" | "trp7" | "trp9" | "skx" | "skl" | "hsw" | "snb" | "hsx" | "fx";
+  | "tr1" | "tr3" | "tr7" | "tr9" | "trp7" | "trp9" | "skw" | "xeon-sp" | "skx" | "skl" | "hsw" | "snb" | "hsx" | "fx";
 export type PcieGen = 2 | 3 | 4 | 5;
 export type Side = "front" | "top" | "side" | "bottom" | "rear";
 export type MemType = "DDR3" | "DDR4" | "DDR5";
@@ -53,6 +53,8 @@ type Base = {
   gone?: "nur gebraucht" | "nicht im Handel";
   /** "beleg": Marktpreis nachgeschlagen, "trend": geschätzt oder mit dem Markt hochgerechnet. */
   priceBasis?: "beleg" | "trend";
+  /** Teil eines fertigen Rechners: Mainboard, Gehäuse, Netzteil und Kühler passen nur zu ihresgleichen. */
+  system?: string;
 };
 
 export type Cpu = Base & {
@@ -120,6 +122,8 @@ export type Motherboard = Base & {
   /** Takt, sobald zwei Module an einem Kanal hängen. */
   fullMemoryMHz?: number;
   integrated?: IntegratedCpu;
+  /** Zwei Sockel, beide mit demselben Prozessor bestückt. */
+  cpus?: 2;
 };
 
 export type Memory = Base & {
@@ -229,6 +233,8 @@ export type Psu = Base & {
   faceMm?: [number, number];
   /** Redundant: so viele gleiche Module. `watts` gilt je Modul, eines allein trägt die Last. */
   modules?: number;
+  /** Zahl der 8-Pin-Grafikstecker laut Hersteller, wenn die Faustregel nicht stimmt. */
+  pin8?: number;
 };
 
 export type Fan = Base & {

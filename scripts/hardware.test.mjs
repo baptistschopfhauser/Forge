@@ -734,6 +734,38 @@ test("Luftstrom: geht bei keinem Gehäuse durch eine geschlossene Front oder dur
   assert.ok(flow("H511").rise > flow("Meshify C").rise, "hinter Schlitzen kommt weniger Luft an");
 });
 
+test("Luftstrom: geht durch Grafikkarte und Netzteil, Walzenlüfter blasen hinten hinaus", () => {
+  const parts = lib.TEMPLATES.find((template) => template.id === "allrounder").parts;
+  const lines = (gpu) => {
+    const { items, outer } = lib.layoutRig(lib.resolve(build({ ...parts, gpu })), []);
+    return { items, paths: lib.airPaths(items, outer), air: lib.airflow(items, 400, 200) };
+  };
+  const through = ({ spec, matrix }, path) => {
+    const back = matrix.clone().invert();
+    return path.spots.some((spot) => spot.clone().applyMatrix4(back).toArray().every((value, axis) => Math.abs(value) < spec.size[axis] / 2));
+  };
+  const open = lines(parts.gpu);
+  for (const slot of ["gpu", "psu"]) assert.ok(open.paths.some((path) => through(open.items.find((item) => item.slot === slot), path)), slot);
+  const blower = lines(find("gpu", "RTX A4000"));
+  assert.deepEqual([open.air.card, blower.air.card], ["in", "out"]);
+  assert.ok(blower.air.rise < open.air.rise, "die Wärme der Karte bleibt nicht im Gehäuse");
+});
+
+test("Workstations: eigene Teile passen zusammen und zu sonst nichts, zwei Sockel zählen doppelt", () => {
+  const gpu = find("gpu", "Quadro P2000");
+  const base = { gpu, memory: ["mem-samsung-4x8-ddr4-2666-rdimm"], storage: [lib.PARTS_BY.storage[0].id] };
+  const p520 = { ...base, cpu: find("cpu", "Xeon W-2135"), motherboard: "mb-lenovo-p520", case: "case-lenovo-p520", psu: "psu-lenovo-p520-690", cooler: "cooler-lenovo-p520" };
+  const z8 = { ...base, cpu: find("cpu", "Xeon Gold 6128"), motherboard: "mb-hp-z8-g4", case: "case-hp-z8-g4", psu: "psu-hp-z8-g4-1125", cooler: "cooler-hp-z8-g4" };
+  for (const parts of [p520, z8]) assert.deepEqual(ids(build(parts)).filter((id) => !id.startsWith("info:")), []);
+  assert.equal(lib.partIds(build(z8)).filter((id) => id === z8.cpu).length, 2);
+  const slots = lib.layoutRig(lib.resolve(build(z8)), []).items.map((item) => item.slot);
+  assert.deepEqual(["cpu", "cooler"].map((slot) => slots.filter((item) => item === slot).length), [2, 2]);
+  assert.ok(ids(build({ ...p520, case: z8.case })).includes("block:system-motherboard"));
+  assert.ok(ids(build({ ...p520, psu: z8.psu })).includes("block:system-psu"));
+  // Core X sitzt im selben Sockel wie Xeon W, läuft aber nicht auf dem C422.
+  assert.ok(ids(build({ ...p520, cpu: find("cpu", "Core i7-7800X") })).some((id) => id.startsWith("block:")));
+});
+
 test("Gehäuse: zu jedem steht fest, wie es gebaut ist", () => {
   const unknown = lib.PARTS_BY.case.filter((box) => box.silhouette !== "rack" && !lib.caseFacts(`${box.brand} ${box.name}`));
   assert.deepEqual(unknown.map((box) => `${box.brand} ${box.name}`), []);

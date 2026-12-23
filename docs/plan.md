@@ -1,6 +1,6 @@
 # What is left to do
 
-State of version 1.13.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
+State of version 1.14.0, December 2026. Everything from the first concept (checks with sources, radiator positions, swap preview, owned parts, sharing) is built, so this list replaces it.
 
 ## Before showing Forge to many people
 
@@ -33,6 +33,8 @@ Since 1.12.0 most parts come from compact lists (`*-lines.ts`): type, socket, si
 How each case is built (front, air inlets, top, side panel, drive bays) is in `src/lib/models/case-facts.ts`. About a quarter comes from reviews and maker pages, the rest is classified from memory and the fan positions in the catalog. Corrections go into that table.
 
 The limits of a case come from the maker, but the outer size of 37 cases in the 3D view is still worked out from volume and limits. Real sizes go into `outerMm` in `src/lib/hardware/cases.ts`.
+
+The Lenovo P520 and HP Z8 G4 (`workstations.ts`) have maker figures for outer size, power supply wattage and drive bays. Room inside, cooler height, power supply length and used prices are estimates.
 
 ## Later
 

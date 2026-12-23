@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { modelOf } from "@/lib/models";
 import { breathesSideways, caseInlets, FOOT } from "@/lib/models/case";
+import { blowsDown } from "@/lib/models/coolers";
+import { blowsOut, flowThrough } from "@/lib/models/gpu";
 import type { V3 } from "@/lib/models/kit";
 import { airSpots } from "./airflow";
 import type { RigItem } from "./rig-layout";
@@ -18,6 +20,19 @@ const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 function path(points: THREE.Vector3[], heat: number, number: number): Path {
   const curve = new THREE.CatmullRomCurve3(points, false, "centripetal");
   return { spots: curve.getSpacedPoints(STEPS), heat, offset: (number * 0.37) % 1, length: curve.getLength() };
+}
+
+/** Wie `path`, nur wird die Luft am Punkt `hot` warm. */
+function through(points: THREE.Vector3[], hot: number, number: number): Path {
+  // Punkte, die in engen Gehäusen an der Wand aufeinanderliegen, gäben Schlaufen.
+  const kept: THREE.Vector3[] = [];
+  let warm = 0;
+  points.forEach((point, index) => {
+    if (!kept.length || point.distanceTo(kept.at(-1)!) > 8) kept.push(point);
+    if (index === hot) warm = kept.length - 1;
+  });
+  const run = (end: number) => kept.slice(1, end + 1).reduce((sum, point, index) => sum + point.distanceTo(kept[index]), 0);
+  return path(kept, run(warm) / run(kept.length - 1), number);
 }
 
 /** Von außen bis kurz vor den Lüfter. Hinter einer geschlossenen Front bleibt ein schmaler Spalt, dorthin kommt die Luft von den Rändern. */
@@ -53,6 +68,10 @@ export function airPaths(items: RigItem[], outer: V3): Path[] {
   if (!entries.length) entries.push(...[-0.2, 0.05, 0.3].map((share) => opening(inlets.includes("face") ? D / 2 : D / 2 - 26, H * share)));
   if (!exits.length) exits.push(opening(-D / 2, cpu.y), opening(-D / 2, cpu.y - H * 0.25));
 
+  return [...caseLines(entries, exits, warm, outer, inlets), ...partLines(items, exits, outer)];
+}
+
+function caseLines(entries: Spot[], exits: Spot[], warm: THREE.Box3[], outer: V3, inlets: ReturnType<typeof caseInlets>): Path[] {
   return entries.flatMap((entry, number) => {
     const side = new THREE.Vector3().crossVectors(entry.to, Math.abs(entry.to.y) > 0.9 ? at(1, 0, 0) : UP).normalize();
     const over = new THREE.Vector3().crossVectors(entry.to, side);
@@ -75,6 +94,68 @@ export function airPaths(items: RigItem[], outer: V3): Path[] {
       return path(points, entry.radiator ? 0.25 : 0.55, number * 3 + line);
     });
   });
+}
+
+/**
+ * Luft durch die Teile mit eigenem Lüfter. Die Grafikkarte zieht von unten an, Wärme geht oben an der Kante, durch die Rückplatte
+ * oder hinten durch die Slotblende hinaus. Der Turmkühler bläst von vorn nach hinten, das Netzteil von seinem Lüfter zur Netzbuchse.
+ */
+function partLines(items: RigItem[], exits: Spot[], [D, H, W]: V3): Path[] {
+  const inside = new THREE.Box3(at(-D / 2 + 10, -H / 2 + 10, -W / 2 + 10), at(D / 2 - 10, H / 2 - 10, W / 2 - 10));
+  const keep = (point: THREE.Vector3) => inside.clampPoint(point, point);
+  const nearest = (list: Spot[], point: THREE.Vector3) => list.reduce((best, spot) => (spot.at.distanceToSquared(point) < best.at.distanceToSquared(point) ? spot : best));
+  // Warme Luft zum nächsten Auslass, die Wege daneben treffen ihn nicht alle in der Mitte.
+  const leave = (points: THREE.Vector3[], spread: number) => {
+    const exit = nearest(exits, points.at(-1)!);
+    const side = new THREE.Vector3().crossVectors(exit.to, Math.abs(exit.to.y) > 0.9 ? at(1, 0, 0) : UP).normalize().multiplyScalar(spread * exit.size);
+    return [...points, exit.at.clone().add(side).addScaledVector(exit.to, -exit.size * 0.35), exit.at.clone().add(side).addScaledVector(exit.to, exit.size * 1.1)];
+  };
+  // Bläst ein Teil seine Luft nicht schon zum Gehäuse hinaus, zieht sie weiter zum nächsten Auslass.
+  const finish = (points: THREE.Vector3[], spread: number) => (inside.containsPoint(points.at(-1)!) ? leave(points, spread) : points);
+  const lines: Path[] = [];
+  for (const item of items) {
+    if (item.ghost) continue;
+    const { spec } = item;
+    const place = (x: number, y: number, z: number) => at(x, y, z).applyMatrix4(item.matrix);
+    const number = lines.length + 40;
+    if (spec.kind === "gpu" && !spec.block) {
+      const [L, T, Hc] = spec.size;
+      if (blowsOut(spec)) {
+        // Walzenlüfter am Ende der Karte, die Luft läuft unter der Haube zur Slotblende.
+        for (const z of [-0.2, 0.05, 0.3]) lines.push(through(finish([keep(place(L / 2 - 30, -T / 2 - 70, Hc * z)), place(L / 2 - 36, -T / 2 + 2, Hc * z), place(L / 2 - 60, 0, Hc * z), place(0, 0, Hc * z), place(-L / 2 + 6, 0, Hc * z), place(-L / 2 - 50, 0, Hc * z), place(-L / 2 - 150, 0, Hc * z)], z), 3, lines.length + number));
+        continue;
+      }
+      const count = Math.max(2, spec.fans);
+      for (let fan = 0; fan < count; fan++) {
+        const x = -L / 2 + (L * (fan + 0.5)) / count;
+        const points = [keep(place(x + 40, -T / 2 - 70, 0)), keep(place(x, -T / 2 - 20, 0)), place(x, -T / 2 + 4, 0), place(x, 0, 0)];
+        if (fan === count - 1 && flowThrough(spec)) points.push(place(x + 6, T / 2 + 6, 0), keep(place(x + 10, T / 2 + 60, 0)));
+        else if (fan === 0) points.push(place(-L / 2 + 8, 0, Hc * 0.1), place(-L / 2 - 50, 0, Hc * 0.1), place(-L / 2 - 150, 0, Hc * 0.1));
+        else points.push(place(x - 8, 0, Hc / 2 + 4), keep(place(x - 16, 50, Hc / 2 + 30)));
+        lines.push(through(finish(points, fan % 2 ? 0.2 : -0.2), 3, number + fan));
+      }
+    } else if (spec.kind === "air" && item.slot === "cooler") {
+      const { min, max } = modelOf(spec).bounds;
+      const [cx, cy, cz] = [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2];
+      for (const share of [-0.22, 0.22]) {
+        const y = cy + share * (max.y - min.y);
+        const points = blowsDown(spec)
+          ? [keep(place(cx + share * 60, y, max.z + 70)), place(cx, y, max.z), place(cx, y, min.z + 14), place(cx, y + Math.sign(share) * (max.y - min.y) * 0.7, min.z + 14)]
+          : [keep(place(max.x + 80, y, cz)), place(max.x + 2, y, cz), place(cx, y, cz), place(min.x - 2, y, cz), keep(place(min.x - 50, y, cz))];
+        lines.push(through(leave(points, share), 2, number + (share > 0 ? 1 : 0)));
+      }
+    } else if (spec.kind === "psu") {
+      const [L, Hp, Wp] = spec.size;
+      const down = at(0, -1, 0).transformDirection(item.matrix).y < -0.9;
+      for (const share of [-0.18, 0.18]) {
+        const z = share * Wp;
+        // Steht der Lüfter unten, kommt die Luft zwischen den Füßen herein.
+        const start = spec.crps ? [place(L / 2 + 60, 0, z), place(L / 2 - 4, 0, z)] : down ? [at(place(0, 0, z).x, -H / 2 + 4, W / 2 + 110), at(place(share * L, 0, z).x, -H / 2 - FOOT / 2, place(0, 0, z).z), place(share * L, -Hp / 2 - 2, z)] : [keep(place(share * L, -Hp / 2 - 60, z)), place(share * L, -Hp / 2 - 2, z)];
+        lines.push(through(finish([...start, place(0, 0, z), place(-L / 2 + 6, 0, z), place(-L / 2 - 40, 0, z), place(-L / 2 - 140, 0, z)], share), start.length, number + (share > 0 ? 1 : 0)));
+      }
+    }
+  }
+  return lines;
 }
 
 /** Was vom Schrank für die Luft zählt. Ohne Schrank ist alles offen. */

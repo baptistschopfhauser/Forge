@@ -56,7 +56,7 @@ function slotBays(form: Motherboard["form"]) {
 const VRM_WATTS: Record<Motherboard["vrm"], number> = { entry: 120, mid: 180, high: 260, extreme: 400 };
 
 /** Speicherkanäle, wo es nicht die üblichen zwei sind. */
-const CHANNELS: Partial<Record<Motherboard["socket"], number>> = { SP3: 8, SP5: 12, SP6: 6, LGA4677: 8, LGA4710: 8, sTR5: 8, sTRX4: 4, LGA2066: 4, "LGA2011-3": 4, TR4: 4, SOLDERED: 1 };
+const CHANNELS: Partial<Record<Motherboard["socket"], number>> = { SP3: 8, SP5: 12, SP6: 6, LGA4677: 8, LGA4710: 8, LGA3647: 6, sTR5: 8, sTRX4: 4, LGA2066: 4, "LGA2011-3": 4, TR4: 4, SOLDERED: 1 };
 
 /** Grafikkartenlänge, die nach Abzug eines Radiators in der Front bleibt. `depth` zählt seine Lüfter mit. */
 function gpuRoom(box: CasePart, depth = 0): { mm: number; known: boolean } {
@@ -122,9 +122,9 @@ export function auditBuild(build: Build): Check[] {
     );
     if (cpu.socket === board.socket) {
       const chips = chipset(board);
-      // Xeon E und Core teilen sich den Sockel LGA1700, Xeon W und Xeon Scalable den LGA4677, aber nicht den Chipsatz.
-      const [own, chipsets, kind]: [boolean, string[], string] = cpu.socket === "LGA1700" ? [cpu.family === "xeon-e", ["C262", "C266"], "Xeon E"] : [cpu.family === "xeon-w", ["W790"], "Xeon W"];
-      const shared = cpu.socket === "LGA1700" || cpu.socket === "LGA4677";
+      // Xeon E und Core teilen sich den Sockel LGA1700, Xeon W und Xeon Scalable den LGA4677, Xeon W und Core X den LGA2066, aber nicht den Chipsatz.
+      const [own, chipsets, kind]: [boolean, string[], string] = cpu.socket === "LGA1700" ? [cpu.family === "xeon-e", ["C262", "C266"], "Xeon E"] : cpu.socket === "LGA2066" ? [cpu.family === "skw", ["C422"], "Xeon W"] : [cpu.family === "xeon-w", ["W790"], "Xeon W"];
+      const shared = cpu.socket === "LGA1700" || cpu.socket === "LGA4677" || cpu.socket === "LGA2066";
       const listed = board.bios.includes(cpu.family);
       compare(
         { group: "plattform", label: "Chipsatz und BIOS", need: cpu.name, have: board.chipset, slots, parts },
@@ -187,7 +187,7 @@ export function auditBuild(build: Build): Check[] {
   if (memory && board) {
     const slots: SlotKey[] = ["memory", "motherboard"];
     const parts = [...kits, board];
-    const channels = Math.min(CHANNELS[board.socket] ?? 2, board.memorySlots);
+    const channels = Math.min((CHANNELS[board.socket] ?? 2) * (board.cpus ?? 1), board.memorySlots);
     const wrongType = kits.filter((kit) => kit.type !== board.memoryType);
     const wrongDimm = kits.filter((kit) => kit.dimm !== board.dimm);
     const stick = Math.max(...kits.map((kit) => kit.sizeGb / kit.sticks));
@@ -262,6 +262,16 @@ export function auditBuild(build: Build): Check[] {
       { group: "speicher", label: "ECC in der CPU", need: "ECC", have: chip.ecc ? "ECC" : "kein ECC", slots: ["memory", "cpu", "motherboard"], parts: [...kits, cpu ?? board] },
       !chip.ecc && { id: "ram-ecc-cpu", severity: "block", title: "CPU unterstützt kein ECC", detail: `${chip.name} kann mit diesem ECC-Kit nicht betrieben werden.` },
     );
+  }
+
+  /* Fertige Rechner: Diese Teile sind aufeinander zugeschnitten. */
+  for (const [part, slot, host, other] of [[board, "motherboard", box, "case"], [psu, "psu", box, "case"], [cooler, "cooler", board, "motherboard"]] as const) {
+    // Gewöhnliche Kühler sind nicht an ein System gebunden.
+    if (!part || !host || part.system === host.system || (slot === "cooler" && !part.system)) continue;
+    note("masse", { id: `system-${slot}`, severity: "block", title: "Gehört zu einem anderen Rechner", detail: `${part.name} und ${host.name} passen mechanisch nicht zusammen. Teile fertiger Workstations passen nur zueinander.` }, [slot, other], [part, host]);
+  }
+  if (board?.cpus === 2 && cpu) {
+    note("plattform", { id: "dual-cpu", severity: "info", title: "Zwei Prozessoren", detail: `${board.name} hat zwei Sockel. Forge rechnet mit zweimal ${cpu.name}, bei Preis, Strom und Speicherkanälen. Spiele nutzen den zweiten kaum.` }, ["motherboard", "cpu"], [board, cpu]);
   }
 
   /* Maße */
@@ -467,7 +477,8 @@ export function auditBuild(build: Build): Check[] {
   if (board && gpu && nvme.length >= 2 && (board.form === "ITX" || board.form === "mATX") && gpu.pcie >= 16) {
     note("anschluss", { id: "lane-share", severity: "info", title: "M.2 kann der Grafikkarte Lanes nehmen", detail: `${board.name} teilt sich auf diesem Format oft den zweiten NVMe-Slot mit der Grafikkarte. Dann läuft die Karte mit x8.` }, ["storage", "gpu", "motherboard"], [board, gpu]);
   }
-  if (box && board && caseUsbC(box)) {
+  // In fertigen Rechnern sind die Frontbuchsen mit dem eigenen Board verdrahtet.
+  if (box && board && !box.system && caseUsbC(box)) {
     const has = boardUsbC(board);
     compare(
       { group: "anschluss", label: "USB-C vorn", need: "interner Header", have: has ? `bei ${board.chipset} üblich` : `bei ${board.chipset} nicht üblich`, slots: ["case", "motherboard"], parts: [box, board], basis: "norm" },

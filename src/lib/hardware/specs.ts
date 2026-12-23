@@ -31,9 +31,12 @@ export function tb(gb: number) {
   return `${gb} GB`;
 }
 
+/** Module ohne Kühlblech: Chiphersteller, Büro- und Serverware. */
+const BARE = /^(samsung|sk hynix|micron) |udimm|valueram|adata premier|g\.skill value|mushkin essentials/i;
+
 export function ramLook(part: Extract<Part, { category: "memory" }>): "fins" | "plate" | "bare" | "so" {
   if (part.dimm === "SO-DIMM") return "so";
-  if (part.ecc) return "bare";
+  if (part.ecc || BARE.test(`${part.brand} ${part.name}`)) return "bare";
   if (part.type === "DDR4" && !part.rgb) return "fins";
   return "plate";
 }

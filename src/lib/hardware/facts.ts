@@ -28,7 +28,7 @@ export function gpuPlugs(gpu: Gpu): { v12: number; pin8: number } {
 }
 
 /** Karten mit halber Höhe. Nicht alle tragen es im Namen. */
-export const lowProfile = (gpu: Gpu) => /low profile|\bLP\b|RTX (A2000|2000 Ada|PRO 2000)|Blackwell SFF|Arc Pro B50|A310 (Eco|Omni)/i.test(gpu.name);
+export const lowProfile = (gpu: Gpu) => /low profile|\bLP\b|RTX (A2000|2000 Ada|PRO 2000)|Blackwell SFF|Arc Pro B50|A310 (Eco|Omni)|Quadro P(400|620|1000)\b/i.test(gpu.name);
 
 export function slotCovers(box: CasePart): number {
   if (box.slotCovers) return box.slotCovers;
@@ -43,7 +43,7 @@ export function psuLeads(psu: Psu): { v12: number; v12Watts: number; pin8: numbe
   return {
     v12,
     v12Watts: !v12 ? 0 : psu.watts >= 1000 ? 600 : psu.watts >= 750 ? 450 : 300,
-    pin8: psu.modular === "non" ? Math.min(full, 2) : full,
+    pin8: psu.pin8 ?? (psu.modular === "non" ? Math.min(full, 2) : full),
     eps: psu.watts >= 750 ? 2 : 1,
     sata: psu.modular === "non" ? 4 : psu.watts >= 750 ? 12 : 8,
   };

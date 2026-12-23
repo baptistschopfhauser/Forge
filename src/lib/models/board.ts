@@ -1,7 +1,7 @@
 import { type BoardLook, camo, LOOKS, type PcbArt, Plate } from "./board-looks";
 import { C, decal, type Kit, lettering, M, type Point, polygon, random, roundedRect, textWidthFont } from "./kit";
 
-export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA1150" | "LGA1155" | "LGA2066" | "LGA2011-3" | "AM3+" | "TR4" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "sTRX4" | "sTR5" | "SOLDERED";
+export type SocketKind = "AM4" | "AM5" | "LGA1700" | "LGA1851" | "LGA1200" | "LGA1151" | "LGA1150" | "LGA1155" | "LGA2066" | "LGA2011-3" | "AM3+" | "TR4" | "SP3" | "SP5" | "SP6" | "LGA4677" | "LGA4710" | "LGA3647" | "sTRX4" | "sTR5" | "SOLDERED";
 export type Skin = "dark" | "white" | "green";
 
 export type BoardSpec = {
@@ -22,31 +22,40 @@ export type BoardSpec = {
   tier: "entry" | "mid" | "high" | "extreme";
   skin: Skin;
   look: BoardLook;
+  /** Zwei Sockel nebeneinander, jeder mit eigenen Speicherbänken. */
+  dual?: boolean;
   /** Für sich allein gezeigt: Auch über dem ersten M.2-Platz liegt der Kühler. */
   alone?: boolean;
   /** Verlöteter Chip ohne eigenen Kühlkörper, weil ein gewählter Kühler daraufsitzt. */
   bare?: boolean;
 };
 
-const BIG: SocketKind[] = ["SP3", "SP5", "SP6", "LGA4677", "LGA4710", "LGA2066", "LGA2011-3", "TR4", "sTRX4", "sTR5"];
+const BIG: SocketKind[] = ["SP3", "SP5", "SP6", "LGA4677", "LGA4710", "LGA3647", "LGA2066", "LGA2011-3", "TR4", "sTRX4", "sTR5"];
 export const isBigSocket = (socket: string) => BIG.includes(socket as SocketKind);
 
 /**
  * Lage der Bauteile auf der Platine, Ursprung in der Mitte, I/O links (-x), Oberkante +y.
  * ATX-Raster: Steckplätze alle 20,32 mm, der erste 167 mm unter der Oberkante.
  */
-export function boardMap(spec: Pick<BoardSpec, "depth" | "height" | "socket" | "dimms" | "sodimm">) {
+export function boardMap(spec: Pick<BoardSpec, "depth" | "height" | "socket" | "dimms" | "sodimm" | "dual">) {
   const left = -spec.depth / 2;
   const top = spec.height / 2;
   const big = isBigSocket(spec.socket);
   const small = spec.depth < 200;
   const cpu: [number, number] = big
-    ? [left + spec.depth * 0.5, top - Math.min(88, spec.height * 0.3)]
+    ? [spec.dual ? left + 114 : left + spec.depth * 0.5, top - Math.min(88, spec.height * 0.3)]
     : [left + (small ? 74 : 98), top - (small ? 66 : 76)];
   const dimmLength = spec.sodimm ? 70 : 142;
   const pitch = spec.sodimm ? 12 : big ? 8.6 : 9.4;
+  const sockets: [number, number][] = spec.dual ? [cpu, [left + 312, cpu[1]]] : [cpu];
   const half = Math.ceil(spec.dimms / 2);
   const dimm = Array.from({ length: spec.dimms }, (_, index): [number, number] => {
+    if (spec.dual) {
+      // Die erste Hälfte gehört zum linken Prozessor, je sechs Bänke links und rechts davon.
+      const own = index % half;
+      const side = own < half / 2 ? -1 : 1;
+      return [sockets[index < half ? 0 : 1][0] + side * (55 + (own % (half / 2)) * 7.6), cpu[1]];
+    }
     if (big) {
       const side = index < half ? -1 : 1;
       const step = index < half ? index : index - half;
@@ -56,7 +65,7 @@ export function boardMap(spec: Pick<BoardSpec, "depth" | "height" | "socket" | "
     return [Math.min(cpu[0] + 57, edge) + index * pitch, Math.min(cpu[1], top - dimmLength / 2 - 4)];
   });
   const slots = Array.from({ length: Math.max(1, Math.floor((spec.height - 175) / 20.32) + 1) }, (_, index) => top - 167 - index * 20.32);
-  return { left, top, cpu, dimm, dimmLength, slots, right: spec.depth / 2, bottom: -top };
+  return { left, top, cpu, sockets, dimm, dimmLength, slots, right: spec.depth / 2, bottom: -top };
 }
 
 /** Wo die Grafikkarte sitzt: auf großen Boards im zweiten Steckplatz, sonst im ersten. */
@@ -64,7 +73,7 @@ export function mainSlot(height: number) {
   return height > 260 ? 1 : 0;
 }
 
-type Outline = Pick<BoardSpec, "depth" | "height" | "socket" | "dimms" | "sodimm" | "pcie" | "m2">;
+type Outline = Pick<BoardSpec, "depth" | "height" | "socket" | "dimms" | "sodimm" | "dual" | "pcie" | "m2">;
 
 /** Welche Slotposition welchen Steckplatz trägt. Der erste Eintrag ist der Grafiksteckplatz. */
 export function pcieSlots(spec: Outline) {
@@ -81,7 +90,8 @@ export function m2Places(spec: Outline): [number, number][] {
   // Ohne Sockel ist unter dem Kühlkörper Platz für zwei Laufwerke übereinander.
   if (spec.socket === "SOLDERED" && spec.depth < 200) return (spec.m2 > 2 ? [top - 110, top - 133, top - 156] : [top - 117, top - 141]).slice(0, spec.m2).map((y) => [left + 103, y]);
   const used = pcieSlots(spec).map((slot) => slot.index);
-  return [top - 141, ...slots.filter((_, index) => !used.includes(index))]
+  // Bei zwei Sockeln liegt zwischen ihnen und den Steckplätzen kein Platz.
+  return [...(spec.dual ? [] : [top - 141]), ...slots.filter((_, index) => !used.includes(index))]
     .filter((y) => y > bottom + 14).slice(0, spec.m2).map((y) => [left + 103, y]);
 }
 
@@ -236,7 +246,7 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
   kit.plate(M.plastic(skin.pcb), outline, 1.6, [0, 0, -1.6]);
   kit.print(pcbSurface(spec, look.pcb), spec.depth - 0.6, spec.height - 0.6, [0, 0, 0.03]);
 
-  socket(kit, spec, cx, cy);
+  for (const [sx, sy] of map.sockets) socket(kit, spec, sx, sy);
 
   /* Spannungsversorgung */
   const phases = { entry: 6, mid: 10, high: 14, extreme: 18 }[spec.tier];
@@ -267,9 +277,11 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     }
   }
   if (big) {
-    for (let index = 0; index < 10; index++) kit.box(M.plastic("#2b2f33"), [8, 8, 6], [cx - 45 + index * 10, top - 14, 3], 0.8);
-    kit.box(server ? M.metal("#9aa3a9", 0.4) : sink, [108, 14, 24], [cx, top - 14, 18], 1.5);
-    for (let index = 0; index < 16; index++) kit.box(server ? M.metal("#b3bbc0", 0.4) : fin, [2, 14.6, 17], [cx - 50 + index * 6.7, top - 14, 22]);
+    for (const [sx] of map.sockets) {
+      for (let index = 0; index < 10; index++) kit.box(M.plastic("#2b2f33"), [8, 8, 6], [sx - 45 + index * 10, top - 14, 3], 0.8);
+      kit.box(server ? M.metal("#9aa3a9", 0.4) : sink, [spec.dual ? 96 : 108, 14, 24], [sx, top - 14, 18], 1.5);
+      for (let index = 0; index < (spec.dual ? 14 : 16); index++) kit.box(server ? M.metal("#b3bbc0", 0.4) : fin, [2, 14.6, 17], [sx - (spec.dual ? 44 : 50) + index * 6.7, top - 14, 22]);
+    }
   }
 
   /* Rückseitige Anschlüsse */
@@ -344,7 +356,7 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
     }
   };
   // NAS-Platinen hängen am normalen Netzteil, die kleinsten anderen speist ein Steckernetzteil.
-  if (spec.socket !== "SOLDERED" || spec.depth > 180 || spec.skin === "green") plug(right - 6, small ? top - 108 : top - 128, 9.4, 51, [2, 12]);
+  if (spec.socket !== "SOLDERED" || spec.depth > 180 || spec.skin === "green") plug(right - 6, small ? top - 108 : top - (spec.dual ? 200 : 128), 9.4, 51, [2, 12]);
   const eps = spec.tier === "high" || spec.tier === "extreme" ? 2 : 1;
   for (let index = 0; index < eps; index++) plug(left + (small ? 36 : 34) + index * 22, top - 6, 18, 9, [4, 2]);
 
@@ -412,7 +424,7 @@ export function drawBoard(kit: Kit, spec: BoardSpec) {
   kit.box(M.plastic("#1a1d20"), [9, 9, 1.4], [left + 44, bottom + 22, 0.7]);
   for (let index = 0; index < 130; index++) {
     const [px, py] = [left + 8 + next() * (spec.depth - 16), bottom + 8 + next() * (spec.height - 16)];
-    if (Math.abs(px - cx) < 38 && Math.abs(py - cy) < 40) continue;
+    if (map.sockets.some(([sx]) => Math.abs(px - sx) < 38) && Math.abs(py - cy) < 40) continue;
     const tall = next() > 0.82;
     kit.box(tall ? M.plastic("#23272b") : next() > 0.5 ? M.plastic("#8b7a5e") : M.plastic("#2d3135"), tall ? [5, 5, 1.2] : [1.6 + next() * 1.4, 1, 0.8], [px, py, tall ? 0.6 : 0.4], 0, [0, 0, next() > 0.5 ? Math.PI / 2 : 0]);
   }

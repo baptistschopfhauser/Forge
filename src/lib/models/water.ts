@@ -48,19 +48,23 @@ const DESIGNS = {
   silver: { shape: "square", top: "word", word: "SILVERSTONE", plate: "#14171a", fan: "slimmer" },
   alphacool: { shape: "square", top: "word", word: "ALPHACOOL", fan: "plain" },
   id: { shape: "round", top: "mirror", word: "ID-COOLING", lit: true, fan: "id-cooling-rgb" },
+  /** Ohne eigenen Entwurf: schlichter Deckel mit dem Namen des Herstellers aus `word` der Teile. */
+  plain: { shape: "square", top: "word", word: "", plate: "#14171a", fan: "plain" },
 } satisfies Record<string, Design>;
 
 export type LoopLook = keyof typeof DESIGNS;
-export type PumpSpec = { kind: "pump"; look: LoopLook; white?: boolean };
-export type RadSpec = { kind: "radiator"; length: number; width: number; thick: number; fans: number; fan: number; look: LoopLook; white?: boolean; rpm: number; /** Ohne Lüfter, die kommen einzeln dazu. */ bare?: boolean };
+/** `word`: Herstellername, wenn der Entwurf keinen eigenen hat. */
+export type PumpSpec = { kind: "pump"; look: LoopLook; white?: boolean; word?: string };
+export type RadSpec = { kind: "radiator"; length: number; width: number; thick: number; fans: number; fan: number; look: LoopLook; white?: boolean; rpm: number; /** Ohne Lüfter, die kommen einzeln dazu. */ bare?: boolean; word?: string };
 
 const LINES: [RegExp, LoopLook][] = [
   [/freezer iii pro/i, "freezer-pro"], [/freezer iii/i, "freezer-3"], [/arctic/i, "freezer-2"], [/nautilus/i, "nautilus"], [/titan/i, "titan"], [/corsair/i, "elite"], [/nzxt.*rgb/i, "kraken-rgb"], [/nzxt/i, "kraken"],
   [/hydroshift/i, "hydroshift"], [/light loop/i, "light-loop"], [/coreliquid/i, "coreliquid"], [/aqua elite/i, "aqua"],
   [/trinity/i, "galahad"], [/lian li/i, "galahad-lite"], [/pure loop/i, "pure-loop"], [/be quiet/i, "silent-loop"], [/mystique/i, "mystique"], [/deepcool/i, "ls"],
   [/nucleus/i, "nucleus"], [/fractal/i, "lumen"], [/prism/i, "prism"], [/thermalright/i, "notte"], [/id-cooling/i, "id"], [/silverstone/i, "silver"],
+  [/alphacool/i, "alphacool"], [/cooler master/i, "master"],
 ];
-export const loopLook = (name: string): LoopLook => LINES.find(([pattern]) => pattern.test(name))?.[1] ?? "master";
+export const loopLook = (name: string): LoopLook => LINES.find(([pattern]) => pattern.test(name))?.[1] ?? "plain";
 export const radThick = (look: LoopLook) => (DESIGNS[look] as Design).thick ?? 27;
 
 /** Anzeige auf dem Pumpenkopf: Bogen, Temperatur und Drehzahl. */
@@ -128,7 +132,8 @@ const mirror = (shape: Design["shape"], word: string, ink: string) => decal(`pum
 export function drawPump(kit: Kit, spec: PumpSpec) {
   const design: Design = DESIGNS[spec.look];
   const { white } = spec;
-  const { shape, word } = design;
+  const { shape } = design;
+  const word = spec.word ?? design.word;
   const shell = M.plastic(white ? "#e4e7e6" : (design.shell ?? "#16191c"));
   const ink = design.ink ?? (white && design.top !== "mirror" ? "#4a5055" : "#e8ebea");
   kit.box(M.metal(C.copper, 0.22), [54, 54, 3], [0, 0, 1.5], 1.2);
@@ -201,7 +206,7 @@ export function drawRadiator(kit: Kit, spec: RadSpec) {
   kit.box(paint, [10, T, W], [-L / 2 + 5, 0, 0], 3);
   for (const side of [-1, 1]) {
     kit.box(paint, [L, T, 2.4], [0, 0, side * (W / 2 - 1.2)], 0.8);
-    kit.print(lettering(design.word, white ? "#4a5055" : "#aeb5ba", { ratio: 6 }), T * 2.2, T * 0.37, [0, 0, side * (W / 2 + 0.1)], [0, side > 0 ? 0 : Math.PI, 0]);
+    kit.print(lettering(spec.word ?? design.word, white ? "#4a5055" : "#aeb5ba", { ratio: 6 }), T * 2.2, T * 0.37, [0, 0, side * (W / 2 + 0.1)], [0, side > 0 ? 0 : Math.PI, 0]);
     for (let index = 0; index < spec.fans * 2; index++) kit.cyl(M.metal("#3a4045", 0.4), 2.6, 1, [-L / 2 + 12 + Math.floor(index / 2) * spec.fan + (index % 2 ? spec.fan - 7.5 : 7.5), T / 2, side * (W / 2 - 7.5)], "y", 12);
   }
   const rows = Math.floor((W - 8) / 9.2);

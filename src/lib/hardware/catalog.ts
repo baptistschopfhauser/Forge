@@ -7,6 +7,7 @@ import { CPU_LINES } from "./cpu-lines";
 import { GPU_LINES } from "./gpu-lines";
 import { ENTERPRISE_STORAGE } from "./enterprise-storage";
 import { LIBRARY } from "./library";
+import { WORKSTATIONS } from "./workstations";
 import { marketPrice } from "./market";
 import { MEMORY_DRIVE_LINES } from "./memory-drive-lines";
 import { MORE_BRANDS } from "./more-brands";
@@ -375,7 +376,7 @@ const withModel = (part: Part): Part => {
 const map = new Map<string, Part>();
 const names = new Set<string>();
 // Einträge mit belegter Modellnummer stehen vor den erzeugten und bleiben.
-for (const row of [...CORE, ...ENTERPRISE_STORAGE, ...LIBRARY, ...SERVER_PARTS, ...OLD_PARTS, ...MORE_GPUS, ...GPU_LINES, ...MORE_PLATFORMS, ...BOARD_LINES, ...CPU_LINES, ...MORE_BRANDS, ...MEMORY_DRIVE_LINES, ...BUILD_LINES, ...MORE_EXTRAS, ...MORE_LOOP]) {
+for (const row of [...CORE, ...ENTERPRISE_STORAGE, ...LIBRARY, ...SERVER_PARTS, ...OLD_PARTS, ...MORE_GPUS, ...GPU_LINES, ...MORE_PLATFORMS, ...BOARD_LINES, ...CPU_LINES, ...MORE_BRANDS, ...MEMORY_DRIVE_LINES, ...BUILD_LINES, ...MORE_EXTRAS, ...MORE_LOOP, ...WORKSTATIONS]) {
   if (map.has(row.id)) throw new Error(`Doppelte Teilenummer ${row.id}`);
   const full = enrich(withModel(withSeries(row)));
   // Einmal je Teil gerechnet: Das läuft beim Öffnen der Seite über den ganzen Katalog.

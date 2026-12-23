@@ -197,7 +197,7 @@ export function drawCard(kit: Kit, spec: CardSpec) {
 
 export type CpuSpec = { kind: "cpu"; socket: string; name: string; brand: string };
 
-const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], SP6: [58.5, 75.4], sTR5: [58.5, 75.4], sTRX4: [58.5, 75.4], LGA4677: [56.5, 77.5], LGA4710: [56.5, 77.5], LGA2066: [45, 52.5], "LGA2011-3": [45, 52.5], TR4: [58.5, 75.4], LGA1200: [37.5, 37.5], LGA1151: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
+const PACKAGES: Record<string, [number, number]> = { SP3: [58.5, 75.4], SP5: [72, 75.4], SP6: [58.5, 75.4], sTR5: [58.5, 75.4], sTRX4: [58.5, 75.4], LGA4677: [56.5, 77.5], LGA4710: [56.5, 77.5], LGA3647: [56.5, 76], LGA2066: [45, 52.5], "LGA2011-3": [45, 52.5], TR4: [58.5, 75.4], LGA1200: [37.5, 37.5], LGA1151: [37.5, 37.5], LGA1700: [37.5, 45], LGA1851: [37.5, 45] };
 
 /** Unterseite bei z=0, Beschriftung nach +z, oben ist +y. */
 export function drawCpu(kit: Kit, spec: CpuSpec) {

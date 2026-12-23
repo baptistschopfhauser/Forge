@@ -36,10 +36,11 @@ export function powerDraw(resolved: Resolved) {
   const chip = activeCpu(resolved);
   const { board, memory, gpu, cooler, box } = resolved;
   if (chip) {
-    const server = /^(SP|LGA4)/.test(chip.socket ?? "");
+    const server = /^(SP|LGA4|LGA3647)/.test(chip.socket ?? "");
     const chiplet = chip.socket === "AM5" || /X3D|00X$|50X$/.test(chip.name);
     const idle = chip.tdp <= 35 ? 2 : server ? chip.tdp * 0.35 : chiplet ? 22 : 9;
-    add("cpu", chip.name, idle, Math.max(idle, gpu ? chip.maxW * 0.55 : chip.maxW * 0.35), chip.maxW);
+    const count = board?.cpus ?? 1;
+    add("cpu", count > 1 ? `${count}× ${chip.name}` : chip.name, idle * count, Math.max(idle, gpu ? chip.maxW * 0.55 : chip.maxW * 0.35) * count, chip.maxW * count);
   }
   if (board) {
     const small = !!board.integrated;

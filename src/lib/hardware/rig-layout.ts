@@ -136,7 +136,7 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame;
   });
 
   if (cpu && spec.socket !== "SOLDERED") {
-    rig.add({ slot: "cpu", spec: cpuSpec(cpu), matrix: frame([map.cpu[0], map.cpu[1], 3.6], [0, 0, 0], base), lift: up.map((value) => value * 60) as V3, part: cpu.id, name: title(cpu), tone: rig.tone("socket", "bios") });
+    for (const [x, y] of map.sockets) rig.add({ slot: "cpu", spec: cpuSpec(cpu), matrix: frame([x, y, 3.6], [0, 0, 0], base), lift: up.map((value) => value * 60) as V3, part: cpu.id, name: title(cpu), tone: rig.tone("socket", "bios") });
   }
 
   const sticks = kits.flatMap((kit) => Array.from({ length: kit.sticks }, () => kit));
@@ -157,8 +157,8 @@ function mountBoard(rig: Rig, origin: V3, rot: V3, options: { cardFrame?: Frame;
   const seat: V3 = [map.cpu[0], map.cpu[1], spec.socket === "SOLDERED" ? 2.4 : CPU_SEAT];
   if (cooler?.kind === "air") {
     const air = airSpec(cooler);
-    rig.add({
-      slot: "cooler", spec: air, matrix: frame(seat, [0, 0, 0], base), lift: up.map((value) => value * 130) as V3,
+    for (const [x, y] of map.sockets) rig.add({
+      slot: "cooler", spec: air, matrix: frame([x, y, seat[2]], [0, 0, 0], base), lift: up.map((value) => value * 130) as V3,
       part: cooler.id, name: `${title(cooler)} · ${mm(cooler.heightMm)} hoch`, tone: rig.tone("cooler-height", "cooler-tight", "cooler-socket", "ram-clearance", "gpu-cooler-split", "cooler-tdp"),
     });
   } else if (cooler?.kind === "aio") {

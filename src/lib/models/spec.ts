@@ -36,7 +36,7 @@ export function boardSpec(board: Motherboard | undefined, form: FormFactor): Boa
   const server = (board.ipmi && !/\bWS\b/.test(board.name)) || ["Supermicro", "ASRock Rack", "CWWK", "Topton"].includes(board.brand);
   return {
     kind: "board", name: board.name, brand: board.brand, chipset: board.chipset, ...size,
-    socket: board.socket as SocketKind, dimms: board.memorySlots, sodimm: board.dimm === "SO-DIMM",
+    socket: board.socket as SocketKind, dual: board.cpus === 2 || undefined, dimms: board.memorySlots, sodimm: board.dimm === "SO-DIMM",
     m2: board.m2, sata: board.sata, pcie: board.pcie, wifi: board.wifi, ipmi: board.ipmi, tier: board.vrm,
     skin: server ? "green" : isWhite(board) ? "white" : "dark",
     look: server ? "plain" : boardLook(`${board.brand} ${board.name}`),
@@ -86,7 +86,7 @@ export function loopSpec(part: LoopPart): LoopSpec | RadSpec {
 
 export function gpuSpec(gpu: Gpu, tint?: string): GpuSpec {
   const low = lowProfile(gpu);
-  const pro = (/\bpro\b|\bada\b|\bA\d{4}\b|blower|turbo/i.test(gpu.name) && gpu.brand === "NVIDIA") || /arc pro|radeon (ai )?pro/i.test(gpu.name);
+  const pro = (/\bpro\b|\bada\b|\bquadro\b|\bA\d{4}\b|blower|turbo/i.test(gpu.name) && gpu.brand === "NVIDIA") || /arc pro|radeon (ai )?pro/i.test(gpu.name);
   const known = measuredModel(gpu)?.dimensionsMm;
   const height = known?.[2] ?? (low ? 69 : pro ? 112 : gpu.lengthMm >= 310 ? 140 : gpu.lengthMm >= 270 ? 130 : 120);
   const size: V3 = [gpu.lengthMm, (!gpu.block && known?.[1]) || gpu.slots * 20.32 - 2, height];
@@ -107,11 +107,14 @@ export function gpuSpec(gpu: Gpu, tint?: string): GpuSpec {
 
 export function ramSpec(memory: Memory): RamSpec {
   const look = ramLook(memory);
-  const bare = look === "so" ? "so" : look === "bare" || /valueram/i.test(memory.name) ? "dimm" : undefined;
+  const bare = look === "so" ? "so" : look === "bare" ? "dimm" : undefined;
+  const design = ramDesign(`${memory.brand} ${memory.name}`);
+  // Ohne eigenen Entwurf steht die Baureihe auf dem Blech, etwa „SNIPER X“.
+  const series = memory.name.replace(/\s+(\d+\s?[x×]\s?)?\d+\s?GB.*$/i, "");
   return {
-    kind: "ram", bare, look: ramDesign(`${memory.brand} ${memory.name}`), white: WHITE.test(memory.name) || undefined, ddr: memory.type,
+    kind: "ram", bare, look: design, white: WHITE.test(memory.name) || undefined, ddr: memory.type,
     length: bare === "so" ? 69.6 : 133.35, height: bare === "so" ? 30 : bare ? Math.min(memory.heightMm, 31.3) : memory.heightMm,
-    rgb: memory.rgb, label: bare ? `${memory.brand} ${memory.name}`.toUpperCase() : "",
+    rgb: memory.rgb, label: bare ? `${memory.brand} ${memory.name}`.toUpperCase() : design === "plain" ? `${memory.brand}|${series}`.toUpperCase() : "",
     chips: bare === "so" ? 4 : memory.dimm === "RDIMM" ? 10 : memory.ecc ? 9 : 8,
   };
 }
@@ -141,9 +144,10 @@ export function airSpec(cooler: Cooler): AirSpec {
 export function aioSpec(cooler: Cooler, fans: { size: 120 | 140; count: number }): { pump: PumpSpec; rad: RadSpec } {
   const white = WHITE.test(cooler.name) || undefined;
   const look = loopLook(`${cooler.brand} ${cooler.name}`);
+  const word = look === "plain" ? cooler.brand.toUpperCase() : undefined;
   return {
-    pump: { kind: "pump", look, white },
-    rad: { kind: "radiator", length: fans.count * fans.size + 37, width: fans.size, thick: radThick(look), fans: fans.count, fan: fans.size, look, white, rpm: 1500 },
+    pump: { kind: "pump", look, white, word },
+    rad: { kind: "radiator", length: fans.count * fans.size + 37, width: fans.size, thick: radThick(look), fans: fans.count, fan: fans.size, look, white, rpm: 1500, word },
   };
 }
 
@@ -164,7 +168,7 @@ const printed = ({ brand, name, watts }: Psu) => {
 export function psuSpec(psu: Psu): PsuSpec {
   const server = !/^(ATX|SFX)/.test(psu.form);
   return {
-    kind: "psu", size: psuSize(psu), look: psuLook(`${psu.brand} ${psu.name}`), watts: psu.watts, label: server ? `${psu.brand} ${psu.name.replace(/^\d× /, "")}` : printed(psu),
+    kind: "psu", size: psuSize(psu), look: psuLook(`${psu.brand} ${psu.name}`), brand: psu.brand, watts: psu.watts, label: server ? `${psu.brand} ${psu.name.replace(/^\d× /, "")}` : printed(psu),
     grade: `80 PLUS${psu.efficiency === "Standard" ? "" : ` ${psu.efficiency.toUpperCase()}`}`, modular: psu.modular !== "non", white: WHITE.test(psu.name) || undefined,
     accent: GRADE[psu.efficiency], crps: server, modules: psu.modules ?? 1, fixed: !psu.modules && (psu.form === "1U" || psu.form === "2U"), atx3: psu.atx3,
   };

@@ -105,7 +105,8 @@ export function workTable(build: Build): { id: string; name: string; score: numb
   if (!chip) return [];
   const gpu = resolved.gpu?.tier ?? (chip.igpuTier ?? 0);
   const cpu = chip.score;
-  const many = resolved.cpu && !resolved.board?.integrated ? coreScore(resolved.cpu) : cpu;
+  const count = resolved.board?.cpus ?? 1;
+  const many = resolved.cpu && !resolved.board?.integrated ? coreScore({ ...resolved.cpu, cores: resolved.cpu.cores * count, threads: resolved.cpu.threads * count }) : cpu;
   const vram = resolved.gpu?.vram ?? 0;
   const model = LLM.find(([need]) => vram >= need);
   return [
@@ -195,7 +196,10 @@ function kin(current: Part, next: Part) {
 
 export function partIds(build: Build): string[] {
   const { cpu, motherboard, memory, gpu, cooler, case: box, psu, storage, fans, loop, expansion, monitor } = build.parts;
-  return [cpu, motherboard, ...memory, gpu, cooler, box, psu, ...storage, ...fans, ...loop, ...expansion, monitor].filter((id): id is string => !!id);
+  const board = getPart(motherboard);
+  // Boards mit zwei Sockeln tragen den gewählten Prozessor zweimal.
+  const second = board?.category === "motherboard" && board.cpus === 2 ? cpu : undefined;
+  return [cpu, second, motherboard, ...memory, gpu, cooler, box, psu, ...storage, ...fans, ...loop, ...expansion, monitor].filter((id): id is string => !!id);
 }
 
 /** Nutzbarer Platz der Festplatten je Verbund. Jede Platte zählt nur so groß wie die kleinste. */

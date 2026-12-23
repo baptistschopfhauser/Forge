@@ -12,7 +12,8 @@ export type RamSpec = {
   look: RamLook; ddr: string;
 };
 
-type Tone = { ink: string; dim: string; line: string; ddr: string };
+/** `name`: Hersteller und Baureihe, getrennt durch „|“. */
+type Tone = { ink: string; dim: string; line: string; ddr: string; name?: string };
 type Look = {
   body: string;
   finish?: "metal";
@@ -248,7 +249,20 @@ const LOOKS: Record<RamLook, Look> = {
       ink.word(ddr, h * 0.88, T * 0.28, h * 0.2, T * 0.14, text, { align: "right", weight: 600 });
     },
   },
-  plain: { body: "#33383c", outline: box, bar: slant, face: () => {} },
+  // Ohne Vorlage: abgesetzte Leiste oben, darunter Baureihe und Hersteller aus dem Namen.
+  plain: {
+    body: "#2a2e32",
+    outline: box,
+    bar: slant,
+    raised: (h, T) => [{ points: [[-h + 2, T * 0.78], [h - 2, T * 0.78], [h - 2, T - 2], [-h + 2, T - 2]], color: "#3a4045", white: "#c9cdcf" }],
+    face: (ink, h, T, { ink: text, dim, line, ddr, name = "|" }) => {
+      const [brand, series] = name.split("|");
+      ink.word(series || brand, h * 0.92, T * 0.44, h * 1.1, T * 0.22, text, { align: "right", weight: 800 });
+      ink.word(brand, -h * 0.9, T * 0.44, h * 0.6, T * 0.12, text, { weight: 700 });
+      ink.line([[-h * 0.9, T * 0.28], [h * 0.92, T * 0.28]], line, 0.5);
+      ink.word(ddr, h * 0.92, T * 0.18, h * 0.3, T * 0.08, dim, { align: "right", weight: 600 });
+    },
+  },
 };
 
 /** Baureihe am Namen erkannt, der erste Treffer gilt. */
@@ -272,7 +286,7 @@ export function drawRam(kit: Kit, spec: RamSpec) {
   }
   if (bare) return drawChips(kit, spec);
   const look = LOOKS[spec.look];
-  const tone: Tone = white ? { ink: "#24282b", dim: "#9aa1a5", line: "#7d858a", ddr: spec.ddr } : { ink: "#eef1f2", dim: "#5f676c", line: "#8d959a", ddr: spec.ddr };
+  const tone: Tone = white ? { ink: "#24282b", dim: "#9aa1a5", line: "#7d858a", ddr: spec.ddr, name: spec.label } : { ink: "#eef1f2", dim: "#5f676c", line: "#8d959a", ddr: spec.ddr, name: spec.label };
   const sheet = (color: string, finish = look.finish) => (white ? M.paint(color) : finish ? M.metal(color, 0.5) : M.paint(color));
   const light = spec.rgb ? Math.min(8, H * 0.18) : 0;
   const T = H - 5 - light;
@@ -280,7 +294,7 @@ export function drawRam(kit: Kit, spec: RamSpec) {
   const outline = look.outline(h, T);
   // Zwischen den Blechen liegt der Kern. Beleuchtete Module tragen oben den Lichtleiter.
   kit.box(M.plastic("#0e1012"), [3, L - 4, 9], [0, 0, T - 2.6], 1);
-  const print = inked(`ram${spec.look}${white ?? ""}${spec.ddr}`, h * 2, T, (ink) => {
+  const print = inked(`ram${spec.look}${white ?? ""}${spec.ddr}${spec.label}`, h * 2, T, (ink) => {
     ink.trace(outline);
     ink.c.clip();
     look.face(ink, h, T, tone);

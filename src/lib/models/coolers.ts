@@ -183,6 +183,9 @@ function tiles(kit: Kit, w: number, h: number, pos: V3, tone: string) {
 
 const ROOF = { tips: 0, plate: 3, tiles: 3.4, facets: 5, hood: 12, cube: 10 };
 
+/** Flache Kühler blasen auf das Board, Türme von vorn nach hinten. */
+export const blowsDown = (spec: AirSpec) => !spec.server && (!!spec.low || !!(DESIGNS[spec.look] as Design).raised);
+
 export function drawAir(kit: Kit, spec: AirSpec) {
   if (spec.server) return drawServerAir(kit, spec);
   const design: Design = DESIGNS[spec.look];

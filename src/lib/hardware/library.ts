@@ -1110,6 +1110,21 @@ function buildMore() {
     add(gpu({ id: `gpu-${slug(brand)}-${slug(name)}`, name, brand, price, chip, lengthMm, slots, tdp, vram, needsAtx3: false, pcie, tier }));
   }
 
+  // Ältere Quadro aus gebrauchten Workstations, Walzenlüfter und ohne oder mit einem Stromstecker.
+  const quadros: [string, string, number, number, number, number, number, number, number][] = [
+    ["Quadro P400", "GP107", 30, 2, 5, 145, 1, 16, 30],
+    ["Quadro P620", "GP107", 40, 2, 9, 145, 1, 16, 45],
+    ["Quadro P1000", "GP107", 47, 4, 11, 145, 1, 16, 60],
+    ["Quadro P2000", "GP106", 75, 5, 16, 201, 1, 16, 80],
+    ["Quadro P2200", "GP106", 75, 5, 19, 201, 1, 16, 110],
+    ["Quadro P4000", "GP104", 105, 8, 24, 241, 1, 16, 130],
+    ["Quadro P5000", "GP104", 180, 16, 30, 267, 2, 16, 200],
+    ["Quadro P6000", "GP102", 250, 24, 38, 267, 2, 16, 400],
+  ];
+  for (const [name, chip, tdp, vram, tier, lengthMm, slots, pcie, price] of quadros) {
+    add(gpu({ id: `gpu-nvidia-${slug(name)}`, name, brand: "NVIDIA", price, chip, lengthMm, slots, tdp, vram, needsAtx3: false, pcie, tier, gone: "nur gebraucht", priceBasis: "trend" }));
+  }
+
   const eccUdimm: [string, string, MemType, number, number, number, number, number][] = [
     ["16 GB DDR5-4800 ECC UDIMM", "Kingston", "DDR5", 16, 1, 4800, 40, 69],
     ["32 GB DDR5-5600 ECC UDIMM", "Kingston", "DDR5", 32, 2, 5600, 46, 149],

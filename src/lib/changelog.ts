@@ -1,6 +1,19 @@
 /** Neueste Version zuerst. Die Fußzeile zeigt die Nummer des ersten Eintrags. */
 export const CHANGELOG: { version: string; date: string; notes: string[] }[] = [
   {
+    version: "1.14.0",
+    date: "Dezember 2026",
+    notes: [
+      "Neu: die gebrauchten Workstations Lenovo ThinkStation P520 und HP Z8 G4 mit Gehäuse, Mainboard, Netzteilen und Kühler. Die Teile passen nur zueinander",
+      "Dazu Xeon W-2100 und W-2200, Xeon Scalable der 1. und 2. Generation, Quadro P400 bis P6000 und kleine DDR4-Servermodule",
+      "Boards mit zwei Sockeln: Forge rechnet Preis, Strom und Speicherkanäle für beide Prozessoren und zeigt beide in 3D",
+      "Luftstrom durch die Teile selbst: Die Grafikkarte zieht Luft in ihre Lüfter und gibt sie warm oben, durch die Rückplatte oder hinten hinaus ab. Der Turmkühler bläst von vorn nach hinten, das Netzteil von seinem Lüfter zur Netzbuchse",
+      "Grafikkarten mit Walzenlüfter blasen ihre Wärme hinten hinaus. Forge rechnet das Gehäuse dann kühler",
+      "Netzteile und Wasserkühlungen tragen den richtigen Herstellernamen. Vorher stand bei Antec, Chieftec, Aerocool und anderen „CORSAIR“, bei ASUS, Alphacool oder Endorfy „COOLER MASTER“",
+      "Arbeitsspeicher ohne eigenen Entwurf zeigt Hersteller und Baureihe, etwa „SNIPER X“. Module von Samsung, SK Hynix und Micron sind blanke Platinen wie im Original",
+    ],
+  },
+  {
     version: "1.13.0",
     date: "Dezember 2026",
     notes: [

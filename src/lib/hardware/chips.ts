@@ -412,6 +412,8 @@ const CHIPSETS: Record<string, Chipset> = {
   H410: { gpuGen: 3, usbC: false, cpuOc: false, ramOc: false, year: 2020 },
   B460: { gpuGen: 3, usbC: false, cpuOc: false, ramOc: false, year: 2020 },
   H510: { gpuGen: 4, usbC: false, cpuOc: false, ramOc: false, year: 2021 },
+  C422: { gpuGen: 3, usbC: false, cpuOc: false, ramOc: false, year: 2017 },
+  C622: { gpuGen: 3, usbC: false, cpuOc: false, ramOc: false, year: 2017 },
   X299: { gpuGen: 3, usbC: false, cpuOc: true, ramOc: true, year: 2017 },
   TRX40: { gpuGen: 4, usbC: true, cpuOc: true, ramOc: true, year: 2019 },
   TRX50: { gpuGen: 5, usbC: true, cpuOc: true, ramOc: true, year: 2023 },
@@ -439,6 +441,8 @@ export function chipset(board: Motherboard): Chipset {
 /** Jahr, ab dem Boards diese CPU ab Werk kennen. 0 = der Katalog führt es über die BIOS-Liste des Boards. */
 export function cpuYear(cpu: { name: string; family: CpuFamily; fresh?: boolean }): number {
   if (cpu.fresh || /Xeon 6377P/.test(cpu.name)) return 2026;
+  // Die zweite Generation kam nach den Boards.
+  if (cpu.family === "skw" || cpu.family === "xeon-sp") return /W-22\d\d| [456]2\d\d/.test(cpu.name) ? 2019 : 2017;
   if (/Xeon 63\d\dP/.test(cpu.name)) return 2025;
   if (cpu.family === "tr9" || cpu.family === "trp9") return 2025;
   if (cpu.family === "zen5" || /-14\d00/.test(cpu.name)) return 2024;

@@ -3,7 +3,7 @@ import { C, decal, hole, type Kit, lettering, M, type Point, polygon, roundedRec
 import { type Ink, inked } from "./ink";
 
 type Grille = "triangles" | "rings" | "bars" | "slats" | "hex" | "squares" | "slots";
-type Side = (ink: Ink, w: number, h: number, print: { model: string; watts: number; text: string; dim: string; grade: string }) => void;
+type Side = (ink: Ink, w: number, h: number, print: { brand: string; model: string; watts: number; text: string; dim: string; grade: string }) => void;
 type Design = {
   body?: string; grille: Grille;
   /** Gitterfarbe, wenn es sich vom Gehäuse abhebt. */
@@ -24,8 +24,9 @@ type Design = {
 
 const gold = "#c9a24a";
 
-const corsair: Side = (ink, w, h, { model, text, dim, grade }) => {
-  ink.word("CORSAIR", 7, h * 0.5, w * 0.28, 5, text, { weight: 700 });
+/** Auch die Vorlage für Hersteller ohne eigenen Entwurf. */
+const corsair: Side = (ink, w, h, { brand, model, text, dim, grade }) => {
+  ink.word(brand.toUpperCase(), 7, h * 0.5, w * 0.28, 5, text, { weight: 700 });
   ink.word(model, w - 7, h * 0.5, w * 0.48, 14, text, { align: "right" });
   ink.word(grade, 7, h * 0.2, w * 0.4, 3, dim, { weight: 500 });
 };
@@ -248,7 +249,7 @@ const LINES: [RegExp, PsuLook][] = [
 export const psuLook = (name: string): PsuLook => LINES.find(([pattern]) => pattern.test(name))?.[1] ?? "plain";
 
 export type PsuSpec = {
-  kind: "psu"; size: V3; look: PsuLook; watts: number;
+  kind: "psu"; size: V3; look: PsuLook; brand: string; watts: number;
   /** Modell, wie es auf der Seite steht. */
   label: string; grade: string; modular: boolean; white?: boolean; atx3: boolean;
   /** Servernetzteil aus blankem Blech. `fixed`: fest verschraubt mit Kabeln statt Einschub. */
@@ -421,8 +422,8 @@ export function drawPsu(kit: Kit, spec: PsuSpec, stepped = false): void {
     }
   });
   /* Beide Seiten bedruckt, oben das Typenschild */
-  const print = inked(`psu${spec.look}${spec.label}${spec.watts}${white ?? ""}${spec.grade}`, L - 3, H - 3, (ink) => design.side(ink, L - 3, H - 3, {
-    model: spec.label, watts: spec.watts, text: white ? "#22282c" : "#eef1f2", dim: white ? "#6f787e" : "#8d969c", grade: spec.grade,
+  const print = inked(`psu${spec.look}${spec.brand}${spec.label}${spec.watts}${white ?? ""}${spec.grade}`, L - 3, H - 3, (ink) => design.side(ink, L - 3, H - 3, {
+    brand: spec.brand, model: spec.label, watts: spec.watts, text: white ? "#22282c" : "#eef1f2", dim: white ? "#6f787e" : "#8d969c", grade: spec.grade,
   }), { scale: 6 });
   for (const side of design.sideways ? [1] : [-1, 1]) kit.print(print, L - 3, H - 3, [0, 0, side * (W / 2 + 0.1)], [0, side > 0 ? 0 : Math.PI, 0]);
   const [pw, ph] = [L * 0.72, W * 0.56];
